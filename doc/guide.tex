@@ -21,6 +21,11 @@
 \renewcommand{\cftsecfont}{\scshape\large}
 \renewcommand{\cftsubsecfont}{\scshape\normalsize}
 \renewcommand{\cftsubsubsecfont}{\scshape\small}
+% the title and page number of each entry are links
+\hypersetup{linktoc=all}
+\renewcommand{\cftsecpagefont}{\bfseries\color{lcol}}
+\renewcommand{\cftsubsecpagefont}{\color{lcol}}
+\renewcommand{\cftsubsubsecpagefont}{\color{lcol}}
 \DTMsavenow{now}
 \usemintedstyle{tango}
 
@@ -878,7 +883,7 @@ louder notes. On dark backgrounds, light from neighboring notes adds up; on ligh
 
 \subsection{Edge Smoothing}
 
-This option smooths the edges of lines and rings.
+This option smooths the edges of notes, and scrolling during playback and in exported videos.
 
 \subsection{Dynamic Label Coloring}
 
