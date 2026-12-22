@@ -8,19 +8,24 @@
 #include "measure.h"
 #include "note.h"
 #include "sheetnote.h"
+#include "tuplet.h"
 
 using std::deque;
 using std::pair;
 using std::vector;
 
-// note value lengths in 64ths, indexed by noteType
-inline constexpr int note_units[NOTE_NONE] = {128, 96, 64, 48, 32, 24, 16, 12, 8, 6, 4, 2, 1};
+// note value lengths, indexed by noteType
+inline constexpr int note_units[NOTE_NONE] = {
+    128 * unit_64th, 96 * unit_64th, 64 * unit_64th, 48 * unit_64th, 32 * unit_64th,
+    24 * unit_64th,  16 * unit_64th, 12 * unit_64th, 8 * unit_64th,  6 * unit_64th,
+    4 * unit_64th,   2 * unit_64th,  1 * unit_64th,
+};
 
 // shorter silences are left without a rest so performances stay readable
-inline constexpr int rest_min_units = 4;
+inline constexpr int rest_min_units = 4 * unit_64th;
 
 // overlaps up to this long (or half the shorter note) are legato playing, not a second voice
-inline constexpr int legato_units = 4;
+inline constexpr int legato_units = 4 * unit_64th;
 
 // notes starting together with different lengths further apart than this many steps are separate voices
 inline constexpr int voice_apart = 7;
@@ -44,7 +49,7 @@ inline bool is_dotted_type(int type) {
          type == NOTE_16_DOT;
 }
 
-// the note value spanning exactly this many 64ths, or NOTE_NONE
+// the note value of exactly this length, or NOTE_NONE
 inline int find_exact_type(int units) {
   for (int type = NOTE_WHOLE_DOT; type <= NOTE_64; ++type) {
     if (note_units[type] == units) {
@@ -56,7 +61,7 @@ inline int find_exact_type(int units) {
 
 // a written value, an undotted type with up to max_dots dots, each adding half the one before
 struct note_value {
-  int units;
+  int count;  // length in 64ths
   int type;
   int dots;
 };
@@ -74,16 +79,16 @@ inline constexpr note_value note_values[] = {
 };
 
 inline int value_units(int type, int dots) { return note_units[type] * 2 - (note_units[type] >> dots); }
-inline int note_len(const sheetNote* n) { return value_units(n->display_type, n->dots); }
+inline int note_len(const sheetNote* n) { return n->units; }
 
-// the value spanning exactly this many 64ths, with a NOTE_NONE type if there is none
+// the value of exactly this length, with a NOTE_NONE type if there is none
 inline note_value find_exact_value(int units) {
   for (const note_value& v : note_values) {
-    if (v.units == units) {
+    if (v.count * unit_64th == units) {
       return v;
     }
   }
-  return {units, NOTE_NONE, 0};
+  return {0, NOTE_NONE, 0};
 }
 
 // drawable notes of one chord in one voice of one stave, sharing a stem
@@ -95,7 +100,8 @@ struct stem_group {
   int stem_lo = INT_MAX;  // sheetY extremes of notes that take a stem
   int stem_hi = INT_MIN;
   int type = -1;  // value the stem shows, the longest that ends before the part's next notes
-  int units = 0;  // its length with dots
+  int units = 0;  // how long it lasts
+  int tuplet = -1;  // the tuplet it is written in
   int flag_type = FLAGTYPE_NONE;
   int dir = FLAG_UP;
   bool fixed = false;  // the direction comes from the voice, so it is shortened but never turned around
@@ -126,6 +132,16 @@ struct beam_group {
   int part() const { return find_part(stave, voice); }
 };
 
+// the number over or under a tuplet, with a bracket unless one beam holds exactly its notes
+struct tuplet_mark {
+  int part;
+  int number;
+  int first;  // chords it reaches over
+  int last;
+  int beam;  // -1 with a bracket
+  bool up;
+};
+
 struct sheetChordData {
   int leftWidth = 0;
   int rightWidth = 0;
@@ -134,6 +150,7 @@ struct sheetChordData {
 
   stem_group groups[part_count];  // indexed by part
   int rests[part_count] = {-1, -1, -1, -1};  // rest value per part, if one starts here
+  int rest_tuplet[part_count] = {-1, -1, -1, -1};
   bool rest_shared[2] = {false, false};  // both voices of a stave rest together, drawn once in the middle
   int rest_shift[part_count] = {0, 0, 0, 0};  // how far each rest moves out of the other voice's way, in sheetY steps
   bool oob_high = false;  // notes too high or low for the stave
@@ -157,8 +174,9 @@ class sheetMeasure {
   void close_gaps(int len, bool open);
   void find_rests(int len, bool open);
   void build_stem_groups(int len);
-  void build_beams();
+  void build_beams(int len);
   void set_stem_dirs();
+  void find_tuplet_marks();
   void place_heads();
 
   void setParent(measureController& m) { measure = &m; }
@@ -167,6 +185,7 @@ class sheetMeasure {
   vector<pair<int, vector<sheetNote*>>> chords;
   vector<sheetNote*> graces;  // in time order, each before the chord at its position
   vector<beam_group> beams;
+  vector<tuplet_mark> tuplet_marks;
   measureController* measure;
 
   float rest_ideal = 0;  // natural width of a measure with no notes, in quarter note widths
@@ -177,5 +196,5 @@ class sheetMeasure {
   int octave_out[2] = {0, 0};  // a stave's 8va (treble) or 8vb (bass) line runs on into the next measure
 
  private:
-  bool is_plain_half_bar(int part, int half) const;
+  vector<int> find_beam_groups(int part, int len) const;
 };

@@ -516,17 +516,7 @@ void midi::load(MidiFile& midifile) {
     // measure.clear();
   }
 
-  for (auto& note : notes) {
-    auto mIt = itemStartSet.upper_bound(make_pair(note.tick, 0));
-    // measures have 0-based index, but 1-based for rendering
-    int noteMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
-
-    // logQ(note.tick, "has closest measure start", noteMeasure);
-    note.measure = noteMeasure;
-    measureMap[noteMeasure].addNote(note);
-  }
-
-  // carry notes held past a barline into the following measures
+  // notes held past a barline carry into the following measures
   sheetData.link_ties(*this);
 
   for (auto& ts : timeSignatureMap) {

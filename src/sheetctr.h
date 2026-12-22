@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <vector>
 
 #include "color.h"
 #include "log.h"
 #include "measure.h"
 #include "note.h"
+#include "rhythm.h"
 #include "sheetcomp.h"
 #include "timekey.h"
 
@@ -55,6 +57,16 @@ class sheetController {
     float slope;
   };
 
+  struct reach {
+    float top = std::numeric_limits<float>::max();
+    float bottom = std::numeric_limits<float>::lowest();
+
+    void add(float from, float to) {
+      top = std::min(top, from);
+      bottom = std::max(bottom, to);
+    }
+  };
+
   // anything above the treble stave that a measure number must clear
   struct label_obstacle {
     float x0;
@@ -92,8 +104,21 @@ class sheetController {
   struct note_onset {
     int note;
     int begin;
-    int end = -1;       // where a rolled chord's note ends, otherwise it keeps its own end
-    int arpeggio = -1;  // the rolled chord it belongs to
+    int lead = -1;              // the note whose time it takes, in a chord played loosely or rolled
+    int arpeggio = -1;          // the rolled chord it belongs to
+    bool keeps_length = false;  // lasts as long as played, even with the time of another note
+    bool after = false;         // belongs to the start of the next measure
+  };
+
+  // a stretch of a note to write in one measure
+  struct written_note {
+    int note;
+    int hand;
+    int begin;
+    int end;
+    int arpeggio;
+    bool tie_in;
+    bool tie_out;
   };
 
   struct head_box {
@@ -139,12 +164,14 @@ class sheetController {
   int paged_measures = 0;
   float last_page_width = 0;
   vector<int> live_separator;  // page breaks already settled while playing live
+  bool is_performance = false;  // played freely around the beat, not written on it
   vector<sheetMeasure> displayMeasure;
 
   // per-frame scratch space, kept to avoid reallocating every frame
   vector<int> chord_x;
   vector<float> chord_top;
   vector<float> chord_bottom;
+  vector<std::array<reach, part_count>> part_reach;  // of each part's notes and stems, without its ties
   vector<beam_line> beam_lines;
   vector<open_tie> open_ties;
   vector<drawn_tie> drawn_ties;
@@ -166,9 +193,19 @@ class sheetController {
   void add_playhead_stop(double time, float x);
   float find_playhead_x();
 
-  int to_units(const midi& stream, int ticks) const;
+  double to_64ths(const midi& stream, int ticks) const;
+  int count_64ths(const midi& stream, int ticks) const;
+  int find_measure_count(const midi& stream, const measureController& measure) const;
   bool is_quantized() const;
-  int find_grid(const midi& stream) const;
+  int find_grid() const;
+  void find_performance(const midi& stream);
+  double find_64th_time(const midi& stream, const measureController& measure) const;
+  bool is_early(const midi& stream, int measure, const note& n) const;
+  int find_hand(const midi& stream, const note& n) const;
+  void place_onsets(measureController& measure, vector<note_onset>& onsets) const;
+  int fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
+              int end, double real_end) const;
+  void write_note(measureController& measure, const written_note& w) const;
   int find_note_begin(const midi& stream, const measureController& measure, const note& n) const;
   int find_note_end(const midi& stream, const note& n) const;
   int find_ledger_count(int sheet_y, int stave) const;
@@ -178,8 +215,8 @@ class sheetController {
   bool is_under_line(const sheetMeasure& dm, int first, int last, int part) const;
   float find_stem_edge(const sheetMeasure& dm, int first, int last, int part, bool top) const;
   bool starts_moved(const sheetMeasure& dm, int stave) const;
-  int find_value_units(const midi& stream, int ticks, int type) const;
-  int find_raw_value_units(const midi& stream, int ticks, int type) const;
+  int find_value_count(double count, int type) const;
+  int find_raw_value_count(double count, int type) const;
   void find_rolls(vector<note_onset>& onsets) const;
   bool is_grace_length(int idx) const;
   int find_next_struck(int idx) const;
@@ -217,6 +254,7 @@ class sheetController {
   int find_dot_x(const sheetMeasure& dm, int ch, int part, const sheetNote* n);
   int find_dot_row(const sheetMeasure& dm, int part, int sheet_y) const;
   int find_dots_width(int dots);
+  void draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark& mark);
   void draw_ledger_lines(const sheetMeasure& dm, int ch, int part, int anchor);
   void draw_beam(const sheetMeasure& dm, int b);
   void draw_tie(float x0, float x1, float y, bool up, float flip_y, int start_note, int end_note, float top,
@@ -342,8 +380,8 @@ class sheetController {
   static constexpr float lead_pad = 10.0f;  // after the barline, before the first chord
   static constexpr int trail_pad = 6;  // after the last chord, before the barline
   static constexpr int chord_gap = 3;  // between the extents of neighbouring chords
-  static constexpr int min_unit = 4;  // shortest gap that sets a measure's spacing, in 64ths
-  static constexpr int live_unit = 8;  // fixed spacing reference for live measures, in 64ths
+  static constexpr int min_unit = 4 * unit_64th;      // shortest gap that sets a measure's spacing
+  static constexpr int live_unit = 8 * unit_64th;     // fixed spacing reference for live measures
   static constexpr float stave_clearance = 6.0f;      // closest a treble and bass stem may come between staves
   static constexpr float rest_clearance = 3.0f;  // between a voice's rest and the other voice's noteheads
   static constexpr int rest_shift_max = 6;       // furthest a rest moves past the other voice, in spaces
@@ -351,6 +389,11 @@ class sheetController {
   static constexpr int absorb_top = 1;           // highest sheetY a low treble part may have to move to the bass
   static constexpr int absorb_gap = 8;           // least distance to the treble notes over it, past an octave
   static constexpr int absorb_near = 4;          // and to those just before or after it
+  static constexpr double strike_spread =
+      0.018 * UNIT_TPS;  // how far notes are usually played from their place
+  static constexpr double early_max_time =
+      0.03 * UNIT_TPS;                                   // most time a note is played ahead of its barline
+  static constexpr double early_max_count = 3;           // and most 64ths
   static constexpr double roll_step = 0.07 * UNIT_TPS;   // most time between notes struck as one chord
   static constexpr double roll_span = 0.4 * UNIT_TPS;    // most time from first to last
   static constexpr double roll_hold = 0.1 * UNIT_TPS;    // least time they ring together after the last
@@ -392,6 +435,12 @@ class sheetController {
   static constexpr float octave_hook_window = 24.0f;  // chords this near the end of a line limit its hook
   static constexpr float octave_room = octave_text_height + octave_pad;  // kept free at the sheet's edge under a line
   static constexpr float octave_tie_room = octave_text_height / 2 + 3.0f;  // by ties, which only meet its dashes
+  static constexpr int tuplet_size = 118;                                  // font size of tuplet numbers
+  static constexpr float tuplet_text_height = 10.6f;
+  static constexpr float tuplet_pad = 3.0f;  // between a tuplet's notes and its number or bracket
+  static constexpr float tuplet_gap = 2.5f;  // either side of the number in a bracket
+  static constexpr float tuplet_hook = 5.0f;
+  static constexpr float tuplet_max_slope = 0.12f;
   static constexpr float octave_dash = 4.0f;
   static constexpr float octave_dash_gap = 3.0f;
 

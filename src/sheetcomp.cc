@@ -22,23 +22,25 @@ int find_stem_dir(int lo, int hi, int stave) {
 
 // splits a silence into rests that each start on a multiple of their own length
 template <typename F>
-void split_rest(int begin, int end, bool compound, F&& emit) {
-  constexpr int dotted_beat = 24;
+void split_rest(int begin, int end, int dotted_beat, F&& emit) {
   int pos = begin;
   while (pos < end) {
     const int remain = end - pos;
 
     // a whole beat of silence in compound time takes one dotted rest
-    if (compound && pos % dotted_beat == 0 && remain >= dotted_beat) {
-      emit(pos, NOTE_QUARTER_DOT);
+    if (dotted_beat > 0 && pos % dotted_beat == 0 && remain >= dotted_beat) {
+      emit(pos, find_exact_type(dotted_beat));
       pos += dotted_beat;
       continue;
     }
 
-    const int room = compound ? min(remain, dotted_beat - pos % dotted_beat) : remain;
+    const int room = dotted_beat > 0 ? min(remain, dotted_beat - pos % dotted_beat) : remain;
     int value = note_units[NOTE_WHOLE];
-    while (value > 1 && (value > room || pos % value != 0)) {
+    while (value > unit_64th && (value > room || pos % value != 0)) {
       value /= 2;
+    }
+    if (value > room) {
+      break;
     }
     emit(pos, find_exact_type(value));
     pos += value;
@@ -48,12 +50,10 @@ void split_rest(int begin, int end, bool compound, F&& emit) {
 }  // namespace
 
 int sheetMeasure::find_beat(const timeSig& ts) {
-  // in 64ths, dotted in compound meter
+  // dotted in compound meter
   const int unit = std::clamp(64 / std::max(1, ts.getBottom()), 1, 64);
-  if (ts.getTop() % 3 == 0 && ts.getTop() > 3 && unit < 64) {
-    return unit * 3;
-  }
-  return unit;
+  const bool compound = ts.getTop() % 3 == 0 && ts.getTop() > 3 && unit < 64;
+  return unit * (compound ? 3 : 1) * unit_64th;
 }
 
 void sheetMeasure::buildChordMap(deque<sheetNote>& vecNote) {
@@ -327,9 +327,11 @@ void sheetMeasure::close_gaps(int len, bool open) {
         present = true;
         const int end = pos + note_len(n);
         const note_value held = find_exact_value(next - pos);
-        if (!n->tie_out && end < next && next - end < rest_min_units && held.type != NOTE_NONE) {
+        if (!n->tie_out && n->tuplet < 0 && end < next && next - end < rest_min_units &&
+            held.type != NOTE_NONE) {
           n->display_type = held.type;
           n->dots = held.dots;
+          n->units = next - pos;
         }
       }
       if (present) {
@@ -341,11 +343,15 @@ void sheetMeasure::close_gaps(int len, bool open) {
 
 void sheetMeasure::find_rests(int len, bool open) {
   const timeSig& ts = measure->currentTime;
-  const bool compound = ts.getBottom() == 8 && ts.getTop() % 3 == 0;
+  const int beat = find_beat(ts);
+  const bool compound = ts.getTop() % 3 == 0 && ts.getBottom() >= 8;
+  const int dotted_beat = compound ? (ts.getTop() > 3 ? beat : 3 * beat) : 0;
 
   struct rest_span {
     int pos;
     int type;
+    int len;
+    int tuplet;
     bool edge;  // before the voice's first note or after its last
   };
   vector<rest_span> found[part_count];
@@ -361,10 +367,40 @@ void sheetMeasure::find_rests(int len, bool open) {
 
     int cursor = 0;
 
-    auto fill = [&](int begin, int end, bool edge) {
-      if (end - begin >= rest_min_units) {
-        split_rest(begin, end, compound, [&](int pos, int type) { found[part].push_back({pos, type, edge}); });
+    // tuplets this part has notes in
+    vector<int> inside;
+    for (const auto& c : chords) {
+      for (const sheetNote* n : c.second) {
+        if (n->stave == stave && n->voice == voice && n->tuplet >= 0 &&
+            std::ranges::find(inside, n->tuplet) == inside.end()) {
+          inside.push_back(n->tuplet);
+        }
       }
+    }
+    std::ranges::sort(inside, {}, [&](int t) { return measure->tuplets[t].begin; });
+
+    auto fill_plain = [&](int begin, int end, bool edge) {
+      if (end - begin >= rest_min_units) {
+        split_rest(begin, end, dotted_beat, [&](int pos, int type) {
+          found[part].push_back({pos, type, note_units[type], -1, edge});
+        });
+      }
+    };
+    auto fill = [&](int begin, int end, bool edge) {
+      for (int i : inside) {
+        const tuplet& t = measure->tuplets[i];
+        if (end <= t.begin || begin >= t.end() || begin >= end) {
+          continue;
+        }
+        fill_plain(begin, t.begin, edge);
+        const int from = max(begin, t.begin) - t.begin;
+        const int to = min(end, t.end()) - t.begin;
+        split_rest(t.to_written(from), t.to_written(to), 0, [&](int pos, int type) {
+          found[part].push_back({t.begin + t.to_real(pos), type, t.to_real(note_units[type]), i, false});
+        });
+        begin = t.end();
+      }
+      fill_plain(begin, end, edge);
     };
 
     // hidden and out-of-bounds notes still sound, so they keep rests away too
@@ -401,9 +437,11 @@ void sheetMeasure::find_rests(int len, bool open) {
     const auto& other = sounding[part ^ 1];
     const bool sparser = onsets[part] < onsets[part ^ 1];
     std::erase_if(found[part], [&](const rest_span& r) {
-      const int end = r.pos + note_units[r.type];
-      return (note_units[r.type] < note_units[NOTE_QUARTER] || (r.edge && sparser)) &&
-             std::any_of(other.begin(), other.end(), [&](const auto& s) { return s.first < end && r.pos < s.second; });
+      const int end = r.pos + r.len;
+      return r.tuplet < 0 && (r.len < note_units[NOTE_QUARTER] || (r.edge && sparser)) &&
+             std::any_of(
+                 other.begin(), other.end(),
+                 [&](const auto& s) { return s.first < end && r.pos < s.second; });
     });
   }
 
@@ -424,6 +462,7 @@ void sheetMeasure::find_rests(int len, bool open) {
       auto it = std::lower_bound(chords.begin(), chords.end(), r.pos,
                                  [](const auto& c, int pos) { return c.first < pos; });
       s_chordData[it - chords.begin()].rests[part] = r.type;
+      s_chordData[it - chords.begin()].rest_tuplet[part] = r.tuplet;
     }
   }
 
@@ -432,7 +471,8 @@ void sheetMeasure::find_rests(int len, bool open) {
     for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
       int& upper = cd.rests[find_part(stave, 0)];
       int& lower = cd.rests[find_part(stave, 1)];
-      if (upper >= 0 && upper == lower) {
+      const int* in_tuplet = cd.rest_tuplet;
+      if (upper >= 0 && upper == lower && in_tuplet[find_part(stave, 0)] == in_tuplet[find_part(stave, 1)]) {
         cd.rest_shared[stave] = true;
         lower = -1;
       }
@@ -493,6 +533,7 @@ void sheetMeasure::build_stem_groups(int len) {
       if (i == g.first || better()) {
         g.type = n->display_type;
         g.units = units;
+        g.tuplet = n->tuplet;
       }
       g.dots = max(g.dots, n->dots);
     }
@@ -505,51 +546,121 @@ void sheetMeasure::build_stem_groups(int len) {
   }
 }
 
-bool sheetMeasure::is_plain_half_bar(int part, int half) const {
-  // four eighths filling half of the bar may share one beam
-  int count = 0;
-  for (unsigned int ch = 0; ch < chords.size(); ++ch) {
-    const int pos = chords[ch].first;
-    if (pos < half * 32 || pos >= half * 32 + 32 || s_chordData[ch].groups[part].empty()) {
-      continue;
+vector<int> sheetMeasure::find_beam_groups(int part, int len) const {
+  // where beams break, at the beats of the measure or further apart where a part plays nothing shorter than
+  // eighths
+  const timeSig& ts = measure->currentTime;
+  const int eighth = note_units[NOTE_8];
+  const int unit = note_units[NOTE_WHOLE] / max(1, ts.getBottom());
+  const int beat = find_beat(ts);
+
+  vector<int> groups = {0};
+  auto add_steps = [&](int step) {
+    for (int pos = step; pos < len; pos += step) {
+      groups.push_back(pos);
     }
-    if (s_chordData[ch].groups[part].units != note_units[NOTE_8] || pos != half * 32 + count * 8) {
-      return false;
-    }
-    ++count;
+  };
+  const bool common = beat == note_units[NOTE_QUARTER] && len == note_units[NOTE_WHOLE];
+  const bool halves = ts.getBottom() == 2;
+
+  if (ts.getTop() % 3 == 0 && ts.getBottom() >= 8) {
+    // dotted beats, the only one of them in 3/8
+    add_steps(ts.getTop() > 3 ? beat : 3 * beat);
+    return groups;
   }
-  return count == 4;
+  if (ts.getBottom() >= 8 && ts.getTop() > 4) {
+    // twos and one three, which goes where the notes of the part suit it best
+    const int top = ts.getTop();
+    if (top % 2 == 0) {
+      add_steps(max(2 * unit, eighth));
+      return groups;
+    }
+    float best = 0;
+    for (int three = top / 2 - 1; three >= 0; --three) {
+      vector<int> trial = {0};
+      for (int k = 0, pos = 0; k < top / 2 - 1; ++k) {
+        pos += (k == three ? 3 : 2) * unit;
+        trial.push_back(pos);
+      }
+      float score = 0;
+      for (unsigned int ch = 0; ch < chords.size(); ++ch) {
+        const stem_group& g = s_chordData[ch].groups[part];
+        if (g.empty()) {
+          continue;
+        }
+        const int pos = chords[ch].first;
+        for (int start : trial) {
+          score += pos == start ? 1.0f : pos < start && pos + g.units > start ? -1.0f : 0.0f;
+        }
+      }
+      if (groups.size() == 1 || score > best + 0.001f) {
+        groups = trial;
+        best = score;
+      }
+    }
+    return groups;
+  }
+  if (ts.getBottom() > 8) {
+    add_steps(note_units[NOTE_QUARTER]);
+    return groups;
+  }
+
+  // eighths share a beam over half of a common or cut bar, or all of a shorter one
+  const int quarter = note_units[NOTE_QUARTER];
+  const int wide = common || halves ? 2 * quarter : (ts.getBottom() == 4 && ts.getTop() <= 3 ? len : quarter);
+  for (int start = 0; start < len; start += wide) {
+    bool plain = true;
+    for (unsigned int ch = 0; ch < chords.size(); ++ch) {
+      const int pos = chords[ch].first;
+      const stem_group& g = s_chordData[ch].groups[part];
+      if (pos < start || pos >= start + wide || g.empty()) {
+        continue;
+      }
+      plain = plain && (g.flag_type == FLAGTYPE_8 ? g.units == eighth && pos % eighth == 0
+                                                  : g.flag_type < FLAGTYPE_8 || g.flag_type > FLAGTYPE_64);
+    }
+    for (int pos = start; pos < min(start + wide, len); pos += plain ? wide : quarter) {
+      if (pos > 0) {
+        groups.push_back(pos);
+      }
+    }
+  }
+  return groups;
 }
 
-void sheetMeasure::build_beams() {
+void sheetMeasure::build_beams(int len) {
   beams.clear();
 
   const timeSig& ts = measure->currentTime;
-  const bool compound = ts.getBottom() == 8 && ts.getTop() % 3 == 0;
-  const bool common = (ts.getTop() == 4 && ts.getBottom() == 4) || (ts.getTop() == 2 && ts.getBottom() == 2);
+  const int quarter = note_units[NOTE_QUARTER];
 
   for (int part = 0; part < part_count; ++part) {
     const int stave = part_stave(part);
-    const bool half_bar[2] = {common && is_plain_half_bar(part, 0), common && is_plain_half_bar(part, 1)};
+    if (std::ranges::all_of(s_chordData, [&](const sheetChordData& cd) { return cd.groups[part].empty(); })) {
+      continue;
+    }
+    const vector<int> groups = find_beam_groups(part, len);
 
-    // beams never cross a beat (or half bar, or dotted beat in compound meter), except where an eighth or longer
-    // sounds through it into another, within half a 4/4 or 2/2 bar or within a 2/4 or 3/4 bar
-    const int through_span = common ? 32 : (!compound && ts.getBottom() == 4 && ts.getTop() <= 3 ? 64 : 0);
-    auto find_window = [&](int pos) {
-      if (compound) {
-        return pos / 24;
+    // a tuplet longer than a beat has a beam of its own, and one within a beat shares the beam of the beat
+    auto find_window = [&](const stem_group& g, int pos) {
+      if (g.tuplet >= 0 && measure->tuplets[g.tuplet].len > find_beat(ts)) {
+        return -1 - g.tuplet;
       }
-      if (pos < 64 && half_bar[pos / 32]) {
-        return 100 + pos / 32;
-      }
-      return pos / 16;
+      return static_cast<int>(std::ranges::upper_bound(groups, pos) - groups.begin());
     };
+
+    // beams only cross a beat where an eighth or longer sounds through it into another, within half of a 4/4
+    // or 2/2 bar or within a 2/4 or 3/4 bar
+    const bool simple = ts.getBottom() <= 4 && find_beat(ts) % (3 * unit_64th) != 0;
+    const int through_span =
+        !simple ? 0 : (len == 4 * quarter ? 2 * quarter : (len <= 3 * quarter ? len : 0));
 
     vector<int> run;
     int run_end = 0;
-    int run_window = -1;
+    int run_window = 0;
     int run_pos = 0;
     int run_units = 0;
+    int run_tuplet = -1;
 
     auto flush = [&]() {
       if (run.size() > 1) {
@@ -572,12 +683,15 @@ void sheetMeasure::build_beams() {
       }
 
       const int pos = chords[ch].first;
-      const int window = find_window(pos);
+      const int window = find_window(g, pos);
 
-      // a rest or a beat boundary breaks the beam
-      const bool through = through_span > 0 && run_end > pos - pos % 16 &&
-                           run_pos / through_span == pos / through_span && min(run_units, g.units) >= note_units[NOTE_8];
-      if (!run.empty() && ((window != run_window && !through) || pos >= run_end + rest_min_units)) {
+      // a rest or the end of a group breaks the beam
+      const bool plain = g.tuplet < 0 && run_tuplet < 0;
+      const bool through = plain && through_span > 0 && run_end > pos - pos % quarter &&
+                           run_pos / through_span == pos / through_span &&
+                           min(run_units, g.units) >= note_units[NOTE_8];
+      const bool gap = plain ? pos >= run_end + rest_min_units : pos >= run_end + unit_64th;
+      if (!run.empty() && ((window != run_window && !through) || gap)) {
         flush();
       }
       run.push_back(ch);
@@ -585,6 +699,7 @@ void sheetMeasure::build_beams() {
       run_end = pos + g.units;
       run_pos = pos;
       run_units = g.units;
+      run_tuplet = g.tuplet;
     }
     flush();
   }
@@ -629,6 +744,51 @@ void sheetMeasure::set_stem_dirs() {
         // a whole note beside the stem still counts, so the stem points away from it
         g.dir = find_stem_dir(g.lo, g.hi, stave);
       }
+    }
+  }
+}
+
+void sheetMeasure::find_tuplet_marks() {
+  tuplet_marks.clear();
+  const int tuplet_count = measure->tuplets.size();
+  for (int part = 0; tuplet_count > 0 && part < part_count; ++part) {
+    for (int t = 0; t < tuplet_count; ++t) {
+      tuplet_mark mark = {part, measure->tuplets[t].actual, -1, -1, -1, true};
+      int members = 0;
+      int ups = 0;
+      bool one_beam = true;
+      for (unsigned int ch = 0; ch < chords.size(); ++ch) {
+        const stem_group& g = s_chordData[ch].groups[part];
+        const bool holds = !g.empty() && g.tuplet == t;
+        const bool rests = s_chordData[ch].rests[part] >= 0 && s_chordData[ch].rest_tuplet[part] == t;
+        if (!holds && !rests) {
+          continue;
+        }
+        if (mark.first < 0) {
+          mark.first = ch;
+          mark.beam = g.beam;
+        }
+        mark.last = ch;
+        one_beam = one_beam && holds && g.beam >= 0 && g.beam == mark.beam;
+        ups += !holds ? 0 : g.dir == FLAG_DOWN ? -1 : 1;
+        ++members;
+      }
+      if (members == 0) {
+        continue;
+      }
+      one_beam = one_beam && static_cast<int>(beams[mark.beam].chords.size()) == members;
+      if (!one_beam) {
+        mark.beam = -1;
+      }
+      // eighths and sixteenths together in the time of a quarter are still a triplet
+      if (mark.number == 6 && members < 5) {
+        mark.number = 3;
+      }
+      const bool top_stave = part_stave(part) == STAVE_TREBLE;
+      mark.up = one_beam                      ? beams[mark.beam].dir == FLAG_UP
+                : two_voice[part_stave(part)] ? part_voice(part) == 0
+                                              : ups > 0 || (ups == 0 && top_stave);
+      tuplet_marks.push_back(mark);
     }
   }
 }

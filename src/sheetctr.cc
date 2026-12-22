@@ -250,12 +250,12 @@ namespace {
 
 // beats strictly inside a value starting off the beat, which it would hide, or in compound meter (whose beats are
 // dotted) inside one starting on the beat that does not last whole beats
-int find_hidden_beats(int pos, int units, int beat) {
-  const int inside = (pos + units - 1) / beat - pos / beat;
+int find_hidden_beats(int pos, int count, int beat) {
+  const int inside = (pos + count - 1) / beat - pos / beat;
   if (pos % beat != 0) {
     return inside;
   }
-  return beat % 3 == 0 && units % beat != 0 ? inside : 0;
+  return beat % 3 == 0 && count % beat != 0 ? inside : 0;
 }
 
 // splits [begin, end) in 64ths into as few tied values as reads well: extra dots cost a little, a tied piece off
@@ -266,9 +266,9 @@ void split_duration(int begin, int end, int beat, F&& emit) {
   constexpr float beat_cost = 0.75f;
 
   // most notes are one value that hides no beat
-  const note_value exact = find_exact_value(end - begin);
-  if (exact.type != NOTE_NONE && find_hidden_beats(begin, exact.units, beat) == 0) {
-    emit(begin, exact.type, exact.dots, true);
+  const note_value exact = find_exact_value((end - begin) * unit_64th);
+  if (exact.type != NOTE_NONE && find_hidden_beats(begin, exact.count, beat) == 0) {
+    emit(begin, exact, true);
     return;
   }
 
@@ -280,13 +280,14 @@ void split_duration(int begin, int end, int beat, F&& emit) {
   for (int i = len - 1; i >= 0; --i) {
     const int pos = begin + i;
     for (const note_value& v : note_values) {
-      if (v.units > len - i) {
+      if (v.count > len - i) {
         continue;
       }
-      const int grid = v.dots == 1 ? note_units[v.type] / 2 : note_units[v.type];
-      float c = 1 + dot_cost * std::max(0, v.dots - 1) + cost[i + v.units];
+      const int value = note_units[v.type] / unit_64th;
+      const int grid = v.dots == 1 ? value / 2 : value;
+      float c = 1 + dot_cost * std::max(0, v.dots - 1) + cost[i + v.count];
       c += i > 0 && pos % grid != 0 ? 1 : 0;
-      c += beat_cost * find_hidden_beats(pos, v.units, beat);
+      c += beat_cost * find_hidden_beats(pos, v.count, beat);
       if (c < cost[i] - 0.001f) {
         cost[i] = c;
         pick[i] = &v;
@@ -294,8 +295,8 @@ void split_duration(int begin, int end, int beat, F&& emit) {
     }
   }
 
-  for (int i = 0; i < len; i += pick[i]->units) {
-    emit(begin + i, pick[i]->type, pick[i]->dots, i + pick[i]->units == len);
+  for (int i = 0; i < len; i += pick[i]->count) {
+    emit(begin + i, *pick[i], i + pick[i]->count == len);
   }
 }
 
@@ -316,54 +317,60 @@ bool has_acc(const sheetNote* n) {
 
 }  // namespace
 
-int sheetController::to_units(const midi& stream, int ticks) const {
-  return static_cast<int>(std::lround(ticks * 16.0 / std::max(1, stream.getTPQ())));
+double sheetController::to_64ths(const midi& stream, int ticks) const {
+  return ticks * 16.0 / std::max(1, stream.getTPQ());
+}
+
+int sheetController::count_64ths(const midi& stream, int ticks) const {
+  return static_cast<int>(std::lround(to_64ths(stream, ticks)));
+}
+
+int sheetController::find_measure_count(const midi& stream, const measureController& measure) const {
+  return std::max(1, count_64ths(stream, measure.getTickLen()));
 }
 
 bool sheetController::is_quantized() const { return ctr.option.get(OPTION::SET_QUANTIZE); }
 
-int sheetController::find_grid(const midi& stream) const {
-  // the grid set for live play or for files, or else the finest one for a file and quarters while playing live
+int sheetController::find_grid() const {
+  // the grid set for live play or for files, or else the shortest value there is
   if (is_quantized()) {
     return ctr.option.get(ctr.getLiveState() ? OPTION::QUANTIZE_LIVE : OPTION::QUANTIZE_MIDI);
   }
-  return std::max(1, to_units(stream, ctr.getMinTickLen()));
+  return 1;
 }
 
 int sheetController::find_note_begin(const midi& stream, const measureController& measure, const note& n) const {
   // snap to the nearest grid position
-  const int grid = find_grid(stream);
-  const int len = std::max(1, to_units(stream, measure.getTickLen()));
-  const double units = (n.tick - measure.getTick()) * 16.0 / std::max(1, stream.getTPQ());
-  const int pos = static_cast<int>(std::lround(units / grid)) * grid;
-  return std::clamp(pos, 0, (len - 1) / grid * grid);
+  const int grid = find_grid();
+  const int pos = static_cast<int>(std::lround(to_64ths(stream, n.tick - measure.getTick()) / grid)) * grid;
+  return std::clamp(pos, 0, (find_measure_count(stream, measure) - 1) / grid * grid);
 }
 
-int sheetController::find_value_units(const midi& stream, int ticks, int type) const {
-  const int units = find_raw_value_units(stream, ticks, type);
+int sheetController::find_value_count(double count, int type) const {
+  const int value = find_raw_value_count(count, type);
   if (!is_quantized()) {
-    return units;
+    return value;
   }
   // a quantized note lasts whole grid steps, so nothing shorter than the grid is written
-  const int grid = find_grid(stream);
-  return std::max(grid, static_cast<int>(std::lround(static_cast<double>(units) / grid)) * grid);
+  const int grid = find_grid();
+  return std::max(grid, static_cast<int>(std::lround(static_cast<double>(value) / grid)) * grid);
 }
 
-int sheetController::find_raw_value_units(const midi& stream, int ticks, int type) const {
-  const double actual = ticks * 16.0 / std::max(1, stream.getTPQ());
+int sheetController::find_raw_value_count(double count, int type) const {
+  const auto value_count = [](int value) { return note_units[value] / unit_64th; };
 
   // very short notes keep their rounded-up value
-  if (actual <= note_units[NOTE_16_DOT]) {
-    return note_units[std::clamp(type, static_cast<int>(NOTE_16_DOT), static_cast<int>(NOTE_64))];
+  if (count <= value_count(NOTE_16_DOT)) {
+    return value_count(std::clamp(type, static_cast<int>(NOTE_16_DOT), static_cast<int>(NOTE_64)));
   }
 
   // a close single value absorbs shortened or overlapping performed notes
   int best = 0;
   double best_err = value_tolerance;
-  for (int type = NOTE_WHOLE_DOT; type <= NOTE_16_DOT; ++type) {
-    const double err = std::abs(note_units[type] - actual) / actual;
+  for (int value = NOTE_WHOLE_DOT; value <= NOTE_16_DOT; ++value) {
+    const double err = std::abs(value_count(value) - count) / count;
     if (err <= best_err) {
-      best = note_units[type];
+      best = value_count(value);
       best_err = err;
     }
   }
@@ -372,12 +379,12 @@ int sheetController::find_raw_value_units(const midi& stream, int ticks, int typ
   }
 
   // otherwise keep the real length so it splits into tied values
-  const int quarter = note_units[NOTE_QUARTER];
-  if (actual > note_units[NOTE_WHOLE_DOT]) {
-    return static_cast<int>(std::ceil(actual / quarter)) * quarter;
+  const int quarter = value_count(NOTE_QUARTER);
+  if (count > value_count(NOTE_WHOLE_DOT)) {
+    return static_cast<int>(std::ceil(count / quarter)) * quarter;
   }
-  const int sixteenth = note_units[NOTE_16];
-  return std::max(sixteenth, static_cast<int>(std::lround(actual / sixteenth)) * sixteenth);
+  const int sixteenth = value_count(NOTE_16);
+  return std::max(sixteenth, static_cast<int>(std::lround(count / sixteenth)) * sixteenth);
 }
 
 int sheetController::find_ledger_count(int sheet_y, int stave) const {
@@ -499,12 +506,13 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
 }
 
 int sheetController::find_note_end(const midi& stream, const note& n) const {
+  // in 64ths from the start of the song
   if (n.measure < 0 || n.measure >= static_cast<int>(stream.measureMap.size())) {
     return 0;
   }
   const measureController& measure = stream.measureMap[n.measure];
-  return to_units(stream, measure.getTick()) + find_note_begin(stream, measure, n) +
-         find_value_units(stream, n.tickDuration, n.type);
+  return count_64ths(stream, measure.getTick()) + find_note_begin(stream, measure, n) +
+         find_value_count(to_64ths(stream, n.tickDuration), n.type);
 }
 
 bool sheetController::is_grace_length(int idx) const {
@@ -589,7 +597,7 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
   auto scan = [&](bool by_track) {
     order.clear();
     for (unsigned int k = 0; k < onsets.size(); ++k) {
-      if (onsets[k].end < 0) {
+      if (onsets[k].lead < 0) {
         order.push_back(k);
       }
     }
@@ -635,13 +643,15 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
       rising = rising && strike_lo > prev_hi;
       const bool rolled = rings && rising && strikes >= 3 && spread >= roll_min_spread;
       // a chord played loosely is close in time, or a little further when that is still within a 32nd
+      constexpr int thirty_second = 2 * unit_64th;
       int first_begin = onsets[order[i]].begin;
       int last_begin = first_begin;
       for (unsigned int k = i; k < j; ++k) {
         first_begin = std::min(first_begin, onsets[order[k]].begin);
         last_begin = std::max(last_begin, onsets[order[k]].begin);
       }
-      const bool near = spread <= chord_spread || (spread <= chord_spread_far && last_begin - first_begin <= 2);
+      const bool near =
+          spread <= chord_spread || (spread <= chord_spread_far && last_begin - first_begin <= thirty_second);
       const bool loose = rings && apart && near;
       if (!rolled && !loose) {
         // a shorter run from a later note may still be one
@@ -652,8 +662,7 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
       // every note starts with the first and lasts as if struck with it
       for (unsigned int k = i; k < j; ++k) {
         note_onset& o = onsets[order[k]];
-        o.begin = onsets[order[i]].begin;
-        o.end = o.begin + find_value_units(stream, at(k).tick + at(k).tickDuration - at(i).tick, at(k).type);
+        o.lead = onsets[order[i]].note;
         o.arpeggio = rolled ? rolls : -1;
       }
       rolls += rolled;
@@ -664,13 +673,70 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
   scan(true);
 }
 
+void sheetController::find_performance(const midi& stream) {
+  // most notes of a score start on 32nds or sixteenth triplets
+  constexpr int samples = 4000;
+  constexpr double places[] = {2.0, 8 / 3.0};
+  constexpr double fit = 0.1;
+  constexpr double least_fitting = 0.6;
+  const int count = stream.notes.size();
+  const int step = std::max(1, count / samples);
+  const double error = fit + to_64ths(stream, 1) / 2;
+  int checked = 0;
+  int fitting = 0;
+  for (int i = 0; i < count; i += step) {
+    const double at = to_64ths(stream, stream.notes[i].tick);
+    fitting += std::ranges::any_of(
+        places, [&](double place) { return std::abs(at - std::round(at / place) * place) <= error; });
+    ++checked;
+  }
+  is_performance = ctr.getLiveState() || fitting < least_fitting * checked;
+}
+
+double sheetController::find_64th_time(const midi& stream, const measureController& measure) const {
+  const double tempo = std::max(1, stream.getTempo(measure.getLocation()));
+  return 60.0 / tempo / 16 * UNIT_TPS;
+}
+
+bool sheetController::is_early(const midi& stream, int measure, const note& n) const {
+  // a note played just ahead of the barline belongs after it
+  if (measure + 1 >= static_cast<int>(stream.measureMap.size())) {
+    return false;
+  }
+  const measureController& m = stream.measureMap[measure];
+  const double left = to_64ths(stream, m.getTick() + m.getTickLen() - n.tick);
+  const double near =
+      is_performance ? std::min(early_max_count, early_max_time / find_64th_time(stream, m)) : 0;
+  return left <= std::max(near, find_grid() / 2.0 - 0.01);
+}
+
 void sheetController::link_ties(midi& stream) {
   auto& measures = stream.measureMap;
   const int count = measures.size();
 
+  find_performance(stream);
+
   for (auto& m : measures) {
+    m.notes.clear();
     m.tie_in_notes.clear();
     m.tie_out_notes.clear();
+  }
+
+  int at = 0;
+  for (auto& n : stream.notes) {
+    // notes come in time order within each track
+    const auto starts_after = [&](int m) { return measures[m].getTick() > n.tick; };
+    if (at >= count || starts_after(at)) {
+      at = 0;
+    }
+    while (at + 1 < count && !starts_after(at + 1)) {
+      ++at;
+    }
+    if (count == 0) {
+      break;
+    }
+    n.measure = is_early(stream, at, n) ? at + 1 : at;
+    measures[n.measure].notes.push_back(n.number);
   }
 
   for (const auto& n : stream.notes) {
@@ -680,17 +746,17 @@ void sheetController::link_ties(midi& stream) {
     }
 
     const int end = find_note_end(stream, n);
-    const int bar_end = to_units(stream, measures[idx].getTick() + measures[idx].getTickLen());
+    const int bar_end = count_64ths(stream, measures[idx].getTick() + measures[idx].getTickLen());
 
     // slight overhang from legato playing is clipped instead of tied
-    if (end <= bar_end || to_units(stream, n.tick + n.tickDuration) <= bar_end + tie_tolerance) {
+    if (end <= bar_end || count_64ths(stream, n.tick + n.tickDuration) <= bar_end + tie_tolerance) {
       continue;
     }
 
     measures[idx].tie_out_notes.push_back(n.number);
     for (int k = idx + 1; k < count; ++k) {
       measures[k].tie_in_notes.push_back(n.number);
-      if (k + 1 == count || end <= to_units(stream, measures[k].getTick() + measures[k].getTickLen())) {
+      if (k + 1 == count || end <= count_64ths(stream, measures[k].getTick() + measures[k].getTickLen())) {
         break;
       }
       measures[k].tie_out_notes.push_back(n.number);
@@ -698,11 +764,175 @@ void sheetController::link_ties(midi& stream) {
   }
 }
 
+int sheetController::find_hand(const midi& stream, const note& n) const {
+  // two tracks are two hands, and anything else is split at middle c
+  if (ctr.getLiveState() || stream.getTrackCount() == 2) {
+    return n.track;
+  }
+  return n.sheetY >= 0 ? 0 : 1;
+}
+
+void sheetController::place_onsets(measureController& measure, vector<note_onset>& onsets) const {
+  // notes struck together are written together, on the grid or in the tuplets of their hand
+  const midi& stream = ctr.getStream();
+  const int count = find_measure_count(stream, measure);
+  const double time_64th = find_64th_time(stream, measure);
+  const int grid = find_grid();
+
+  rhythm_options opt;
+  opt.grid = grid;
+  opt.exact = !is_performance;
+  opt.spread = is_performance ? std::clamp(strike_spread / time_64th, 0.5, 1.5) : 0.25;
+  const double together =
+      is_performance ? std::max(roll_min_step, std::min(chord_spread, 0.75 * grid * time_64th)) / time_64th
+                     : 0.25;
+
+  measure.tuplets.clear();
+  vector<pair<double, int>> order;
+  vector<strike> strikes;
+  vector<int> strike_of;
+  for (int hand = 0; hand < 2; ++hand) {
+    order.clear();
+    for (unsigned int i = 0; i < onsets.size(); ++i) {
+      const note& lead = stream.notes[onsets[i].lead >= 0 ? onsets[i].lead : onsets[i].note];
+      if (find_hand(stream, stream.notes[onsets[i].note]) == hand) {
+        order.push_back(make_pair(to_64ths(stream, lead.tick - measure.getTick()), i));
+      }
+    }
+    std::ranges::sort(order);
+
+    strikes.clear();
+    strike_of.clear();
+    double first = 0;
+    int held = 0;
+    for (const auto& [at, i] : order) {
+      if (strikes.empty() || at - first > together) {
+        strikes.push_back({at});
+        first = at;
+        held = 1;
+      }
+      else {
+        // a chord counts from the middle of its notes
+        ++held;
+        strikes.back().at += (at - strikes.back().at) / held;
+      }
+      strike_of.push_back(strikes.size() - 1);
+    }
+
+    for (tuplet t : find_rhythm(strikes, count, measure.currentTime, opt)) {
+      t.hand = hand;
+      measure.tuplets.push_back(t);
+    }
+    const int last = (count - 1) / grid * grid * unit_64th;
+    for (unsigned int k = 0; k < order.size(); ++k) {
+      note_onset& o = onsets[order[k].second];
+      o.begin = strikes[strike_of[k]].pos;
+      o.after = o.begin >= count * unit_64th;
+      o.begin = o.after ? last : o.begin;
+    }
+  }
+}
+
+int sheetController::fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand,
+                             int begin, int end, double real_end) const {
+  // where a note of a hand ends once the tuplets around it are known, from its end on the grid and as played
+  const midi& stream = ctr.getStream();
+  for (const tuplet& t : measure.tuplets) {
+    if (t.hand != hand) {
+      continue;
+    }
+    const int part = t.len / t.actual;
+    const bool starts_inside = t.has_inside(begin);
+    if (starts_inside || (begin == t.begin && real_end < t.end() - part / 2.0)) {
+      const int first = (begin - t.begin) / part;
+      const int played = static_cast<int>(std::lround((real_end - t.begin) / part));
+      if (played < t.actual || real_end - t.end() < std::max(part / 2, 2 * unit_64th)) {
+        return t.begin + std::clamp(played, first + 1, t.actual) * part;
+      }
+      end = t.end() + find_value_count((real_end - t.end()) / unit_64th, NOTE_16) * unit_64th;
+      continue;
+    }
+    if (!t.has_inside(end)) {
+      continue;
+    }
+    // a note from before the tuplet lasts up to one of its notes, or to either side of it
+    int best = begin < t.begin ? t.begin : t.end();
+    const auto try_end = [&](int pos) {
+      if (pos > begin && std::abs(pos - real_end) < std::abs(best - real_end)) {
+        best = pos;
+      }
+    };
+    try_end(t.end());
+    for (const note_onset& o : onsets) {
+      if (t.has_inside(o.begin) && find_hand(stream, stream.notes[o.note]) == hand) {
+        try_end(o.begin);
+      }
+    }
+    return best;
+  }
+  return end;
+}
+
+void sheetController::write_note(measureController& measure, const written_note& w) const {
+  // splits a note into tied values, those inside a tuplet apart from those outside of it
+  const midi& stream = ctr.getStream();
+  const int beat = sheetMeasure::find_beat(measure.currentTime) / unit_64th;
+
+  const auto add_piece = [&](int pos, const note_value& value, int units, int tuplet) {
+    const bool first = pos == w.begin;
+    sheetNote piece{};
+    piece.displayBegin = pos;
+    piece.displayAcc = ACC_NONE;
+    piece.stave = STAVE_NONE;
+    piece.left = true;
+    piece.visible = true;
+    piece.oriNote = w.note;
+    piece.display_type = value.type;
+    piece.dots = value.dots;
+    piece.tie_in = w.tie_in || !first;
+    piece.tie_out = w.tie_out || pos + units < w.end;
+    piece.sheet_y = stream.notes[w.note].sheetY;
+    piece.arpeggio = first && !w.tie_in ? w.arpeggio : -1;
+    piece.grace_of = -1;
+    piece.units = units;
+    piece.tuplet = tuplet;
+    measure.displayNotes.push_back(piece);
+  };
+  const auto write_plain = [&](int begin, int end) {
+    if (begin < end) {
+      split_duration(begin / unit_64th, end / unit_64th, beat, [&](int pos, const note_value& value, bool) {
+        add_piece(pos * unit_64th, value, value.count * unit_64th, -1);
+      });
+    }
+  };
+  const auto write_inside = [&](int index, int begin, int end) {
+    const tuplet& t = measure.tuplets[index];
+    const int whole = t.actual * t.unit / unit_64th;
+    split_duration(t.to_written(begin - t.begin) / unit_64th, t.to_written(end - t.begin) / unit_64th, whole,
+                   [&](int pos, const note_value& value, bool) {
+                     add_piece(t.begin + t.to_real(pos * unit_64th), value,
+                               t.to_real(value.count * unit_64th), index);
+                   });
+  };
+
+  int pos = w.begin;
+  for (int i = 0; i < static_cast<int>(measure.tuplets.size()); ++i) {
+    const tuplet& t = measure.tuplets[i];
+    if (t.hand != w.hand || pos >= w.end || (!t.has_inside(pos) && !t.has_inside(w.end))) {
+      continue;
+    }
+    write_plain(pos, t.begin);
+    const int end = std::min(w.end, t.end());
+    write_inside(i, std::max(pos, t.begin), end);
+    pos = end;
+  }
+  write_plain(pos, w.end);
+}
+
 void sheetController::build_display_notes(measureController& measure) {
   const midi& stream = ctr.getStream();
-  const int bar_begin = to_units(stream, measure.getTick());
-  const int len = std::max(1, to_units(stream, measure.getTickLen()));
-  const int beat = sheetMeasure::find_beat(measure.currentTime);
+  const int bar_begin = count_64ths(stream, measure.getTick());
+  const int len = find_measure_count(stream, measure) * unit_64th;
 
   measure.displayNotes.clear();
 
@@ -714,7 +944,7 @@ void sheetController::build_display_notes(measureController& measure) {
   for (int idx : measure.notes) {
     const int main = find_grace_main(idx);
     if (main < 0) {
-      onsets.push_back({idx, find_note_begin(stream, measure, stream.notes[idx])});
+      onsets.push_back({idx, find_note_begin(stream, measure, stream.notes[idx]) * unit_64th});
     }
     else if (stream.notes[main].measure == index) {
       graces.push_back(make_pair(idx, main));
@@ -738,31 +968,34 @@ void sheetController::build_display_notes(measureController& measure) {
     if (it == onsets.end() || it->arpeggio < 0) {
       return false;
     }
-    const note_onset joined = {grace.first, it->begin, it->end, it->arpeggio};
+    const note_onset joined = {grace.first, it->begin, it->lead, it->arpeggio};
     onsets.push_back(joined);
     return true;
   });
 
-  // a grace note on a stronger beat than the note it leads into brings that note's chord back onto it, keeping their
-  // values
-  auto find_weight = [](int pos) { return pos == 0 ? 32 : std::countr_zero(static_cast<unsigned int>(pos)); };
+  // a grace note on a stronger beat than the note it leads into brings that note's chord back onto it
+  auto find_weight = [](int pos) {
+    return pos == 0 ? 32 : std::countr_zero(static_cast<unsigned int>(pos / unit_64th));
+  };
   for (const auto& [grace, main] : graces) {
     auto it = std::ranges::find(onsets, main, &note_onset::note);
     if (stream.notes[grace].measure != index || it == onsets.end()) {
       continue;
     }
-    const int from = find_note_begin(stream, measure, stream.notes[grace]);
+    const int from = find_note_begin(stream, measure, stream.notes[grace]) * unit_64th;
     const int to = it->begin;
     if (from < to && find_weight(from) > find_weight(to)) {
       for (auto& o : onsets) {
-        const note& n = stream.notes[o.note];
-        if (o.begin == to && n.track == stream.notes[main].track) {
-          o.end = (o.end >= 0 ? o.end - to : find_value_units(stream, n.tickDuration, n.type)) + from;
+        if (o.begin == to && stream.notes[o.note].track == stream.notes[main].track) {
           o.begin = from;
+          o.lead = grace;
+          o.keeps_length = true;
         }
       }
     }
   }
+
+  place_onsets(measure, onsets);
 
   // where the same key is next played in this measure
   vector<std::array<int, 3>> strikes;  // track, key, and position
@@ -780,27 +1013,46 @@ void sheetController::build_display_notes(measureController& measure) {
 
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
+    const note& src = stream.notes[idx];
+    const int hand = find_hand(stream, src);
     const int begin = o.begin;
     const bool tie_out = std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end();
-    int end = tie_out ? len : std::min(len, o.end >= 0 ? o.end : find_note_end(stream, stream.notes[idx]) - bar_begin);
+    int end = len;
+    if (!tie_out) {
+      // the notes of a chord last as if struck with its first, and one continued from another measure until
+      // it ends
+      const int from = o.lead >= 0 && !o.keeps_length ? stream.notes[o.lead].tick : src.tick;
+      const double played = to_64ths(stream, src.tick + src.tickDuration - from);
+      const double real_end =
+          tie_in ? to_64ths(stream, src.tick + src.tickDuration - measure.getTick()) * unit_64th
+                 : begin + played * unit_64th;
+      end = tie_in ? (find_note_end(stream, src) - bar_begin) * unit_64th
+                   : begin + find_value_count(played, src.type) * unit_64th;
+      end = std::min(len, fit_end(measure, onsets, hand, begin, end, real_end));
+    }
     // a key played again well before a note's rounded end cuts that note short, on the sixteenth grid if it can
     const int restrike = find_restrike(idx, begin);
-    if (!tie_out && end - restrike >= legato_units) {
+    if (!tie_out && end > restrike) {
+      const auto inside = [&](const tuplet& t) { return t.hand == hand && t.has_inside(restrike); };
       const int snapped = restrike - restrike % note_units[NOTE_16];
-      end = snapped > begin ? snapped : restrike;
+      if (std::ranges::any_of(measure.tuplets, inside)) {
+        end = restrike;
+      }
+      else if (end - restrike >= legato_units) {
+        end = snapped > begin ? snapped : restrike;
+      }
     }
     // a held live note may have only just crossed the barline
-    end = std::min(len, std::max(end, begin + (tie_in ? note_units[NOTE_16] : 1)));
-
-    split_duration(begin, end, beat, [&](int pos, int type, int dots, bool last) {
-      measure.displayNotes.push_back({pos, ACC_NONE, STAVE_NONE, true, true, false, idx, type, dots,
-                                      tie_in || pos != begin, tie_out || !last, false, 0, false, 0,
-                                      stream.notes[idx].sheetY, pos == begin && !tie_in ? o.arpeggio : -1, -1});
-    });
+    end = std::min(len, std::max(end, begin + (tie_in ? note_units[NOTE_16] : unit_64th)));
+    write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out});
   };
 
+  const bool open = ctr.getLiveState() && &measure == &stream.measureMap.back();
   for (const auto& o : onsets) {
-    add_note(o, false);
+    // a live note played just ahead of the barline waits for the next measure
+    if (!open || !o.after) {
+      add_note(o, false);
+    }
   }
   for (int idx : measure.tie_in_notes) {
     add_note({idx, 0}, true);
@@ -813,9 +1065,20 @@ void sheetController::build_display_notes(measureController& measure) {
       continue;
     }
     const int count = std::ranges::count(graces, main, &pair<int, int>::second);
-    measure.displayNotes.push_back({it->begin, ACC_NONE, STAVE_NONE, true, true, false, grace,
-                                    count == 1 ? NOTE_8 : NOTE_16, 0, false, false, false, 0, false, 0,
-                                    stream.notes[grace].sheetY, -1, main});
+    sheetNote piece{};
+    piece.displayBegin = it->begin;
+    piece.displayAcc = ACC_NONE;
+    piece.stave = STAVE_NONE;
+    piece.left = true;
+    piece.visible = true;
+    piece.oriNote = grace;
+    piece.display_type = count == 1 ? NOTE_8 : NOTE_16;
+    piece.sheet_y = stream.notes[grace].sheetY;
+    piece.arpeggio = -1;
+    piece.grace_of = main;
+    piece.units = note_units[piece.display_type];
+    piece.tuplet = -1;
+    measure.displayNotes.push_back(piece);
   }
 }
 
@@ -1066,7 +1329,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     std::ranges::for_each(c.second, read_acc);
   }
 
-  const int len = std::max(1, to_units(stream, measure.getTickLen()));
+  const int len = find_measure_count(stream, measure) * unit_64th;
   dm.find_voices(len);
   for (sheetNote* g : dm.graces) {
     const sheetNote* main = find_main(g);
@@ -1094,11 +1357,12 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
 
   dm.build_stem_groups(len);
   place_rests(dm);
-  dm.build_beams();
+  dm.build_beams(len);
   dm.set_stem_dirs();
   keep_in_sheet(dm);
   separate_staves(dm, crowded);
   avoid_ties(dm);
+  dm.find_tuplet_marks();
   dm.place_heads();
 
   find_chord_widths(dm);
@@ -1819,7 +2083,7 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
 }
 
 void sheetController::find_spacing(sheetMeasure& dm) {
-  const int len = std::max(1, to_units(ctr.getStream(), dm.measure->getTickLen()));
+  const int len = find_measure_count(ctr.getStream(), *dm.measure) * unit_64th;
   const float quarter = note_units[NOTE_QUARTER];
 
   // space is linear in time within a measure, so equal durations always get equal room,
@@ -2473,6 +2737,7 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
   // how far each chord reaches above and below the staves, so markers can stack past it
   chord_top.assign(dm.chords.size(), findStaveY(10, STAVE_TREBLE));
   chord_bottom.assign(dm.chords.size(), findStaveY(-10, STAVE_BASS));
+  part_reach.assign(dm.chords.size(), {});
 
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
     if constexpr (debug_layout) {
@@ -2487,6 +2752,9 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
   }
   for (unsigned int b = 0; b < dm.beams.size(); ++b) {
     draw_beam(dm, b);
+  }
+  for (const tuplet_mark& mark : dm.tuplet_marks) {
+    draw_tuplet_mark(dm, mark);
   }
 
   const int head = getSymbolWidth(SYM_HEAD_STD);
@@ -2678,6 +2946,8 @@ void sheetController::draw_group_shapes(const sheetMeasure& dm, int ch, int part
 
   float top = findStaveY(g.hi, stave) - head_half;
   float bottom = findStaveY(g.lo, stave) + head_half;
+  reach& ink = part_reach[ch][part];
+  ink.add(top, bottom);
 
   draw_ledger_lines(dm, ch, part, anchor);
 
@@ -2699,6 +2969,7 @@ void sheetController::draw_group_shapes(const sheetMeasure& dm, int ch, int part
     if (has_acc(n)) {
       top = std::min<float>(top, y - acc_above);
       bottom = std::max<float>(bottom, y + acc_below);
+      ink.add(y - find_acc_height(getAccType(n->displayAcc)), y + acc_below);
       if (stave == STAVE_TREBLE) {
         const int acc_sym = getAccType(n->displayAcc);
         const int acc_w = getSymbolWidth(acc_sym);
@@ -2795,6 +3066,7 @@ void sheetController::draw_group_shapes(const sheetMeasure& dm, int ch, int part
     }
     top = std::min(top, tip);
     bottom = std::max(bottom, tip);
+    ink.add(tip, tip);
 
     if (stave == STAVE_TREBLE) {
       const float flag_w = g.has_flag() ? getSymbolWidth(g.flag_type, g.dir) : 0;
@@ -3022,6 +3294,138 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
       chord_bottom[ch] = std::max(chord_bottom[ch], bottom);
     }
   }
+}
+
+void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark& mark) {
+  const int stave = part_stave(mark.part);
+  int digits[2] = {SYM_TUPLET_0 + mark.number / 10, SYM_TUPLET_0 + mark.number % 10};
+  const bool two_digits = mark.number >= 10;
+  const float first_w = two_digits ? getGlyphWidth(digits[0], tuplet_size) : 0;
+  const float text_w = first_w + getGlyphWidth(digits[1], tuplet_size);
+  const float half = tuplet_text_height / 2;
+
+  const auto draw_number = [&](float x, float y) {
+    const int text_y = std::lround(y + half - glyph_baseline * static_cast<float>(tuplet_size) / fSize);
+    const int text_x = std::lround(x - text_w / 2);
+    if (two_digits) {
+      drawSymbol(digits[0], tuplet_size, text_x, text_y, ctr.bgSheetNote);
+    }
+    drawSymbol(digits[1], tuplet_size, text_x + first_w, text_y, ctr.bgSheetNote);
+    if (stave == STAVE_TREBLE) {
+      add_obstacle(x - text_w / 2, x + text_w / 2, y - half, y + half);
+    }
+  };
+  // whatever comes further out, such as an octave line, keeps clear of the mark
+  const auto claim = [&](float top, float bottom) {
+    for (int ch = mark.first; ch <= mark.last; ++ch) {
+      if (stave == STAVE_TREBLE) {
+        chord_top[ch] = std::min(chord_top[ch], top);
+      }
+      else {
+        chord_bottom[ch] = std::max(chord_bottom[ch], bottom);
+      }
+    }
+  };
+  const float edge_top = find_sheet_top() + half;
+  const float edge_bottom = find_sheet_bottom() - half;
+
+  if (mark.beam >= 0) {
+    const beam_group& beam = dm.beams[mark.beam];
+    const beam_line& line = beam_lines[mark.beam];
+    const float x = (find_stem_x(stem_anchor(dm, beam, mark.first), beam.dir) +
+                     find_stem_x(stem_anchor(dm, beam, mark.last), beam.dir)) /
+                    2;
+    const float out = tuplet_pad + half + std::abs(line.slope) * text_w / 2;
+    const float beam_y = line.y0 + line.slope * (x - line.x0);
+    const float y = std::clamp(mark.up ? beam_y - out : beam_y + out, edge_top, edge_bottom);
+    draw_number(x, y);
+    claim(y - half, y + half);
+    return;
+  }
+
+  // the bracket follows its outer notes, moved out until it clears those between
+  const float x0 = chord_x[mark.first] - 1;
+  const float x1 = std::max<float>(chord_x[mark.last] + head_width_exact + 1, x0 + text_w + 4 * tuplet_gap);
+  const auto find_edge = [&](int ch, bool up) {
+    // rests and stave lines are cleared as well
+    float edge = up ? findStaveY(stave == STAVE_TREBLE ? 10 : -2, stave)
+                    : findStaveY(stave == STAVE_TREBLE ? 2 : -10, stave);
+    const reach& ink = part_reach[ch][mark.part];
+    if (!dm.s_chordData[ch].groups[mark.part].empty()) {
+      edge = up ? std::min(edge, ink.top) : std::max(edge, ink.bottom);
+    }
+    const int rest = dm.s_chordData[ch].rests[mark.part];
+    if (rest >= 0) {
+      const float y = find_rest_y(rest, stave, dm.s_chordData[ch].rest_shift[mark.part]);
+      edge = up ? std::min(edge, y - find_rest_extent(rest, false))
+                : std::max(edge, y + find_rest_extent(rest, true));
+    }
+    return edge;
+  };
+  struct bracket {
+    float y0;
+    float slope;
+    float outermost;
+  };
+  const auto place = [&](bool up) {
+    const float first = find_edge(mark.first, up);
+    const float last = find_edge(mark.last, up);
+    float slope = std::clamp((last - first) / (x1 - x0), -tuplet_max_slope, tuplet_max_slope);
+    if (std::abs(slope) * (x1 - x0) < 2) {
+      slope = 0;
+    }
+    float y0 = up ? std::numeric_limits<float>::max() : std::numeric_limits<float>::lowest();
+    for (int ch = mark.first; ch <= mark.last; ++ch) {
+      const float x = chord_x[ch] + head_width_exact / 2;
+      const float edge = find_edge(ch, up) - slope * (x - x0);
+      y0 = up ? std::min(y0, edge) : std::max(y0, edge);
+    }
+    y0 += (up ? -1 : 1) * (tuplet_pad + half);
+    const float y1 = y0 + slope * (x1 - x0);
+    return bracket{y0, slope, up ? std::min(y0, y1) - half : std::max(y0, y1) + half};
+  };
+
+  bool up = mark.up;
+  bracket line = place(up);
+  // a mark that leaves the sheet or meets the other stave goes to the other side when there is room
+  const auto fits = [&](const bracket& b, bool above) {
+    const int other = stave == STAVE_TREBLE ? STAVE_BASS : STAVE_TREBLE;
+    float limit = above ? find_sheet_top() : find_sheet_bottom();
+    if (above != (stave == STAVE_TREBLE)) {
+      limit = above ? findStaveY(2, STAVE_TREBLE) : findStaveY(-2, STAVE_BASS);
+      for (int ch = mark.first; ch <= mark.last; ++ch) {
+        for (int voice = 0; voice < 2; ++voice) {
+          const reach& ink = part_reach[ch][find_part(other, voice)];
+          limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
+        }
+      }
+    }
+    return above ? b.outermost >= limit : b.outermost <= limit;
+  };
+  if (!fits(line, up) && !dm.two_voice[stave]) {
+    const bracket other = place(!up);
+    if (fits(other, !up)) {
+      line = other;
+      up = !up;
+    }
+  }
+  line.y0 = std::round(std::clamp(line.y0, edge_top, edge_bottom)) + (line.slope == 0 ? 0.5f : 0.0f);
+  const float y1 = std::clamp(line.y0 + line.slope * (x1 - x0), edge_top, edge_bottom);
+
+  const float mid = (x0 + x1) / 2;
+  const auto line_y = [&](float x) { return line.y0 + (y1 - line.y0) * (x - x0) / (x1 - x0); };
+  const float text_x0 = mid - text_w / 2 - tuplet_gap;
+  const float text_x1 = mid + text_w / 2 + tuplet_gap;
+  const float hook = up ? tuplet_hook : -tuplet_hook;
+  draw_line_smooth(x0, line.y0, text_x0, line_y(text_x0), 1, ctr.bgSheetNote);
+  draw_line_smooth(text_x1, line_y(text_x1), x1, y1, 1, ctr.bgSheetNote);
+  draw_line_smooth(x0, line.y0, x0, line.y0 + hook, 1, ctr.bgSheetNote);
+  draw_line_smooth(x1, y1, x1, y1 + hook, 1, ctr.bgSheetNote);
+  draw_number(mid, line_y(mid));
+  if (stave == STAVE_TREBLE) {
+    add_obstacle(x0, x1, std::min(line.y0, y1), std::max(line.y0, y1) + std::max(hook, 0.0f));
+  }
+  claim(std::min(line.y0, y1) - half, std::max(line.y0, y1) + half);
 }
 
 void sheetController::draw_ledger_lines(const sheetMeasure& dm, int ch, int part, int anchor) {

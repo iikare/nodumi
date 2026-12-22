@@ -7,6 +7,7 @@
 #include "note.h"
 #include "sheetnote.h"
 #include "timekey.h"
+#include "tuplet.h"
 
 using std::deque;
 using std::vector;
@@ -56,6 +57,7 @@ class measureController {
 
   // adjustments for sheet rendering, rebuilt from the note lists by the sheet controller
   deque<sheetNote> displayNotes;
+  vector<tuplet> tuplets;
 
   // transient qualities not present in measure itself
   timeSig currentTime;
