@@ -20,6 +20,9 @@ class video_export {
  public:
   static constexpr int fps = 60;
 
+  // whether the NVIDIA encoder library is installed
+  static bool has_gpu_encoder();
+
   // frames are the bottom left part of a target, at this size
   // use_gpu falls back to the CPU
   bool start(const string& path, int w, int h, bool use_gpu);

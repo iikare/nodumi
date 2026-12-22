@@ -34,7 +34,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::QUANTIZE_MIDI)] = 2;
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
   opts[static_cast<int>(OPTION::GLOW)] = false;
-  opts[static_cast<int>(OPTION::GPU_ENCODER)] = false;
+  opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
 }
 
 void optionController::invert(OPTION opt) {
@@ -88,6 +88,8 @@ bool optionController::invalid(OPTION opt) {
       return !get(OPTION::SHADOW);
     case OPTION::PARTICLE:
       return !gl_has_compute();
+    case OPTION::GPU_ENCODER:
+      return !video_export::has_gpu_encoder();
     case OPTION::LEVEL_CONTROL_R:
       [[fallthrough]];
     case OPTION::LEVEL_CONTROL_G:

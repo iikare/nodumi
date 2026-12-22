@@ -1258,13 +1258,13 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
     // 0x28:[7:7] - glow (since v1e)
     // 0x28:[6:6] - smooth edges (since v1e)
-    // 0x28:[5:5] - gpu encoder (since v1e)
+    // 0x28:[5:5] - encode videos on the CPU (since v1e)
     // 0x28:[4:0] - reserved
     readByte();
     if (mki_minor >= 'e') {
       ctr.option.load(OPTION::GLOW, (byteBuf >> 7) & 0x1);
       ctr.option.load(OPTION::SMOOTH_EDGES, (byteBuf >> 6) & 0x1);
-      ctr.option.load(OPTION::GPU_ENCODER, (byteBuf >> 5) & 0x1);
+      ctr.option.load(OPTION::GPU_ENCODER, !((byteBuf >> 5) & 0x1));
     }
 
     // 0x29-0x2F - reserved
@@ -1671,12 +1671,12 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
 
   // 0x28:[7:7] - glow
   // 0x28:[6:6] - smooth edges
-  // 0x28:[5:5] - gpu encoder
+  // 0x28:[5:5] - encode videos on the CPU
   // 0x28:[4:0] - reserved
   uint8_t pref5 = 0;
   pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::GLOW)) << 7);
   pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SMOOTH_EDGES)) << 6);
-  pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::GPU_ENCODER)) << 5);
+  pref5 |= (static_cast<uint8_t>(!ctr.option.get(OPTION::GPU_ENCODER)) << 5);
   writeByte(pref5);
 
   // 0x29-0x2F - reserved

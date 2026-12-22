@@ -38,7 +38,7 @@ bool write_all(SDL_IOStream* stream, const vector<unsigned char>& data) {
 }
 
 // tries the encoder on one frame of this size
-bool has_gpu_encoder(int w, int h) {
+bool try_gpu_encoder(int w, int h) {
   const string source = "color=size=" + std::to_string(w) + "x" + std::to_string(h);
   const char* args[] = {"ffmpeg", "-loglevel", "quiet",      "-f", "lavfi", "-i", source.c_str(), "-frames:v",
                         "1",      "-c:v",      "h264_nvenc", "-f", "null",  "-",  nullptr};
@@ -54,6 +54,22 @@ bool has_gpu_encoder(int w, int h) {
 
 }  // namespace
 
+bool video_export::has_gpu_encoder() {
+  static const bool found = [] {
+#ifdef __WIN32
+    SDL_SharedObject* library = SDL_LoadObject("nvEncodeAPI64.dll");
+#else
+    SDL_SharedObject* library = SDL_LoadObject("libnvidia-encode.so.1");
+#endif
+    if (library == nullptr) {
+      return false;
+    }
+    SDL_UnloadObject(library);
+    return true;
+  }();
+  return found;
+}
+
 bool video_export::start(const string& path, int w, int h, bool use_gpu) {
   if (is_active()) {
     logW(LL_WARN, "previous video is still being written:", this->path);
@@ -65,7 +81,8 @@ bool video_export::start(const string& path, int w, int h, bool use_gpu) {
   // rows arrive bottom up, and yuv420p needs even sizes
   const string filter =
       "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
-  if (use_gpu && !has_gpu_encoder(w / 2 * 2, h / 2 * 2)) {
+  use_gpu = use_gpu && has_gpu_encoder();
+  if (use_gpu && !try_gpu_encoder(w / 2 * 2, h / 2 * 2)) {
     logW(LL_WARN, "unable to encode video with the GPU, using the CPU");
     use_gpu = false;
   }
