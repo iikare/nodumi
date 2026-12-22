@@ -21,8 +21,17 @@ rgba to_bytes(const colorRGB& col) {
   return {to_byte(col.r), to_byte(col.g), to_byte(col.b), 255};
 }
 
+// from 0 to 1
+double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }
+
 colorRGB mix(const colorRGB& a, const colorRGB& b, double ratio) {
   return colorRGB(a.r + (b.r - a.r) * ratio, a.g + (b.g - a.g) * ratio, a.b + (b.b - a.b) * ratio);
+}
+
+// darkens colors that are too bright to read on a light background
+colorRGB limit_brightness(const colorRGB& col, double limit) {
+  const double brightness = get_brightness(col);
+  return brightness > limit ? mix(colorRGB(0, 0, 0), col, limit / brightness) : col;
 }
 
 }  // namespace
@@ -95,8 +104,14 @@ void particleController::add_emitter(int index, const particle_source& source) {
 void particleController::spawn(int index, const particle_source& source, int count, double speed,
                                double spread_time) {
   const double strength = get_strength(index);
-  const rgba hot = to_bytes(mix(source.col, colorRGB(255, 255, 255), 0.3 * glow));
-  const rgba cool = to_bytes(mix(source.col, source.col_inv, 0.6));
+  colorRGB hot_col = mix(source.col, colorRGB(255, 255, 255), 0.3 * glow);
+  colorRGB cool_col = mix(source.col, source.col_inv, 0.6);
+  if (glow == 0) {
+    hot_col = limit_brightness(hot_col, 0.42);
+    cool_col = limit_brightness(cool_col, 0.3);
+  }
+  const rgba hot = to_bytes(hot_col);
+  const rgba cool = to_bytes(cool_col);
 
   for (int i = 0; i < count; i++) {
     if (live_count + static_cast<int>(spawned.size()) >= capacity) {
@@ -128,8 +143,7 @@ void particleController::update(bool emitting, double scroll, bool on_light) {
   const double dt = std::min(ctr.window.get_frame_time(), max_frame);
 
   // light can't be added to a light background
-  const colorRGB& bg = ctr.bgColor;
-  const double brightness = (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b) / 255;
+  const double brightness = get_brightness(ctr.bgColor);
   glow = on_light ? 0 : std::clamp(1 - 1.6 * brightness, 0.0, ctr.image.exists() ? 0.6 : 1.0);
 
   if (emitting) {

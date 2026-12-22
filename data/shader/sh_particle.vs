@@ -10,6 +10,8 @@ layout(location = 3) in vec4 cool;
 uniform vec2 view_size;
 // seconds since the last step
 uniform float lead;
+// 1 adds light, 0 covers what is under
+uniform float glow;
 
 // pixels from the center
 out vec2 offset;
@@ -28,9 +30,10 @@ void main() {
   }
 
   float flicker = 0.82f + 0.18f * sin(age * (9.0f + 14.0f * state.w) + state.w * 40.0f);
-  float fade = smoothstep(0.0f, 0.05f, t) * (1.0f - t);
-  color = vec4(mix(hot.rgb, cool.rgb, smoothstep(0.0f, 0.75f, t)), fade * flicker);
-  radius = state.z * (1.0f - 0.5f * t);
+  // light dies down, solid particles stay opaque and shrink
+  float fade = smoothstep(0.0f, 0.05f, t) * mix(1.0f - smoothstep(0.7f, 1.0f, t), (1.0f - t) * flicker, glow);
+  color = vec4(mix(hot.rgb, cool.rgb, smoothstep(0.0f, 0.75f, t)), fade);
+  radius = state.z * mix(1.9f * (1.0f - 0.7f * t), 1.0f - 0.5f * t, glow);
 
   vec2 corner = vec2(gl_VertexID >> 1, gl_VertexID & 1) * 2.0f - 1.0f;
   offset = corner * (radius * extent + 1.0f);
