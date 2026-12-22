@@ -1289,7 +1289,8 @@ int main(int argc, char* argv[]) {
     // a long stall doesn't make for a long step
     const double held_time = min(ctr.window.get_frame_time(), 0.1);
     const double step = nav_speed * held_time;
-    const double fast_step = nav_speed_fast * held_time;
+    const bool faster = isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT);
+    const double fast_step = nav_speed_fast * held_time * (faster ? 5 : 1);
 
     switch (action) {
       case ACTION::OPEN:
