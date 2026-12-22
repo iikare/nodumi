@@ -1981,12 +1981,8 @@ void sheetController::findDFAStartVector(vector<int>& DFAState, const keySig& ks
   const int* keyStateTemplate = staveKeySigMap[ks.getKey()];
 
   for (unsigned int idx = 0; idx < DFAState.size(); ++idx) {
-    int templateIdx = idx + abs(MIN_STAVE_IDX) + (abs(MIN_STAVE_IDX) % 7);
-    // mark middle C
-    // int state = idx == -MIN_STAVE_IDX ? -1 : keyStateTemplate[(1 +
-    // templateIdx) % 7];
-    int state = keyStateTemplate[(1 + templateIdx) % 7];
-    DFAState[idx] = state;
+    // middle C takes the first state of the template
+    DFAState[idx] = keyStateTemplate[(idx + 7 - abs(MIN_STAVE_IDX) % 7) % 7];
   }
 }
 

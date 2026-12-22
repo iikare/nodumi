@@ -36,7 +36,7 @@ void colorRGB::setRGB(double red, double green, double blue) {
 
 void colorRGB::setRGB(const colorHSV& hsv) { *this = hsv.getRGB(); }
 
-bool colorRGB::operator==(const colorRGB& col) { return r == col.r && g == col.g && b == col.b; }
+bool colorRGB::operator==(const colorRGB& col) const { return r == col.r && g == col.g && b == col.b; }
 
 void colorRGB::invert() {
   r = 255 - r;
@@ -52,13 +52,13 @@ colorHSV colorRGB::getHSV() const {
   double minv = min({r, g, b});
   double chroma = value - minv;
   double hue = 0;
-  double saturation = chroma / value;
+  double saturation = value > 0 ? chroma / value : 0;
 
   // nonzero hue if nonzero chroma
   if (chroma != 0) {
     if (r == value) {
       // red is max
-      hue = fmod(((g - b) / chroma), 6.0) * 60;
+      hue = fmod((g - b) / chroma + 6, 6.0) * 60;
     }
     else if (g == value) {
       // green is max

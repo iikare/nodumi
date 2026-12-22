@@ -44,7 +44,7 @@ class colorRGB {
   colorHSV getHSV() const;
   colorLAB getLAB() const;
 
-  bool operator==(const colorRGB& col);
+  bool operator==(const colorRGB& col) const;
 
   void setRGB(double red, double green, double blue);
   void setRGB(const colorHSV& hsv);

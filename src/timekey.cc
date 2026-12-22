@@ -158,52 +158,52 @@ string keySig::getLabel() const {
   string label = "";
   switch (key) {
     case KEYSIG_C:
-      label = "C ";
+      label = minor ? "A " : "C ";
       break;
     case KEYSIG_G:
-      label = "G ";
+      label = minor ? "E " : "G ";
       break;
     case KEYSIG_D:
-      label = "D ";
+      label = minor ? "B " : "D ";
       break;
     case KEYSIG_A:
-      label = "A ";
+      label = minor ? "F# " : "A ";
       break;
     case KEYSIG_E:
-      label = "E ";
+      label = minor ? "C# " : "E ";
       break;
     case KEYSIG_B:
-      label = "B ";
+      label = minor ? "G# " : "B ";
       break;
     case KEYSIG_FSHARP:
-      label = "F# ";
+      label = minor ? "D# " : "F# ";
       break;
     case KEYSIG_CSHARP:
-      label = "C# ";
+      label = minor ? "A# " : "C# ";
       break;
     case KEYSIG_F:
-      label = "F ";
+      label = minor ? "D " : "F ";
       break;
     case KEYSIG_BFLAT:
-      label = "Bb ";
+      label = minor ? "G " : "Bb ";
       break;
     case KEYSIG_EFLAT:
-      label = "Eb ";
+      label = minor ? "C " : "Eb ";
       break;
     case KEYSIG_AFLAT:
-      label = "Ab ";
+      label = minor ? "F " : "Ab ";
       break;
     case KEYSIG_DFLAT:
-      label = "Db ";
+      label = minor ? "Bb " : "Db ";
       break;
     case KEYSIG_GFLAT:
-      label = "Gb ";
+      label = minor ? "Eb " : "Gb ";
       break;
     case KEYSIG_CFLAT:
-      label = "Cb ";
+      label = minor ? "Ab " : "Cb ";
       break;
     default:
       return "undefined";
   }
-  return label += ctr.text.getString("GET_LABEL_MAJOR");
+  return label += ctr.text.getString(minor ? "GET_LABEL_MINOR" : "GET_LABEL_MAJOR");
 }

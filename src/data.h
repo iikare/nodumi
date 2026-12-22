@@ -27,8 +27,9 @@
 #define COLOR_HEIGHT 200
 #define SHEET_RMARGIN 30
 #define SHEET_LMARGIN 80
-#define MIN_STAVE_IDX -23
-#define MAX_STAVE_IDX 29
+// stave positions of every midi key in any key signature, from middle C
+#define MIN_STAVE_IDX -36
+#define MAX_STAVE_IDX 40
 #define MAX_HAND_RANGE 16
 
 #define DEFAULT_FONT "YKLIGHT"

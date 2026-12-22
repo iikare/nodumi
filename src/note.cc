@@ -15,13 +15,10 @@ void note::findKeyPos(int ks_type) {
   findKeyPos(ks);
 }
 void note::findKeyPos(const keySig& key) {
-  int mappedPos = y - MIN_NOTE_IDX;
-  int octave = (9 + mappedPos) / 12;
-  int keyStart = key.getIndex();
-  // int noteIndex = (12 + ((9 + mappedPos) % 12) - keyStart) % 12;
-  int noteIndex = (12 + ((9 + mappedPos) % 12) - keyStart) % 12;
+  const int octave = y / 12 - 1;
+  const int noteIndex = (12 + y % 12 - key.getIndex()) % 12;
 
-  auto keyParams = staveKeyMap[key.getKey()][noteIndex % 12];
+  auto keyParams = staveKeyMap[key.getKey()][noteIndex];
 
   accType = keyParams.acc;
 

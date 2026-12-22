@@ -1,7 +1,5 @@
 #include "misc.h"
 
-#include <sys/stat.h>
-
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -25,8 +23,9 @@ double getDistance(int x1, int y1, int x2, int y2) {
 
 string getNoteInfo(int noteTrack, int notePos, bool isFlat) {
   string result = "";
-  int key = notePos % 12;
-  int octave = (notePos + 9) / 12;
+  // keys below A0 have negative positions
+  int key = (notePos + 24) % 12;
+  int octave = (notePos + 21) / 12 - 1;
   switch (key) {
     case 0:
       result += "A";
@@ -78,29 +77,13 @@ string getSongPercent(double pos) {
     return "";
   }
 
-  double total = ctr.getLastTime();
-  string untruncText = to_string(100 * pos / total);
-  double position = 100 * pos / total;
-  string result = "100.00%";
+  const double total = ctr.getLastTime();
+  const double percent = total > 0 ? 100 * pos / total : 0;
 
-  if (pos == 0) {
-    return "0.00%";
-  }
-
-  if (untruncText[0] == 1) {
-    result = untruncText.substr(0, 6);
-  }
-  else if (pos == 0) {
-    result = untruncText.substr(0, 4);
-  }
-  else if (position > 0 && position < 10) {
-    result = untruncText.substr(0, 4);
-  }
-  else {
-    result = untruncText.substr(0, 5);
-  }
-  result += "%";
-  return result;
+  // rounded down, so only the very end shows 100%
+  stringstream result;
+  result << std::fixed << std::setprecision(2) << floor(percent * 100) / 100 << "%";
+  return result.str();
 }
 
 string getSongTime(double pos) {
@@ -120,7 +103,7 @@ string toMinutes(double seconds) {
   string result;
 
   int hours = seconds / 3600;
-  int min = seconds / 60;
+  int min = static_cast<int>(seconds / 60) % 60;
   int sec = static_cast<int>(round(seconds)) % 60;
 
   if (hours != 0) {
@@ -207,9 +190,8 @@ string getDirectory(const string& path) {
 }
 
 bool isValidPath(const string& path, int pathTypes...) {
-  struct stat info;
-  // file doesn't exist in filesystem
-  if (stat(path.c_str(), &info) == -1) {
+  std::error_code error;
+  if (!std::filesystem::exists(path, error)) {
     return false;
   }
 

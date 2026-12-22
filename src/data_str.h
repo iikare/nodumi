@@ -74,6 +74,7 @@
                         {"COLORSELECT_COLOR_SELECT",            "Color Select"}, \
                         {"GET_SONG_INFO_TRACK",                 "Track"}, \
                         {"GET_LABEL_MAJOR",                     "Major"}, \
+                        {"GET_LABEL_MINOR",                     "Minor"}, \
                         {"WIN_WARN_MSG_EXPERIMENTAL",           "WARNING: windows version is experimental"}, \
                         {"INFO_BOX_BUILD_FLAGS",                "Flags:"}, \
                         {"INFO_BOX_BUILD_DATE",                 "Build Date:"}, \

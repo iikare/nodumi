@@ -65,6 +65,7 @@ class keySig {
  public:
   keySig() {
     key = KEYSIG_NONE;
+    minor = false;
     accidentals = 0;
     measure = -1;
     tick = -1;
@@ -75,12 +76,9 @@ class keySig {
   }
 
   keySig(int k, bool m, int tk) {
-    // key is in interval [-7,7]
-    if (m) {
-      logQ("ALERT");
-      k = (k + 10) % 15 - 7;  // upshift by three tones if minor
-    }
+    // key is the major key with these accidentals, for minor keys as well
     key = k;
+    minor = m;
     accidentals = 0;
     measure = -1;
     tick = tk;
@@ -92,6 +90,7 @@ class keySig {
 
   keySig(const keySig& other) {
     key = other.key;
+    minor = other.minor;
     measure = other.measure;
     tick = other.tick;
     prev = other.prev;
@@ -102,6 +101,7 @@ class keySig {
 
   keySig& operator=(const keySig& other) {
     key = other.key;
+    minor = other.minor;
     measure = other.measure;
     tick = other.tick;
     prev = other.prev;
@@ -139,6 +139,7 @@ class keySig {
   void findStartingIndex();
 
   int key;
+  bool minor;
   int tick;
   int accidentals;
   int startingIndex;

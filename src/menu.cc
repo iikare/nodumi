@@ -391,8 +391,9 @@ colorRGB menu::getColor() const {
   colorHSV col;
 
   col.h = angle;
-  col.s = (pX / squareDim);
-  col.v = round((255 - (pY) / squareDim * 255));
+  // the marker can sit a pixel past the square
+  col.s = std::clamp<double>(pX / squareDim, 0, 1);
+  col.v = std::clamp<double>(round(255 - pY / squareDim * 255), 0, 255);
 
   return col.getRGB();
 }
