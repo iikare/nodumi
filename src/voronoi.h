@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "build_target.h"
@@ -9,36 +10,84 @@
 #include "data.h"
 #include "log.h"
 
+using std::pair;
 using std::vector;
+
+// what the sites and dots depend on
+struct site_view {
+  double zoom = 0;
+  double now_x = 0;
+  // only shifts them sideways
+  double scroll = 0;
+  int width = 0;
+  int height = 0;
+  int top = 0;
+
+  int color_mode = 0;
+  int tonic_offset = 0;
+  bool scaled_velocity = false;
+  vector<colorRGB> colors;
+};
 
 class voronoiController {
  public:
+  // how many screens can be scrolled before the sites have to be laid out again
+  static constexpr double spare_screens = 0.5;
+
   void unloadData();
+  // forgets the sites, for when the notes change
+  void reset() { view.width = 0; }
 
-  // starts this frame's sites and dots, then takes one site per note at its dot's screen position, where a
-  // later note on the same pixel replaces the earlier one, as its dot is drawn over it and two sites in one
-  // spot would turn their whole cell into border, and returns the site's index
-  void clear_sites();
-  int add_site(float x, float y, int column, const colorRGB& col);
+  // whether the sites laid out last still fit
+  bool has_view(const site_view& wanted) const;
+  // lays out new sites, from start_view to finish_view, with one add_note per note in order of index
+  // a later note on the same pixel takes over the site of the earlier one, as its dot is drawn over it and
+  // two sites in one spot would turn their whole cell into border
+  void start_view(const site_view& wanted);
+  void add_note(int note, float x, float y, int column, float radius, const colorRGB& col);
+  void finish_view();
 
-  // adds a note's dot, centered on the site add_site gave back for it
-  // light as in gfx_controller::set_light
-  void add_dot(int site, float x, float y, float radius, const colorRGB& col, float light);
+  // starts a frame with every note in the color it was added with
+  void begin_frame(double scroll);
 
-  // draws the cells of this frame's sites, below voro_y
+  struct dot_info {
+    int note;
+    int site;
+    // as of the scroll the sites were laid out at
+    vec2 center;
+    float radius;
+    rgba color;
+    bool hidden;
+  };
+  // the dot of a note, or null for one that wasn't added
+  const dot_info* find_dot(int note) const;
+  // how far the dots have moved since they were laid out
+  float get_shift() const { return shift; }
+  // recolors a note for this frame, light as in gfx_controller::set_light
+  void set_color(const dot_info& dot, const colorRGB& col, float light);
+
+  // draws the cells, below voro_y
   void render(int voro_y);
-
   // draws the dots in note order, leaving out any that later dots on the same pixel cover
   void draw_dots();
 
-  // this frame's sites, from 0 to 1 across the screen with y up, and their colors
-  vector<vec2> vertex;
-  vector<colorRGB> color;
-
  private:
+  int add_site(float x, float y, int column, const colorRGB& col);
+  // finds the dots that later dots on their pixel cover
+  void hide_dots();
   // sorts the sites into a grid and uploads them, so each pixel only searches the cells near it
   void upload_sites();
+  void upload_colors();
+  void write_color(int site, const colorRGB& col);
   void fit_texture(texture& data_tex, int width, int height);
+
+  site_view view;
+  float shift = 0;
+
+  // the sites from 0 to 1 across the screen with y up, their colors, and the last note on each
+  vector<vec2> vertex;
+  vector<colorRGB> color;
+  vector<int> site_note;
 
   texture site_tex = {};
   texture color_tex = {};
@@ -49,21 +98,27 @@ class voronoiController {
   vector<float> cell_buffer;
   vector<int> cell_of;
   vector<int> cell_fill;
+  // each site's place in the textures
+  vector<int> site_slot;
+  int texture_rows = 0;
 
   // each site's pixel, and an open addressing table from pixels to sites, kept between frames
   vector<int64_t> site_pixel;
   vector<int> site_table;
   void grow_site_table();
 
-  struct dot_info {
-    vec2 center;
-    float radius;
-    colorRGB color;
-    int site;
-    bool shown;
+  vector<dot_info> dots;
+
+  // notes that aren't in their own color this frame
+  struct recolored_dot {
+    int dot;
+    rgba original;
     float light;
   };
-  vector<dot_info> dots;
+  vector<recolored_dot> recolored;
+  vector<pair<int, colorRGB>> recolored_sites;
+  // what the color texture has
+  vector<pair<int, colorRGB>> uploaded_sites;
 
   // for each site, a disc around its last note's dot that the dots of later notes already hide completely
   struct dot_cover {

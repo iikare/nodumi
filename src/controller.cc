@@ -548,6 +548,7 @@ bool controller::start_video(const string& path) {
   timeOffset = 0;
   particle.clear();
   fft.reset();
+  voronoi.reset();
   run = true;
   window.set_fixed_step(1.0 / video_export::fps);
   return true;
@@ -660,6 +661,7 @@ void controller::toggleLivePlay() {
     notes = &file.notes;
   }
   fft.reset();
+  voronoi.reset();
   livePlayState = !livePlayState;
   if (!livePlayState && sheet_stale) {
     rebuild_sheet();
@@ -696,6 +698,7 @@ void controller::divide_tracks() {
   fill_track_colors();
   return_to_live_view(live);
   fft.reset();
+  voronoi.reset();
   particle.clear();
 }
 
@@ -981,6 +984,7 @@ void controller::clear() {
   fPath = "";
   fileOutput.disallow(true);
   fft.reset();
+  voronoi.reset();
   particle.clear();
 }
 
@@ -1468,6 +1472,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
   fPath = path;
   fileOutput.load(file.message);
   fft.reset();
+  voronoi.reset();
   particle.clear();
 
   debug_time(start, "load");

@@ -105,11 +105,6 @@ int main(int argc, char* argv[]) {
     return moving && ctr.option.get(OPTION::SMOOTH_EDGES) ? scroll : round(scroll);
   };
   const auto convertSSX = [&](double value) { return nowLineX + value * find_zoom() - find_scroll(); };
-  // for what falls on the same pixel, which has to stay the same while scrolling
-  const auto find_column = [&](double value) {
-    return static_cast<int>(lround(nowLineX + value * find_zoom() - round(ctr.timeOffset * find_zoom())));
-  };
-
   const auto convertSSY = [&](int value) {
     return (ctr.getHeight() - (ctr.getHeight() - (ctr.topHeight)) *
                                   static_cast<double>(value - MIN_NOTE_IDX + 3) / (NOTE_RANGE + 4));
@@ -124,12 +119,16 @@ int main(int argc, char* argv[]) {
   // inverse of convertSSX
   const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / find_zoom(); };
 
-  // index ranges of notes within some pixels of the screen, live notes are all included
-  const auto find_near_notes = [&](double margin) {
+  // index ranges of notes that reach between two positions on the screen, live notes are all included
+  const auto find_notes_between = [&](double left, double right) {
     if (ctr.getLiveState()) {
       return vector<pair<int, int>>{{0, ctr.getNoteCount()}};
     }
-    return ctr.getStream().find_notes(inverse_ssx(-margin), inverse_ssx(ctr.getWidth() + margin));
+    return ctr.getStream().find_notes(inverse_ssx(left), inverse_ssx(right));
+  };
+  // those within some pixels of the screen
+  const auto find_near_notes = [&](double margin) {
+    return find_notes_between(-margin, ctr.getWidth() + margin);
   };
   // wider than the rings at the ends of lines
   constexpr double line_margin = 72;
@@ -393,53 +392,83 @@ int main(int argc, char* argv[]) {
 
     switch (displayMode) {
       case DISPLAY_VORONOI: {
-        // this frame's notes go in before the cells are drawn, so each cell sits right under its note's dot
-        // with the same color, and notes a screen past either edge keep the edge cells from popping
-        constexpr double voronoi_margin = 1.0;
-        const float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
-        const bool can_hover = !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu();
-        const float mouse_x = ctr.getMouseX();
-        const float mouse_y = ctr.getMouseY();
-        ctr.voronoi.clear_sites();
-        for (const auto& [first, last] : find_near_notes(voronoi_margin * ctr.getWidth() + 1)) {
-          for (int i = first; i < last; i++) {
-            const float cX = convertSSX(notes[i].x);
-            if (cX < -voronoi_margin * ctr.getWidth() || cX > (1 + voronoi_margin) * ctr.getWidth()) {
-              continue;
-            }
-            const float cY = convertSSY(notes[i].y) + cH / 2;
-            const float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
-            const bool sounding = is_sounding(i);
-            bool on = sounding;
-
-            // hovering a note flips its colors and selects it, as updateClickIndex does in the note loop
-            const float radius = 1 + log2(cW + 1);
-            if (can_hover && getDistance(mouse_x, mouse_y, cX, cY) < radius + 2) {
-              clickOnTmp = on;
-              on = !on;
-              clickTmp = i;
-              hoverType.add(HOVER_NOTE);
-            }
-
-            const int colorID = getColorSetIndex(i);
-            const auto& col = (on ? colorSetOn : colorSetOff)[colorID];
-            const int site = ctr.voronoi.add_site(cX, cY, find_column(notes[i].x), col);
-
-            // particles and dots only come from notes that start near the screen
-            if (cX > -0.2 * ctr.getWidth() && cX < 1.2 * ctr.getWidth()) {
-              if (sounding) {
-                const auto& col_inv = (on ? colorSetOff : colorSetOn)[colorID];
-                ctr.particle.add_emitter(i, {cX, cY - radius / 2.0, 0, radius, col, col_inv});
+        // the notes go in before the cells are drawn, so each cell sits right under its note's dot with the
+        // same color, and notes a screen past either edge keep the edge cells from popping
+        constexpr double voronoi_margin = 1.0 + voronoiController::spare_screens;
+        const double zoom = find_zoom();
+        const double scroll = find_scroll();
+        const site_view view = {zoom,           nowLineX,        scroll,
+                                ctr.getWidth(), ctr.getHeight(), ctr.topHeight,
+                                colorMode,      tonicOffset,     ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
+                                colorSetOff};
+        if (ctr.getLiveState() || !ctr.voronoi.has_view(view)) {
+          const float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
+          const double margin = voronoi_margin * ctr.getWidth();
+          const double start_x = nowLineX - scroll;
+          const double round_start_x = nowLineX - round(ctr.timeOffset * zoom);
+          ctr.voronoi.start_view(view);
+          for (const auto& [first, last] : find_near_notes(margin + 1)) {
+            for (int i = first; i < last; i++) {
+              const double note_x = notes[i].x * zoom;
+              const float x = start_x + note_x;
+              if (x < -margin || x > ctr.getWidth() + margin) {
+                continue;
               }
-              if (cX + radius + 1 > 0 && cX - radius - 1 < ctr.getWidth()) {
-                ctr.voronoi.add_dot(site, cX, cY, radius, col, find_light(i));
+              const float radius = 1 + log2(max(1.0, notes[i].duration * zoom) + 1);
+              ctr.voronoi.add_note(i, x, convertSSY(notes[i].y) + cH / 2, lround(round_start_x + note_x),
+                                   radius, colorSetOff[getColorSetIndex(i)]);
+            }
+          }
+          ctr.voronoi.finish_view();
+        }
+        ctr.voronoi.begin_frame(scroll);
+        const float shift = ctr.voronoi.get_shift();
+
+        // hovering a note flips its colors and selects it, as updateClickIndex does in the note loop
+        vector<int> hovered;
+        if (!hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu()) {
+          constexpr double max_reach = 32;
+          const float mouse_x = ctr.getMouseX();
+          const float mouse_y = ctr.getMouseY();
+          for (const auto& [first, last] : find_notes_between(mouse_x - max_reach, mouse_x + max_reach)) {
+            for (int i = first; i < last; i++) {
+              const auto* dot = ctr.voronoi.find_dot(i);
+              if (dot != nullptr &&
+                  getDistance(mouse_x, mouse_y, dot->center.x + shift, dot->center.y) < dot->radius + 2) {
+                hovered.push_back(i);
+                clickOnTmp = is_sounding(i);
+                clickTmp = i;
+                hoverType.add(HOVER_NOTE);
+                if (!clickOnTmp) {
+                  ctr.voronoi.set_color(*dot, colorSetOn[getColorSetIndex(i)], 0);
+                }
               }
             }
           }
         }
-        if (!ctr.voronoi.vertex.empty()) {
-          ctr.voronoi.render(ctr.barHeight);
+
+        // paused, the scroll is rounded to a pixel
+        for (const auto& [first, last] : find_notes_between(nowLineX - 1, nowLineX + 1)) {
+          for (int i = first; i < last; i++) {
+            const auto* dot = is_sounding(i) ? ctr.voronoi.find_dot(i) : nullptr;
+            if (dot == nullptr) {
+              continue;
+            }
+            const bool on = std::ranges::find(hovered, i) == hovered.end();
+            const int colorID = getColorSetIndex(i);
+            const auto& col = (on ? colorSetOn : colorSetOff)[colorID];
+            ctr.voronoi.set_color(*dot, col, find_light(i));
+
+            // particles only come from notes that start near the screen
+            const float x = dot->center.x + shift;
+            if (x > -0.2 * ctr.getWidth() && x < 1.2 * ctr.getWidth()) {
+              const auto& col_inv = (on ? colorSetOff : colorSetOn)[colorID];
+              ctr.particle.add_emitter(i,
+                                       {x, dot->center.y - dot->radius / 2.0, 0, dot->radius, col, col_inv});
+            }
+          }
         }
+        ctr.voronoi.render(ctr.barHeight);
       } break;
     }
 

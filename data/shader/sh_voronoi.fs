@@ -14,6 +14,8 @@ uniform vec2 grid_origin;
 uniform float cell_size;
 uniform vec3 bg_color;
 uniform float render_bound;
+// how far the sites have moved since they were laid out
+uniform float scroll_shift;
 // the window in pixels, which the sites span from 0 to 1
 uniform vec2 screen_size;
 
@@ -74,6 +76,7 @@ void main() {
 
     // flip normals
     st.y = 1.0f-st.y;
+    st.x -= scroll_shift;
 
     min_d2 = 100.0f;
     next_d2 = 100.0f;

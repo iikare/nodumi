@@ -14,7 +14,7 @@ namespace {
 constexpr int site_tex_width = 1024;
 // the grid aims for about this many sites per cell, and is at most this many cells across
 constexpr float sites_per_cell = 3;
-constexpr int max_grid = 256;
+constexpr int max_grid = 512;
 
 size_t pixel_hash(int64_t pixel, size_t mask) {
   uint64_t x = static_cast<uint64_t>(pixel) * 0x9E3779B97F4A7C15ull;
@@ -24,12 +24,62 @@ size_t pixel_hash(int64_t pixel, size_t mask) {
 
 }  // namespace
 
-void voronoiController::clear_sites() {
+bool voronoiController::has_view(const site_view& wanted) const {
+  return view.width == wanted.width && view.height == wanted.height && view.top == wanted.top &&
+         view.zoom == wanted.zoom && view.now_x == wanted.now_x && view.color_mode == wanted.color_mode &&
+         view.tonic_offset == wanted.tonic_offset && view.scaled_velocity == wanted.scaled_velocity &&
+         std::abs(view.scroll - wanted.scroll) <= spare_screens * view.width && view.colors == wanted.colors;
+}
+
+void voronoiController::start_view(const site_view& wanted) {
+  view = wanted;
   vertex.clear();
   color.clear();
+  site_note.clear();
   site_pixel.clear();
   std::fill(site_table.begin(), site_table.end(), -1);
   dots.clear();
+  recolored.clear();
+}
+
+void voronoiController::add_note(int note, float x, float y, int column, float radius, const colorRGB& col) {
+  const int site = add_site(x, y, column, col);
+  site_note[site] = note;
+  const rgba dot_color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
+                          static_cast<unsigned char>(col.b), 255};
+  dots.push_back({note, site, {x, y}, radius, dot_color, false});
+}
+
+void voronoiController::finish_view() {
+  hide_dots();
+  if (!vertex.empty()) {
+    upload_sites();
+  }
+}
+
+void voronoiController::begin_frame(double scroll) {
+  shift = view.scroll - scroll;
+  // the first of several changes to a dot has its own color
+  for (auto it = recolored.rbegin(); it != recolored.rend(); ++it) {
+    dots[it->dot].color = it->original;
+  }
+  recolored.clear();
+  recolored_sites.clear();
+}
+
+const voronoiController::dot_info* voronoiController::find_dot(int note) const {
+  const auto it = std::ranges::lower_bound(dots, note, {}, &dot_info::note);
+  return it != dots.end() && it->note == note ? &*it : nullptr;
+}
+
+void voronoiController::set_color(const dot_info& dot, const colorRGB& col, float light) {
+  const int index = &dot - dots.data();
+  recolored.push_back({index, dot.color, light});
+  dots[index].color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
+                       static_cast<unsigned char>(col.b), 255};
+  if (site_note[dot.site] == dot.note) {
+    recolored_sites.push_back({dot.site, col});
+  }
 }
 
 void voronoiController::grow_site_table() {
@@ -69,11 +119,8 @@ int voronoiController::add_site(float x, float y, int column, const colorRGB& co
   site_pixel.push_back(pixel);
   vertex.push_back(site);
   color.push_back(col);
+  site_note.push_back(-1);
   return vertex.size() - 1;
-}
-
-void voronoiController::add_dot(int site, float x, float y, float radius, const colorRGB& col, float light) {
-  dots.push_back({{x, y}, radius, col, site, true, light});
 }
 
 void voronoiController::fit_texture(texture& data_tex, int width, int height) {
@@ -92,9 +139,9 @@ void voronoiController::fit_texture(texture& data_tex, int width, int height) {
 void voronoiController::upload_sites() {
   const int count = vertex.size();
 
-  // the grid covers the screen and every site, in square cells of a few sites each
-  float x0 = 0;
-  float x1 = 1;
+  // the grid covers every site and wherever the screen can scroll to, in square cells of a few sites each
+  float x0 = -spare_screens;
+  float x1 = 1 + spare_screens;
   float y0 = 0;
   float y1 = 1;
   for (const auto& site : vertex) {
@@ -162,14 +209,16 @@ void voronoiController::upload_sites() {
   const int rows = max(1, (count + site_tex_width - 1) / site_tex_width);
   site_buffer.assign(rows * site_tex_width * 4, 0);
   color_buffer.assign(rows * site_tex_width * 4, 0);
+  site_slot.resize(count);
   for (int i = 0; i < count; i++) {
     const int slot = cell_fill[cell_of[i]]++;
+    site_slot[i] = slot;
     site_buffer[4 * slot] = vertex[i].x;
     site_buffer[4 * slot + 1] = vertex[i].y;
-    color_buffer[4 * slot] = color[i].r / 255.0f;
-    color_buffer[4 * slot + 1] = color[i].g / 255.0f;
-    color_buffer[4 * slot + 2] = color[i].b / 255.0f;
+    write_color(i, color[i]);
   }
+  uploaded_sites.clear();
+  texture_rows = rows;
 
   fit_texture(site_tex, site_tex_width, rows);
   fit_texture(color_tex, site_tex_width, rows);
@@ -193,8 +242,33 @@ void voronoiController::unloadData() {
   }
 }
 
+void voronoiController::write_color(int site, const colorRGB& col) {
+  float* texel = &color_buffer[4 * site_slot[site]];
+  texel[0] = col.r / 255.0f;
+  texel[1] = col.g / 255.0f;
+  texel[2] = col.b / 255.0f;
+}
+
+void voronoiController::upload_colors() {
+  if (recolored_sites == uploaded_sites) {
+    return;
+  }
+  for (const auto& [site, col] : uploaded_sites) {
+    write_color(site, color[site]);
+  }
+  for (const auto& [site, col] : recolored_sites) {
+    write_color(site, col);
+  }
+  ctr.gfx.update_data_texture(color_tex, site_tex_width, texture_rows, color_buffer.data());
+  uploaded_sites = recolored_sites;
+}
+
 void voronoiController::render(int voro_y) {
-  upload_sites();
+  if (vertex.empty()) {
+    return;
+  }
+  upload_colors();
+  ctr.setShaderValue("SH_VORONOI", "scroll_shift", shift / ctr.getWidth());
   ctr.setShaderValue("SH_VORONOI", "bg_color", ctr.get_cell_color());
   ctr.setShaderValue("SH_VORONOI", "render_bound", static_cast<float>(voro_y) / ctr.getHeight());
 
@@ -207,7 +281,7 @@ void voronoiController::render(int voro_y) {
   ctr.endShaderMode();
 }
 
-void voronoiController::draw_dots() {
+void voronoiController::hide_dots() {
   // walking back from the last note, a dot is hidden once the later dots on its pixel cover all of it
   site_cover.assign(vertex.size(), {{0, 0}, -1});
   for (int i = static_cast<int>(dots.size()) - 1; i >= 0; i--) {
@@ -218,17 +292,20 @@ void voronoiController::draw_dots() {
       continue;
     }
     const float offset = std::hypot(dot.center.x - cover.center.x, dot.center.y - cover.center.y);
-    dot.shown = dot.radius + offset > cover.radius;
-    if (dot.shown) {
+    dot.hidden = dot.radius + offset <= cover.radius;
+    if (!dot.hidden) {
       cover.radius = max(cover.radius, dot.radius - offset);
     }
   }
+}
 
+void voronoiController::draw_dots() {
   // only seen as light, under the dots
-  for (const dot_info& dot : dots) {
-    if (dot.light > 0) {
-      ctr.gfx.set_light(dot.light);
-      drawRing(dot.center, 0, max(1.0f, dot.radius - 1), dot.color);
+  for (const recolored_dot& lit : recolored) {
+    const dot_info& dot = dots[lit.dot];
+    if (lit.light > 0) {
+      ctr.gfx.set_light(lit.light);
+      drawRing({dot.center.x + shift, dot.center.y}, 0, max(1.0f, dot.radius - 1), dot.color);
     }
   }
   ctr.gfx.set_light(0);
@@ -236,20 +313,20 @@ void voronoiController::draw_dots() {
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.beginShaderMode("SH_DISC");
   ctr.gfx.use_solid();
+  const float width = ctr.getWidth();
   for (const dot_info& dot : dots) {
-    if (!dot.shown) {
+    const float half = dot.radius + 1;
+    const float x = dot.center.x + shift;
+    if (dot.hidden || x + half <= 0 || x - half >= width) {
       continue;
     }
-    const float half = dot.radius + 1;
     const float reach = half / dot.radius;
-    const float left = dot.center.x - half;
-    const float right = dot.center.x + half;
+    const float left = x - half;
+    const float right = x + half;
     const float top = dot.center.y - half;
     const float bottom = dot.center.y + half;
-    const rgba color = {static_cast<unsigned char>(dot.color.r), static_cast<unsigned char>(dot.color.g),
-                        static_cast<unsigned char>(dot.color.b), 255};
-    ctr.gfx.quad({left, top, -reach, -reach, color}, {left, bottom, -reach, reach, color},
-                 {right, bottom, reach, reach, color}, {right, top, reach, -reach, color});
+    ctr.gfx.quad({left, top, -reach, -reach, dot.color}, {left, bottom, -reach, reach, dot.color},
+                 {right, bottom, reach, reach, dot.color}, {right, top, reach, -reach, dot.color});
   }
   ctr.endShaderMode();
 }
