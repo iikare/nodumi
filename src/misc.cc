@@ -169,12 +169,7 @@ rect pointToRect(const point& a, const point& b) {
   return result;
 }
 
-point getMousePosition() {
-  if (IsWindowFocused()) {
-    return point(GetMouseX(), GetMouseY());
-  }
-  return {-1, -1};
-}
+point getMousePosition() { return ctr.window.get_mouse(); }
 
 vector<string>& formatPortName(vector<string>& ports) {
   for (unsigned int i = 0; i < ports.size(); i++) {

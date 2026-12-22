@@ -13,11 +13,9 @@ endif
 ifeq ($(strip $(arch)),)
 
 CXX=clang++
-C=clang
 LD=-fuse-ld=mold
-CFLAGSOSD=--std=c99  $(shell pkg-config --cflags gtk+-3.0)
-LFLAGSOSD=$(shell pkg-config --libs gtk+-3.0)
-SRCSOSD=$(OSDDIR)/osdialog.c $(OSDDIR)/osdialog_gtk3.c
+INCSSDL=$(shell pkg-config --cflags sdl3)
+LFLAGSSDL=$(shell pkg-config --libs sdl3)
 
 ifneq ($(strip $(torch)),)
 LIBTORCH_ROOT := /opt/libtorch-cpu
@@ -32,12 +30,10 @@ endif
 else ifeq ($(strip $(arch)),win)
 
 CXX=x86_64-w64-mingw32-g++
-CC=x86_64-w64-mingw32-ld
-C=x86_64-w64-mingw32-gcc
 #LD=-fuse-ld=mold
-CFLAGSOSD=--std=c99
-LFLAGSOSD=-lwinmm -lcomdlg32 -lgdi32
-SRCSOSD=$(OSDDIR)/osdialog.c $(OSDDIR)/osdialog_win.c
+INCSSDL=-I$(SDLWIN)/include
+LFLAGSSDL=-L$(SDLWIN)/lib -lSDL3 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
+					-lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
 DEPDEF=-DTARGET_WIN
 
 endif
@@ -69,21 +65,22 @@ else ifeq ($(strip $(arch)),win)
 CFLAGS=--std=c++23 -Wall -Wextra $(NONSTD)$(RELFLAGS) $(DEPDEF)
 endif
 
-CFLAGSSTD=$(CFLAGS) -fno-exceptions
+CFLAGSSTD=$(CFLAGS) $(INCSSDL) -isystem $(STBDIR) -fno-exceptions -MMD -MP
 CFLAGSRTM=$(CFLAGS) -w # suppress library warnings
 
 ifeq ($(strip $(arch)),)
-LFLAGS+=$(LD) -lraylib -lasound -lpthread -ljack $(LFLAGSOSD)
+LFLAGS+=$(LD) $(LFLAGSSDL) -lasound -lpthread -ljack
 CFLAGSRTM+=-D__LINUX_ALSA__ -D__UNIX_JACK__
 else ifeq ($(strip $(arch)),win)
-LFLAGS+=-static -static-libgcc -static-libstdc++ -L./dpd/raylib/src -lraylib -lpthread $(LFLAGSOSD) data/misc/i.res
+LFLAGS+=-static -static-libgcc -static-libstdc++ $(LFLAGSSDL) -lpthread data/misc/i.res
 CFLAGSRTM=-D__WINDOWS_MM__
 endif
 
 PREREQ_DIR=@mkdir -p $(@D)
 
 MFDIR=dpd/midifile
-OSDDIR=dpd/osdialog
+STBDIR=dpd/stb
+SDLWIN=dpd/SDL-win
 RTMDIR=dpd/rtmidi
 SRCDIR=src
 BUILDDIR=build
@@ -102,9 +99,6 @@ OBJS=$(filter-out $(OBJSTORCH), $(OBJS2))
 
 SRCSMF=$(wildcard $(MFDIR)/*.cpp)
 OBJSMF=$(patsubst $(MFDIR)/%.cpp, $(BUILDDIR)/%.o, $(SRCSMF))
-
-#SRCSOSD=$(OSDDIR)/osdialog.c $(OSDDIR)/osdialog_win.c
-OBJSOSD=$(patsubst $(OSDDIR)/%.c, $(BUILDDIR)/%.o, $(SRCSOSD))
 
 SRCSRTM=$(RTMDIR)/RtMidi.cpp
 OBJSRTM=$(patsubst $(RTMDIR)/%.cpp, $(BUILDDIR)/%.o, $(SRCSRTM))
@@ -148,17 +142,18 @@ f: clean
 pre:
 	@./tool/generate.sh ON
 	@./tool/codepoint.sh
+	@./tool/keep_time.sh
 
 doc:
 	@$(MAKE) -C doc
 
-$(NAME): $(OBJSTORCH) $(OBJS) $(OBJSMF) $(OBJSOSD) $(OBJSRTM) | $(@D)
+$(NAME): $(OBJSTORCH) $(OBJS) $(OBJSMF) $(OBJSRTM) | $(@D)
 	$(PREREQ_DIR)
 
 ifeq ($(strip $(torch)),)
-	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(OBJSTORCH) $(OBJSMF) $(OBJSOSD) $(OBJSRTM) $(LFLAGS)
+	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(OBJSTORCH) $(OBJSMF) $(OBJSRTM) $(LFLAGS)
 else
-	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(OBJSTORCH) $(OBJSMF) $(OBJSOSD) $(OBJSRTM) $(LFLAGS) $(LIBTORCH_LIB_PATH) $(LIBTORCH_LIB_FLAGS)
+	$(CXX) $(CFLAGSSTD) -o $(NAME) $(OBJS) $(OBJSTORCH) $(OBJSMF) $(OBJSRTM) $(LFLAGS) $(LIBTORCH_LIB_PATH) $(LIBTORCH_LIB_FLAGS)
 endif
 
 $(OBJS): $(BUILDDIR)/%.o: $(SRCDIR)/%.cc
@@ -182,13 +177,11 @@ $(OBJSMF): $(BUILDDIR)/%.o: $(MFDIR)/%.cpp
 	$(PREREQ_DIR)
 	$(CXX) $(CFLAGSSTD) -o $@ -c $<
 
-$(OBJSOSD): $(BUILDDIR)/%.o: $(OSDDIR)/%.c
-	$(PREREQ_DIR)
-	$(C) $(CFLAGSOSD) -o $@ -c $<
-
 $(OBJSRTM): $(BUILDDIR)/%.o: $(RTMDIR)/%.cpp
 	$(PREREQ_DIR)
 	$(CXX) $(CFLAGSRTM) -o $@ -c $<
+
+-include $(OBJS:.o=.d) $(OBJSTORCH:.o=.d) $(OBJSMF:.o=.d)
 
 clean:
 	@echo
@@ -198,7 +191,8 @@ clean:
 	@$(MAKE) --no-print-directory cleanexec
 
 cleanbuild:
-	rm -f build/*.o
+	rm -f build/*.o build/*.d
+	rm -rf build/generated
 	rm -f src/agh/*
 
 cleanexec:

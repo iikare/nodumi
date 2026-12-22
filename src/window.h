@@ -1,0 +1,90 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <string>
+#include <vector>
+
+#include "box.h"
+
+using std::string;
+using std::vector;
+
+// the window, its gl context, frame timing, and the input that arrived since the last frame
+class window_controller {
+ public:
+  bool init(const string& title, int w, int h);
+  void close();
+
+  // shows the frame, waits for the next one, and reads its input
+  void end_frame();
+
+  SDL_Window* get_window() { return window; }
+  int get_width() const { return width; }
+  int get_height() const { return height; }
+  void set_size(int w, int h);
+  void set_icon(int w, int h, unsigned char* pixels);
+  void limit_fps(bool state);
+
+  bool should_close() const { return close_requested; }
+  bool is_resized() const { return resized; }
+
+  // seconds
+  double get_time() const { return SDL_GetTicksNS() / static_cast<double>(SDL_NS_PER_SECOND); }
+  double get_frame_time() const { return frame_time; }
+  int get_fps() const { return fps; }
+
+  // pressed only in the frame the key went down, without repeats
+  bool is_key_pressed(SDL_Scancode key) const { return keys_pressed[key]; }
+  bool is_key_down(SDL_Scancode key) const { return keys_down[key]; }
+  // next typed character, 0 if none are left
+  int next_char();
+
+  bool is_button_pressed(int button) const { return buttons_pressed & SDL_BUTTON_MASK(button); }
+  bool is_button_released(int button) const { return buttons_released & SDL_BUTTON_MASK(button); }
+  bool is_button_down(int button) const { return buttons_down & SDL_BUTTON_MASK(button); }
+  float get_wheel() const { return wheel; }
+  // off screen while the pointer is outside or the window is unfocused
+  point get_mouse() const;
+
+  // files of a finished drop, once
+  vector<string> take_dropped();
+
+ private:
+  void read_events();
+  void handle_event(const SDL_Event& event);
+  void update_refresh_rate();
+  void count_frame();
+
+  SDL_Window* window = nullptr;
+  SDL_GLContext context = nullptr;
+
+  int width = 0;
+  int height = 0;
+  bool resized = false;
+  bool mouse_inside = false;
+  bool close_requested = false;
+
+  bool fps_limited = true;
+  Uint64 frame_ns = 0;
+  Uint64 frame_start = 0;
+  double frame_time = 0;
+  int fps = 0;
+  int fps_frames = 0;
+  double fps_seconds = 0;
+
+  bool keys_pressed[SDL_SCANCODE_COUNT] = {};
+  bool keys_down[SDL_SCANCODE_COUNT] = {};
+  vector<int> chars;
+  unsigned int next_char_idx = 0;
+
+  SDL_MouseButtonFlags buttons_pressed = 0;
+  SDL_MouseButtonFlags buttons_released = 0;
+  SDL_MouseButtonFlags buttons_down = 0;
+  float wheel = 0;
+  float mouse_x = 0;
+  float mouse_y = 0;
+
+  vector<string> dropped;
+  bool drop_complete = false;
+};

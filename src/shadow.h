@@ -8,7 +8,7 @@ class shadowController {
   void update();
   void unload();
 
-  RenderTexture buffer;
+  render_target buffer;
 
  private:
 };

@@ -14,7 +14,7 @@ colorRGB::colorRGB() : r(0), g(0), b(0) {}
 
 colorRGB::colorRGB(double red, double green, double blue) : r(red), g(green), b(blue) {}
 
-colorRGB::colorRGB(const Color& col) : r(col.r), g(col.g), b(col.b) {}
+colorRGB::colorRGB(const rgba& col) : r(col.r), g(col.g), b(col.b) {}
 
 colorRGB::colorRGB(const string& hex_str) {
   // 6 digit hex string ONLY, no leading characters, must be a valid hex number

@@ -8,4 +8,3 @@
 using std::vector;
 
 extern controller ctr;
-extern vector<int> codepointSet;

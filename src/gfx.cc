@@ -1,0 +1,318 @@
+#include "gfx.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+
+#include "gl.h"
+#include "log.h"
+
+namespace {
+
+constexpr blend_mode blend_alpha = {GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA,
+                                    GL_ONE_MINUS_SRC_ALPHA};
+constexpr blend_mode blend_invert = {GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE};
+
+}  // namespace
+
+bool gfx_controller::init() {
+  if (!gl_load()) {
+    return false;
+  }
+
+  vertices.resize(max_vertices);
+  vector<uint16_t> indices;
+  indices.reserve(max_vertices / 4 * 6);
+  for (int i = 0; i < max_vertices; i += 4) {
+    for (const int corner : {0, 1, 2, 0, 2, 3}) {
+      indices.push_back(i + corner);
+    }
+  }
+
+  glGenVertexArrays(1, &vao);
+  glGenBuffers(1, &vertex_buffer);
+  glGenBuffers(1, &index_buffer);
+  glBindVertexArray(vao);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, index_buffer);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(uint16_t), indices.data(), GL_STATIC_DRAW);
+  glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(vertex),
+                        reinterpret_cast<void*>(offsetof(vertex, x)));
+  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(vertex),
+                        reinterpret_cast<void*>(offsetof(vertex, u)));
+  glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(vertex),
+                        reinterpret_cast<void*>(offsetof(vertex, col)));
+  for (int i = 0; i < 3; i++) {
+    glEnableVertexAttribArray(i);
+  }
+
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  // shapes with negative sizes are left out
+  glEnable(GL_CULL_FACE);
+  glEnable(GL_BLEND);
+  set_blend(blend_alpha);
+  return true;
+}
+
+void gfx_controller::unload() {
+  if (vao == 0) {
+    return;
+  }
+  glDeleteBuffers(1, &vertex_buffer);
+  glDeleteBuffers(1, &index_buffer);
+  glDeleteVertexArrays(1, &vao);
+  vao = 0;
+}
+
+void gfx_controller::set_default_shader(const shader_program* prog) {
+  default_shader = prog;
+  shader = prog;
+}
+
+texture gfx_controller::create_texture(int width, int height, int filter) {
+  texture tex = {0, width, height};
+  glGenTextures(1, &tex.id);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  return tex;
+}
+
+texture gfx_controller::load_texture(int width, int height, const unsigned char* pixels) {
+  const texture tex = create_texture(width, height, GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+  return tex;
+}
+
+texture gfx_controller::load_alpha_texture(int width, int height, const unsigned char* pixels) {
+  const texture tex = create_texture(width, height, GL_LINEAR);
+  constexpr GLint swizzle[] = {GL_ONE, GL_ONE, GL_ONE, GL_RED};
+  glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+  return tex;
+}
+
+texture gfx_controller::load_data_texture(int width, int height) {
+  const texture tex = create_texture(width, height, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
+  return tex;
+}
+
+void gfx_controller::update_alpha_texture(const texture& tex, int x, int y, int width, int height,
+                                          const unsigned char* pixels) {
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, GL_RED, GL_UNSIGNED_BYTE, pixels);
+}
+
+void gfx_controller::update_data_texture(const texture& tex, int width, int height, const float* data) {
+  flush();
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_FLOAT, data);
+}
+
+void gfx_controller::unload_texture(texture& tex) {
+  if (tex.id == 0) {
+    return;
+  }
+  flush();
+  if (bound_texture == tex.id) {
+    bound_texture = 0;
+    bound_solid = false;
+  }
+  glDeleteTextures(1, &tex.id);
+  tex = {};
+}
+
+render_target gfx_controller::load_target(int width, int height) {
+  render_target target;
+  target.tex = create_texture(width, height, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+
+  glGenFramebuffers(1, &target.id);
+  glBindFramebuffer(GL_FRAMEBUFFER, target.id);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.tex.id, 0);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+    logW(LL_CRIT, "incomplete render target with size", width, "x", height);
+  }
+  glClearColor(0, 0, 0, 0);
+  glClear(GL_COLOR_BUFFER_BIT);
+
+  bind_target();
+  return target;
+}
+
+void gfx_controller::unload_target(render_target& target) {
+  if (target.id == 0) {
+    return;
+  }
+  flush();
+  if (current_target == &target) {
+    current_target = nullptr;
+  }
+  glDeleteFramebuffers(1, &target.id);
+  unload_texture(target.tex);
+  target = {};
+}
+
+void gfx_controller::bind_target() {
+  if (current_target == nullptr) {
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return;
+  }
+  glBindFramebuffer(GL_FRAMEBUFFER, current_target->id);
+  glViewport(0, 0, current_target->tex.width, current_target->tex.height);
+}
+
+void gfx_controller::begin_target(const render_target& target) {
+  if (current_target == &target) {
+    return;
+  }
+  flush();
+  current_target = &target;
+  bind_target();
+}
+
+void gfx_controller::begin_shader(const shader_program& prog) {
+  // a shader that failed to compile leaves the default one in place
+  const shader_program* next = prog.id != 0 ? &prog : default_shader;
+  if (shader != next) {
+    flush();
+    shader = next;
+  }
+}
+
+void gfx_controller::end_shader() {
+  if (shader != default_shader) {
+    flush();
+    shader = default_shader;
+  }
+}
+
+void gfx_controller::set_blend(const blend_mode& mode) {
+  if (blend == mode) {
+    return;
+  }
+  flush();
+  blend = mode;
+  glBlendFuncSeparate(mode.src, mode.dst, mode.src_alpha, mode.dst_alpha);
+}
+
+void gfx_controller::begin_invert_blend() { set_blend(blend_invert); }
+
+void gfx_controller::end_blend() { set_blend(blend_alpha); }
+
+void gfx_controller::begin_scissor(int x, int y, int width, int height) {
+  if (current_target == nullptr) {
+    return;
+  }
+  flush();
+  glEnable(GL_SCISSOR_TEST);
+  glScissor(x, current_target->tex.height - (y + height), width, height);
+}
+
+void gfx_controller::end_scissor() {
+  flush();
+  glDisable(GL_SCISSOR_TEST);
+}
+
+void gfx_controller::clear(const rgba& col) {
+  // anything batched would be cleared away
+  vertex_count = 0;
+  glClearColor(col.r / 255.0f, col.g / 255.0f, col.b / 255.0f, col.a / 255.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+}
+
+void gfx_controller::flush() {
+  if (vertex_count == 0) {
+    return;
+  }
+  const int count = vertex_count;
+  vertex_count = 0;
+  if (shader == nullptr || current_target == nullptr) {
+    return;
+  }
+
+  glUseProgram(shader->id);
+  glUniform2f(shader->view_size, current_target->tex.width, current_target->tex.height);
+  for (unsigned int i = 0; i < shader->samplers.size(); i++) {
+    glActiveTexture(GL_TEXTURE1 + i);
+    glBindTexture(GL_TEXTURE_2D, shader->samplers[i]);
+  }
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, bound_texture);
+
+  // a new store each time, so the gpu can keep reading the last one
+  glBufferData(GL_ARRAY_BUFFER, count * sizeof(vertex), vertices.data(), GL_STREAM_DRAW);
+  glDrawElements(GL_TRIANGLES, count / 4 * 6, GL_UNSIGNED_SHORT, nullptr);
+}
+
+void gfx_controller::flush_shader(const shader_program& prog) {
+  if (shader == &prog) {
+    flush();
+  }
+}
+
+void gfx_controller::copy_column(const texture& tex, int x) {
+  if (current_target == nullptr) {
+    return;
+  }
+  flush();
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, std::clamp(x, 0, current_target->tex.width - 1), 0, 1,
+                      std::min(tex.height, current_target->tex.height));
+}
+
+vector<unsigned char> gfx_controller::read_target(const render_target& target) {
+  flush();
+  const int width = target.tex.width;
+  const int height = target.tex.height;
+  const int row = width * 3;
+  vector<unsigned char> pixels(row * height);
+  glBindFramebuffer(GL_FRAMEBUFFER, target.id);
+  glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+  bind_target();
+
+  // gl's rows run from the bottom up
+  for (int y = 0; y < height / 2; y++) {
+    std::swap_ranges(pixels.begin() + y * row, pixels.begin() + (y + 1) * row,
+                     pixels.begin() + (height - 1 - y) * row);
+  }
+  return pixels;
+}
+
+void gfx_controller::present(const render_target& target, int width, int height) {
+  flush();
+  current_target = nullptr;
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, target.id);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+  glBlitFramebuffer(0, 0, target.tex.width, target.tex.height, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
+                    GL_NEAREST);
+}
+
+void gfx_controller::set_solid_texture(unsigned int id) { solid_texture = id; }
+
+void gfx_controller::use_texture(unsigned int id) {
+  if (bound_texture != id) {
+    flush();
+    bound_texture = id;
+  }
+  bound_solid = false;
+}
+
+void gfx_controller::use_solid() {
+  if (!bound_solid) {
+    use_solid_texture(solid_texture);
+  }
+}
+
+void gfx_controller::use_solid_texture(unsigned int id) {
+  use_texture(id);
+  bound_solid = true;
+}

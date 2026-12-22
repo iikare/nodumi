@@ -16,22 +16,21 @@ A usage guide is now [available](https://iika.re/nodumi/guide.pdf "nodumi usage 
 This project requires several dependencies, many of which are submodules to this repository. Some of these modules are optional and/or platform specific.
 
 * `midifile`  (supplied as a submodule)
-* `osdialog`  (supplied as a submodule)
 * `rtmidi`    (supplied as a submodule)
-* `raylib` 5.0 or newer (supplied as a submodule, see below)
+* `SDL3` 3.4 or newer (supplied as a submodule, see below)
+* `stb`       (supplied as a submodule)
 * `libtorch`  (optional, see below)
-* `clang`/`clang++` with C++23 support
+* `clang++` with C++23 support
 * `mold` (linker)
 * `make`, `zsh`, `git`, `xxd` and `pkg-config` (used by the build scripts)
-* GTK 3 development files (file dialogs on Linux)
+* XDG desktop portal or `zenity` (file dialogs on Linux)
 * ALSA and JACK development files (MIDI I/O on Linux)
 
-Compiling for a Linux platform does not require the bundled `raylib` submodule. In that case, the build process links against the system `raylib`
-library, and assumes it is installed in the usual directories (`/lib/libraylib.so` and `/usr/include/raylib.h`). Cross-compilation will require
-you to recompile `raylib` for the target platform, and for this purpose the included submodule must be used.
+Linux builds link against the system `SDL3` library, found through `pkg-config`. The bundled `SDL` submodule is only used for cross-compilation to
+Windows; `make arch=win` asks whether to build it, which is needed once.
 
-The makefile calls `clang`/`clang++` and links with `mold` directly. The code itself should be compiler-agnostic, so another compiler or linker
-only needs the `CXX`, `C` and `LD` variables at the top of the makefile changed.
+The makefile calls `clang++` and links with `mold` directly. The code itself should be compiler-agnostic, so another compiler or linker
+only needs the `CXX` and `LD` variables at the top of the makefile changed.
 
 Hand splitting of live input and single-track files via a small neural network is supported via `libtorch` on Linux only. To enable this support, use `make torch=y` while building, and ensure LibTorch is available on your system (expected at `/opt/libtorch-cpu/`, although you may have to change it manually depending on your system configuration).
 
@@ -39,7 +38,7 @@ For cross-compilation to Windows, the following tools are required:
 
 * `x86_64-w64-mingw32-g++`
 * `x86_64-w64-mingw32-gcc`
-* `x86_64-w64-mingw32-ld`
+* `cmake` and `ninja`
 
 Keep in mind that Windows support is currently in an experimental stage, so expect weird quirks and bugs.
 

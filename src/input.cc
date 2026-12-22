@@ -170,8 +170,8 @@ bool midiInput::updateQueue() {
   int tempTS = midiIn->getMessage(&msgQueue);
   // the queue is drained several times a frame, but the clock only moves once per frame
   if (isUntimedQueue() && !frame_advanced) {
-    timestamp += GetFrameTime();
-    ctr.livePlayOffset += GetFrameTime() * UNIT_TPS;
+    timestamp += ctr.window.get_frame_time();
+    ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
     frame_advanced = true;
   }
   else {
@@ -489,7 +489,7 @@ void midiInput::update() {
       // shift even when midi input is disconnected
       // only if there's at least one note
       if (noteCount) {
-        ctr.livePlayOffset += GetFrameTime() * UNIT_TPS;
+        ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
       }
     }
   }

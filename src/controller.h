@@ -15,6 +15,8 @@
 #include "data.h"
 #include "dialog.h"
 #include "fft.h"
+#include "font.h"
+#include "gfx.h"
 #include "image.h"
 #include "input.h"
 #include "io.h"
@@ -31,6 +33,7 @@
 #include "text.h"
 #include "voronoi.h"
 #include "warning.h"
+#include "window.h"
 
 using std::stack;
 using std::stringstream;
@@ -44,51 +47,47 @@ class controller {
  public:
   controller();
 
-  void init(vector<asset>& assetSet);
+  // returns false without a window to draw in
+  bool init(vector<asset>& assetSet);
   void unloadData();
   void setCloseFlag();
 
-  const Font& getFont(const string& id, int size);
-  Texture2D& getImage(const string& imageIdentifier);
-  Shader& getShader(const string& shaderIdentifier);
+  font_face& getFont(const string& id, int size);
+  texture& getImage(const string& imageIdentifier);
   pair<unsigned char*, unsigned int>& getModel(const string& modelIdentifier);
 
   void beginFrame();
   void endFrame();
 
-  void beginShaderMode(const string& shaderIdentifier) { BeginShaderMode(getShader(shaderIdentifier)); }
-  void endShaderMode() { EndShaderMode(); }
+  void beginShaderMode(const string& shaderIdentifier) {
+    gfx.begin_shader(getShaderData(shaderIdentifier).get_program());
+  }
+  void endShaderMode() { gfx.end_shader(); }
 
-  void beginBlendMode(int a) { BeginBlendMode(a); }
-  void beginBlendMode(int a, int b, int c);
-  void endBlendMode();
-
-  void beginTextureMode(const RenderTexture& rtex) { BeginTextureMode(rtex); }
-  void endTextureMode() { EndTextureMode(); }
-
-  void pushTextureMode(string rtex_id, RenderTexture* rtex_ptr);
+  void pushTextureMode(string rtex_id, render_target* rtex_ptr);
   void popTextureMode();
 
   template <class T>
-  void setShaderValue(const string& shader, const string& uf, const T& val, const int num = -1) {
-    getShaderData(shader).setShaderValue(uf, val, num);
+  void setShaderValue(const string& shader, const string& uf, const T& val) {
+    shaderData& data = getShaderData(shader);
+    gfx.flush_shader(data.get_program());
+    data.setShaderValue(uf, val);
   }
 
-  void setShaderTexture(const string& shader, const string& uf, const RenderTexture& rtex) {
-    getShaderData(shader).setShaderTexture(uf, rtex);
-  }
-  void setShaderTexture(const string& shader, const string& uf, const Texture2D& tex) {
-    getShaderData(shader).setShaderTexture(uf, tex);
+  void setShaderTexture(const string& shader, const string& uf, const texture& tex) {
+    shaderData& data = getShaderData(shader);
+    gfx.flush_shader(data.get_program());
+    data.setShaderTexture(uf, tex);
   }
 
-  const RenderTexture& getFrameBuffer() { return framebuffer; }
+  const render_target& getFrameBuffer() { return framebuffer; }
   void updateFrameBuffer();
 
   void toggleLivePlay();
   void criticalSection(bool enter);
 
   void update(double zoom, double& nowLineX);
-  void updateFiles(char** paths, int numFile = 1);
+  void updateFiles(const string& path);
   ACTION process(ACTION action);
 
   void updateFPSCap(bool state);
@@ -121,6 +120,9 @@ class controller {
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }
   bool getLiveState() const { return livePlayState; }
+  bool is_dialog_open() const { return open_file.is_open() || open_image.is_open() || save_file.is_open(); }
+  // playback is held while a file dialog is open, and goes on once it closes
+  bool is_playing() const { return run && !is_dialog_open(); }
   fileType getFileType() const;
   string getFilePath() const;
   string getFileFullPath() const;
@@ -143,18 +145,22 @@ class controller {
   string getTempoLabel(double offset) const;
   string getNoteLabel(int index);
 
-  int getWidth() const { return GetScreenWidth(); }
-  int getHeight() const { return GetScreenHeight(); }
-  point getSize() const { return {GetScreenWidth(), GetScreenHeight()}; }
+  int getWidth() const { return window.get_width(); }
+  int getHeight() const { return window.get_height(); }
+  point getSize() const { return {getWidth(), getHeight()}; }
   int getMouseX() const { return getMousePosition().x; };
   int getMouseY() const { return getMousePosition().y; };
 
   int getSheetSize() const { return getWidth() - SHEET_LMARGIN - SHEET_RMARGIN; }
 
-  void setWidth(int w) { SetWindowSize(w, getHeight()); }
-  void setHeight(int h) { SetWindowSize(getWidth(), h); }
+  void setWidth(int w) { window.set_size(w, getHeight()); }
+  void setHeight(int h) { window.set_size(getWidth(), h); }
 
   int findCurrentMeasure(double pos) const;
+
+  window_controller window;
+  gfx_controller gfx;
+  glyph_atlas atlas;
 
   midi file;
   midiInput input;
@@ -166,9 +172,9 @@ class controller {
   menuController menu;
   dialogController dialog;
   optionController option;
-  ioController open_file = ioController(OSDIALOG_OPEN, FILTER_FILE);
-  ioController open_image = ioController(OSDIALOG_OPEN, FILTER_IMAGE);
-  ioController save_file = ioController(OSDIALOG_SAVE, FILTER_SAVE);
+  ioController open_file = ioController(SDL_FILEDIALOG_OPENFILE, FILTER_FILE_NAME, FILTER_FILE);
+  ioController open_image = ioController(SDL_FILEDIALOG_OPENFILE, FILTER_IMAGE_NAME, FILTER_IMAGE);
+  ioController save_file = ioController(SDL_FILEDIALOG_SAVEFILE, FILTER_SAVE_NAME, FILTER_SAVE);
   warningController warning;
   bufferController buffer;
 
@@ -177,7 +183,8 @@ class controller {
   voronoiController voronoi;
   fftController fft;
 
-  Texture2D nowLineTex;
+  // what is under the now line, for its overlay blend
+  texture now_line_under;
 
   bool run = false;
   int run_frame = 0;
@@ -237,22 +244,19 @@ class controller {
   int pendingActionValue;
   string pendingColorValue;
 
-  friend class ioController;
-
  private:
   void initData(const vector<asset>& assetSet);
 
   void updateKeyState();
   void updateDimension(double& nowLineX);
-  void updateFPS(bool bypass = false);
   void updateDroppedFiles();
 
   shaderData& getShaderData(const string& shaderIdentifier);
 
   void updateResolution();
 
-  RenderTexture framebuffer;
-  stack<pair<string, pair<RenderTexture*, int>>> renderStack;
+  render_target framebuffer;
+  stack<pair<string, pair<render_target*, int>>> renderStack;
 
   int lastWidth = 0;
 
@@ -264,9 +268,6 @@ class controller {
   string fPath;
 
   unsigned int frameCounter = 0;
-  int curMon = -1;
-  double monitor_check_time = 0;
-  bool uncapped_fps = false;
   double runTime;
   double pauseTime;
 
@@ -277,8 +278,8 @@ class controller {
 
   outputInstance fileOutput;
 
-  unordered_map<string, pair<asset, map<int, Font>>> fontMap;
-  unordered_map<string, Texture2D> imageMap;
+  unordered_map<string, pair<asset, map<int, font_face>>> fontMap;
+  unordered_map<string, texture> imageMap;
   unordered_map<string, shaderData> shaderMap;
   unordered_map<string, pair<unsigned char*, unsigned int>> modelMap;
 };

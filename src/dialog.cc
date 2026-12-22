@@ -123,7 +123,7 @@ void dialogController::renderPreference() {
              ctr.bgDark, 255, pref_fsize);
 
   string menu_label = ctr.text.getString(dia_menu_label.find(c_pref_t)->second);
-  // Vector2 menu_label_size = measureTextEx(menu_label);
+  // vec2 menu_label_size = measureTextEx(menu_label);
 
   int in_x = prefSideMargin / 2.0f + 12 + measureTextEx(ctr.text.getString("PREF_LABEL"), pref_fsize).x + 8;
   int in_y = prefTopMargin / 2.0f + 9;
@@ -167,7 +167,7 @@ void dialogController::renderFile() {
   int begin_y = fileTopMargin / 2.0f + 12;
   string file_label_str = ctr.text.getString("FILE_INFO_LABEL");
   const int file_label_fsize = 25;
-  Vector2 file_label_size = measureTextEx(file_label_str, file_label_fsize);
+  vec2 file_label_size = measureTextEx(file_label_str, file_label_fsize);
   drawTextEx(file_label_str, begin_x, begin_y, ctr.bgDark, 255, file_label_fsize);
 
   vector<string> file_labels = {
@@ -213,10 +213,10 @@ void dialogController::renderFile() {
   begin_y += file_label_size.y + 4;
 
   for (const auto& i : file_infos) {
-    Vector2 if_size = measureTextEx(i.first, itemFontSize);
+    vec2 if_size = measureTextEx(i.first, itemFontSize);
     drawTextEx(i.first, begin_x, begin_y, ctr.bgDark, 255, itemFontSize);
 
-    Vector2 is_size = measureTextEx(i.second, itemFontSize);
+    vec2 is_size = measureTextEx(i.second, itemFontSize);
     int begin_s_x = ctr.getWidth() / 2.0f - 4 - is_size.x;
     drawTextEx(i.second, begin_s_x, begin_y, ctr.bgDark, 255, itemFontSize);
 
@@ -229,7 +229,7 @@ void dialogController::renderInfo() {
   const int infoTopMargin = ctr.getHeight() - ctr.infoHeight;
   drawRectangle(infoSideMargin / 2.0f, infoTopMargin / 2.0f, ctr.infoWidth, ctr.infoHeight, ctr.bgMenu);
 
-  Vector2 iconTextVec = measureTextEx(W_NAME, iconTextSize);
+  vec2 iconTextVec = measureTextEx(W_NAME, iconTextSize);
   double iconTextHeight = iconTextVec.y;
   double iconBoxWidth =
       iconTextVec.x + ctr.getImage("ICON").width * iconScale + borderMargin * 2 - iconTextAdjust;
@@ -241,10 +241,10 @@ void dialogController::renderInfo() {
                      iconTextHeight / 2.0f;
 
   drawTextEx(W_NAME, iconTextX, iconTextY, ctr.bgIcon, 255, iconTextSize);
-  Vector2 iconPos = {
+  vec2 iconPos = {
       static_cast<float>(infoSideMargin / 2.0f + (ctr.infoWidth - iconBoxWidth) / 2.0f + borderMargin),
       static_cast<float>(infoTopMargin / 2.0f + borderMargin)};
-  drawTextureEx(ctr.getImage("ICON"), iconPos, 0, 0.3);
+  drawTextureEx(ctr.getImage("ICON"), iconPos, 0.3);
 
   string build_deps = ctr.text.getString("INFO_BOX_BUILD_FLAGS") + " " +
                       string(ctr.input.lstm_enabled() ? "+" : "-") + "torch";

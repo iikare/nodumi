@@ -1,3 +1,5 @@
+#include <SDL3/SDL_main.h>
+
 #include <algorithm>
 #include <bit>
 #include <limits>
@@ -14,7 +16,6 @@
 #include "draw.h"
 #include "enum.h"
 #include "fft.h"
-#include "gl_compat.h"
 #include "image.h"
 #include "lerp.h"
 #include "log.h"
@@ -33,31 +34,10 @@ using std::vector;
 controller ctr;
 
 int main(int argc, char* argv[]) {
-#if defined(TARGET_REL)
-  SetTraceLogLevel(LOG_ERROR);
-#else
-  SetTraceLogLevel(LOG_ERROR);
-  // SetTraceLogLevel(LOG_DEBUG);
-  //  SetTraceLogLevel(LOG_TRACE);
-#endif
-
-  // basic window setup
-  const string windowTitle = string(W_NAME) + " " + string(W_VER);
-
-// allow resizing of window on windows
-#if defined(TARGET_WIN)
-  SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-#else
-  SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
-  // SetConfigFlags(FLAG_MSAA_4X_HINT);
-#endif
-
-  InitWindow(W_WIDTH, W_HEIGHT, windowTitle.c_str());
-  SetExitKey(KEY_F7);
-  SetWindowMinSize(W_WIDTH, W_HEIGHT);
-
   // no packed executable data can be loaded before this point
-  ctr.init(assetSet);
+  if (!ctr.init(assetSet)) {
+    return 1;
+  }
 
   // program-wide variables
 
@@ -101,6 +81,8 @@ int main(int argc, char* argv[]) {
   vector<colorRGB>& colorSetOff = cs_off;
 
   bool clearFile = false;
+  // file the save dialog was opened for
+  string save_source;
 
   // right click variables
   int clickNote = -1;
@@ -135,7 +117,7 @@ int main(int argc, char* argv[]) {
 
   // menu variables
   constexpr int tl_spacing = 4;
-  Vector2 songTimePosition = {6.0f, 26.0f};
+  vec2 songTimePosition = {6.0f, 26.0f};
 
   // menu objects
   menu fileMenu(ctr.getSize(), CONTENT_FILE, TYPE_MAIN, ctr.menu.getOffset(), 0);
@@ -178,7 +160,9 @@ int main(int argc, char* argv[]) {
 
   if (argc >= 2) {
     // input parameter order is arbitrary
-    ctr.updateFiles(&argv[1], argc - 1);
+    for (int i = 1; i < argc; ++i) {
+      ctr.updateFiles(argv[i]);
+    }
   }
   ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
 
@@ -189,6 +173,10 @@ int main(int argc, char* argv[]) {
 
   // main program logic
   while (ctr.getProgramState()) {
+    ctr.open_file.update();
+    ctr.open_image.update();
+    ctr.save_file.update();
+
     if (ctr.open_file.pending() || clearFile) {
       ctr.run = false;
       ctr.run_frame = 0;
@@ -201,7 +189,7 @@ int main(int argc, char* argv[]) {
                  measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
 
         if (ctr.getFileType() == FILE_MKI) {
-          ctr.save_file.setPending(ctr.open_file.getPath());
+          ctr.save_file.setPath(ctr.open_file.getPath());
 
           // update menu labels
           viewMenu.setContentLabel(nowLine ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
@@ -236,6 +224,23 @@ int main(int argc, char* argv[]) {
       }
     }
 
+    if (ctr.save_file.pending()) {
+      ctr.save_file.resetPending();
+      string save_path = ctr.save_file.getPath();
+      if (getExtension(save_path) != "mki") {
+        save_path += ".mki";
+      }
+      // the file could have been closed or replaced while the dialog was open
+      if (ctr.getFileType() == FILE_NONE || ctr.getFileFullPath() != save_source) {
+        logW(LL_WARN, "file changed since the save dialog was opened, not saved:", save_path);
+      }
+      else {
+        ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
+                 colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
+        ctr.save_file.setPath(save_path);
+      }
+    }
+
     if (ctr.open_image.pending()) {
       ctr.image.load(ctr.open_image.getPath());
       ctr.open_image.reset();
@@ -247,9 +252,6 @@ int main(int argc, char* argv[]) {
     }
     // empty input queue even if not rendering live input
     ctr.input.update();
-
-    // fix FPS count bug
-    GetFPS();
 
     // preprocess variables
     clickTmp = -1;
@@ -374,7 +376,7 @@ int main(int argc, char* argv[]) {
     switch (displayMode) {
       case DISPLAY_VORONOI:
         // inverts what is under each line and number, partly where they are faded or soft edged
-        ctr.beginBlendMode(CGL_ONE_MINUS_DST_COLOR, CGL_ONE_MINUS_SRC_ALPHA, CGL_ADD);
+        ctr.gfx.begin_invert_blend();
         ctr.beginShaderMode("SH_INVERT");
         break;
     }
@@ -434,7 +436,7 @@ int main(int argc, char* argv[]) {
             }
 
             // measure number / song time + key sig collision detection
-            Vector2 songInfoSize = {0, 0};
+            vec2 songInfoSize = {0, 0};
             switch (songTimeType) {
               case SONGTIME_ABSOLUTE:
                 songInfoSize = measureTextEx(getSongTime(ctr.timeOffset));
@@ -446,7 +448,7 @@ int main(int argc, char* argv[]) {
             if (showKey) {
               // approximate actual rendered label width, it is usually good
               // enough
-              Vector2 keySigSize = measureTextEx(ctr.getKeySigLabel(ctr.timeOffset));
+              vec2 keySigSize = measureTextEx(ctr.getKeySigLabel(ctr.timeOffset));
               songInfoSize.x += keySigSize.x;
               songInfoSize.y += keySigSize.y;
 
@@ -485,7 +487,7 @@ int main(int argc, char* argv[]) {
     switch (displayMode) {
       case DISPLAY_VORONOI:
         ctr.endShaderMode();
-        ctr.endBlendMode();
+        ctr.gfx.end_blend();
         break;
     }
 
@@ -496,11 +498,13 @@ int main(int argc, char* argv[]) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
       }
+      if (ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) {
+        // the pixel column the line covers
+        ctr.gfx.copy_column(ctr.now_line_under, ceil(nowLineX - 0.5));
+      }
       ctr.beginShaderMode("SH_OVERLAY");
-      // per raylib docs, shader value texture must be re-set every time EndShaderMode() is called
-      ctr.setShaderTexture("SH_OVERLAY", "texture1", ctr.getFrameBuffer());
       ctr.setShaderValue("SH_OVERLAY", "line_color", ctr.bgNow);
-      drawTextureEx(ctr.nowLineTex, {static_cast<float>(nowLineX), 0});
+      draw_shader_rect(nowLineX, 0, 1, ctr.getHeight());
       ctr.endShaderMode();
       // drawLineEx(nowLineX, nowLineY, nowLineX, ctr.getHeight(), nowLineWidth, ctr.bgWhite, 255 *
       // nowLineOpacityRatio);
@@ -923,8 +927,8 @@ int main(int argc, char* argv[]) {
     // render the spectrum after notes
     if (displayMode == DISPLAY_FFT) {
       const double frame_s =
-          ctr.option.get(OPTION::FRAME_SAVE) && !ctr.getLiveState() ? 1 / 60.0 : GetFrameTime();
-      ctr.fft.update(ctr.timeOffset, ctr.run || ctr.getLiveState(), frame_s);
+          ctr.option.get(OPTION::FRAME_SAVE) && !ctr.getLiveState() ? 1 / 60.0 : ctr.window.get_frame_time();
+      ctr.fft.update(ctr.timeOffset, ctr.is_playing() || ctr.getLiveState(), frame_s);
 
       const auto& heights = ctr.fft.get_heights();
       const auto& peaks = ctr.fft.get_peaks();
@@ -976,7 +980,7 @@ int main(int argc, char* argv[]) {
 
     // particle handling
     if (ctr.option.get(OPTION::PARTICLE)) {
-      if (!ctr.run) {
+      if (!ctr.is_playing()) {
         ctr.particle.end_emission();
       }
       else {
@@ -996,16 +1000,10 @@ int main(int argc, char* argv[]) {
           const double shadow_angle = -(ctr.option.get(OPTION::SHADOW_ANGLE) + 90) * M_PI / 180;
           float shadow_off_x = -ctr.option.get(OPTION::SHADOW_DISTANCE) * cos(shadow_angle);
           float shadow_off_y = ctr.option.get(OPTION::SHADOW_DISTANCE) * sin(shadow_angle);
-          DrawTextureRec(
-              ctr.shadow.buffer.texture,
-              {0, 0, float(ctr.shadow.buffer.texture.width), float(-ctr.shadow.buffer.texture.height)},
-              {shadow_off_x, shadow_off_y}, WHITE);
+          draw_target(ctr.shadow.buffer, {shadow_off_x, shadow_off_y});
           ctr.endShaderMode();
 
-          DrawTextureRec(
-              ctr.shadow.buffer.texture,
-              {0, 0, float(ctr.shadow.buffer.texture.width), float(-ctr.shadow.buffer.texture.height)},
-              {0, 0}, WHITE);
+          draw_target(ctr.shadow.buffer, {0, 0});
         }
     }
 
@@ -1022,7 +1020,7 @@ int main(int argc, char* argv[]) {
 
       stream.sheetData.drawSheet();
 
-      if (isKeyPressed(KEY_F)) {
+      if (isKeyPressed(SDL_SCANCODE_F)) {
       }
       // stream.sheetData.findSheetPages();
       // logQ("cloc", ctr.getCurrentMeasure(ctr.timeOffset));
@@ -1075,20 +1073,21 @@ int main(int argc, char* argv[]) {
 
     if (!ctr.buffer.empty()) {
       string keyBuffer = ctr.buffer.read();
-      Vector2 bufText = measureTextEx(keyBuffer);
+      vec2 bufText = measureTextEx(keyBuffer);
       float bufX = min(100.0f, bufText.x);
-      BeginScissorMode(ctr.getWidth() - bufX - 4, ctr.getHeight() - bufText.y - 4, bufX + 4, bufText.y + 4);
+      ctr.gfx.begin_scissor(ctr.getWidth() - bufX - 4, ctr.getHeight() - bufText.y - 4, bufX + 4,
+                            bufText.y + 4);
       drawRectangle(ctr.getWidth() - bufX - 4, ctr.getHeight() - bufText.y - 4, bufX + 4, bufText.y + 4,
                     ctr.bgOpt);
       drawTextEx(keyBuffer, ctr.getWidth() - bufText.x - 2, ctr.getHeight() - bufText.y - 2, ctr.bgSheet);
-      EndScissorMode();
+      ctr.gfx.end_scissor();
     }
 
     double rtOffset = ctr.getWidth() - 4;
 
     if (showFPS) {
-      if (GetTime() - (int)GetTime() < GetFrameTime()) {
-        FPSText = to_string(GetFPS());
+      if (ctr.window.get_time() - (int)ctr.window.get_time() < ctr.window.get_frame_time()) {
+        FPSText = to_string(ctr.window.get_fps());
       }
       rtOffset -= measureTextEx(FPSText).x;
       drawTextEx(FPSText, rtOffset, 4, ctr.bgDark);
@@ -1113,9 +1112,9 @@ int main(int argc, char* argv[]) {
     // key actions
     action = ctr.process(action);
 
-    if (ctr.run && !any_of(action, ACTION::NAV_PREV_MEASURE, ACTION::NAV_NEXT_MEASURE)) {
+    if (ctr.is_playing() && !any_of(action, ACTION::NAV_PREV_MEASURE, ACTION::NAV_NEXT_MEASURE)) {
       double time_interval =
-          ctr.option.get(OPTION::FRAME_SAVE) && !ctr.getLiveState() ? 1 / 60.0 : GetFrameTime();
+          ctr.option.get(OPTION::FRAME_SAVE) && !ctr.getLiveState() ? 1 / 60.0 : ctr.window.get_frame_time();
       if (ctr.timeOffset + time_interval * UNIT_TPS < ctr.getLastTime()) {
         ctr.timeOffset += time_interval * UNIT_TPS;
       }
@@ -1192,18 +1191,8 @@ int main(int argc, char* argv[]) {
         [[fallthrough]];
       case ACTION::SAVE_AS:
         if (!ctr.getPlayState() && ctr.getFileType() != FILE_NONE) {
+          save_source = ctr.getFileFullPath();
           ctr.save_file.dialog();
-          if (ctr.save_file.pending()) {
-            string save_path = ctr.save_file.getPath();
-            if (getExtension(save_path) != "mki") {
-              save_path += ".mki";
-            }
-
-            ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                     colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
-            ctr.save_file.setPending(save_path);
-            ctr.save_file.resetPending();
-          }
         }
         break;
       case ACTION::RELOAD:
@@ -1245,7 +1234,7 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::CHANGE_MODE:
         for (unsigned int mode = 0; mode < min(static_cast<unsigned int>(DISPLAY_NONE), 9u); ++mode) {
-          if (isKeyDown(KEY_ONE + mode)) {
+          if (isKeyDown(SDL_SCANCODE_1 + mode)) {
             displayMode = DISPLAY_BAR + mode;
           }
           else if (ctr.pendingActionValue != -1) {
@@ -1277,10 +1266,10 @@ int main(int argc, char* argv[]) {
         if (ctr.image.exists() && showImage) {
           // defaults to ±1, adjusted depending on default image scale value
           float scaleModifier = 0.02f;
-          if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+          if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
             scaleModifier = 0.002f;
           }
-          ctr.image.changeScale(scaleModifier * GetMouseWheelMove());
+          ctr.image.changeScale(scaleModifier * ctr.window.get_wheel());
         }
         break;
       case ACTION::NAV_ZOOM_IN:
@@ -1368,7 +1357,7 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::NAV_SPACE:
-        if (ctr.timeOffset != ctr.getLastTime()) {
+        if (ctr.timeOffset != ctr.getLastTime() && !ctr.is_dialog_open()) {
           ctr.run = !ctr.run;
           pauseOffset = ctr.timeOffset;
         }
@@ -1379,7 +1368,7 @@ int main(int argc, char* argv[]) {
     action = ACTION::NONE;
 
     // mouse button handling
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+    if (ctr.window.is_button_pressed(SDL_BUTTON_LEFT)) {
       switch (fileMenu.getActiveElement()) {
         case MENU_INACTIVE:
           fileMenu.render = false;
@@ -1566,7 +1555,7 @@ int main(int argc, char* argv[]) {
             case VIEW_MENU_FPS:
               viewMenu.swapLabel("VIEW_MENU_SHOW_FPS", "VIEW_MENU_HIDE_FPS", VIEW_MENU_FPS);
               showFPS = !showFPS;
-              FPSText = to_string(GetFPS());
+              FPSText = to_string(ctr.window.get_fps());
               break;
           }
           break;
@@ -1767,7 +1756,7 @@ int main(int argc, char* argv[]) {
               break;
             case INFO_MENU_HELP:
               infoMenu.render = false;
-              OpenURL(SITE_LINK);
+              SDL_OpenURL(SITE_LINK);
               break;
           }
           break;
@@ -1869,7 +1858,7 @@ int main(int argc, char* argv[]) {
     // HOVER_MEASURE, HOVER_MENU, HOVER_SHEET) &&
     //! hoverType.containsLastFrame(HOVER_MENU, HOVER_MEASURE));
     // logQ("label", rightMenuContents[1], "v.", rightMenu.getContent(0));
-    if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+    if (ctr.window.is_button_released(SDL_BUTTON_LEFT)) {
       colorMove = false;
       colorSquare = false;
       colorCircle = false;
@@ -1881,7 +1870,7 @@ int main(int argc, char* argv[]) {
         ctr.dialog.end_process();
       }
     }
-    if (IsMouseButtonDown(MOUSE_LEFT_BUTTON)) {
+    if (ctr.window.is_button_down(SDL_BUTTON_LEFT)) {
       ctr.image.updatePosition();
 
       if (pointInBox(getMousePosition(),
@@ -1892,7 +1881,7 @@ int main(int argc, char* argv[]) {
       }
       if (nowMove && nowLine) {
         // provide reset
-        if (isKeyDown(KEY_LEFT_SHIFT)) {
+        if (isKeyDown(SDL_SCANCODE_LSHIFT)) {
           nowLineX = ctr.getWidth() / 2.0;
           nowMove = false;  // disable after rest
         }
@@ -1901,7 +1890,7 @@ int main(int argc, char* argv[]) {
         }
       }
     }
-    if (IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    if (ctr.window.is_button_pressed(SDL_BUTTON_RIGHT)) {
       clickNote = clickTmp;
       clickOn = clickOnTmp;
       ctr.menu.hide();

@@ -13,10 +13,7 @@ using std::vector;
 
 class voronoiController {
  public:
-  void init();
-
-  void unloadData() { unload(); }
-  void update();
+  void unloadData();
 
   // starts this frame's sites and dots, then takes one site per note at its dot's screen position, where a
   // later note on the same pixel replaces the earlier one, as its dot is drawn over it and two sites in one
@@ -34,24 +31,17 @@ class voronoiController {
   void draw_dots();
 
   // this frame's sites, from 0 to 1 across the screen with y up, and their colors
-  vector<Vector2> vertex;
+  vector<vec2> vertex;
   vector<colorRGB> color;
 
-  // a white texture across the window, which the shader is drawn over
-  Texture2D tex;
-
  private:
-  void unload();
-
-  void updateTexture();
-
   // sorts the sites into a grid and uploads them, so each pixel only searches the cells near it
   void upload_sites();
-  void fit_texture(Texture2D& data_tex, int width, int height);
+  void fit_texture(texture& data_tex, int width, int height);
 
-  Texture2D site_tex = {};
-  Texture2D color_tex = {};
-  Texture2D cell_tex = {};
+  texture site_tex = {};
+  texture color_tex = {};
+  texture cell_tex = {};
 
   vector<float> site_buffer;
   vector<float> color_buffer;
@@ -65,7 +55,7 @@ class voronoiController {
   void grow_site_table();
 
   struct dot_info {
-    Vector2 center;
+    vec2 center;
     float radius;
     colorRGB color;
     int site;
@@ -75,7 +65,7 @@ class voronoiController {
 
   // for each site, a disc around its last note's dot that the dots of later notes already hide completely
   struct dot_cover {
-    Vector2 center;
+    vec2 center;
     float radius;
   };
   vector<dot_cover> site_cover;

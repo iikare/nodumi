@@ -1,6 +1,10 @@
 #include "image.h"
 
+#include <stb_image.h>
+#include <stb_image_write.h>
+
 #include <algorithm>
+#include <cstring>
 
 #include "define.h"
 #include "enum.h"
@@ -9,6 +13,23 @@
 
 using std::max;
 using std::min;
+
+bool decode_image(const unsigned char* data, int size, image_data& result) {
+  constexpr int channels = 4;
+  unsigned char* pixels = stbi_load_from_memory(data, size, &result.width, &result.height, nullptr, channels);
+  if (pixels == nullptr) {
+    logW(LL_WARN, "unable to read image:", stbi_failure_reason());
+    return false;
+  }
+  result.pixels.assign(pixels, pixels + result.width * result.height * channels);
+  stbi_image_free(pixels);
+  return true;
+}
+
+bool save_png(const string& path, int width, int height, const vector<unsigned char>& pixels) {
+  constexpr int channels = 3;
+  return stbi_write_png(path.c_str(), width, height, channels, pixels.data(), width * channels) != 0;
+}
 
 void imageController::load(const string& path) {
   logW(LL_INFO, "load image:", path);
@@ -20,10 +41,8 @@ void imageController::load(const string& path) {
     return;
   }
 
-  image = LoadImage(path.c_str());
-
   // file is known to work
-  ifstream imageData(path);
+  ifstream imageData(path, std::ios::binary);
 
   string ext = getExtension(path);
 
@@ -46,36 +65,34 @@ void imageController::load(const string& path) {
   process();
 }
 
-void imageController::load(stringstream& byteData, int byteSize, int fmt) {
+void imageController::load(stringstream& byteData, int fmt) {
   unloadData();
 
   buf.str("");
   buf.clear();
   buf.write(byteData.str().c_str(), byteData.str().size());
 
-  string ext = "";
-
   switch (fmt) {
     case IMAGE_PNG:
-      ext = ".png";
-      format = IMAGE_PNG;
-      break;
     case IMAGE_JPG:
-      ext = ".jpg";
-      format = IMAGE_JPG;
+      format = fmt;
       break;
     default:
       logW(LL_WARN, "wrong image format:", fmt);
       return;
   }
 
-  image = LoadImageFromMemory(ext.c_str(), reinterpret_cast<const unsigned char*>(byteData.str().c_str()),
-                              byteSize);
-
   process();
 }
 
 void imageController::process() {
+  const string bytes = buf.str();
+  if (!decode_image(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), image)) {
+    format = IMAGE_NONE;
+    buf.str("");
+    return;
+  }
+
   // find default scale
   if (image.width > ctr.getWidth() || image.height > ctr.getHeight()) {
     scale = 1.0 / max((double)image.width / ctr.getWidth(), (double)image.height / ctr.getHeight());
@@ -87,8 +104,7 @@ void imageController::process() {
 
   ctr.renderSheet ? position = {0, static_cast<float>(ctr.topHeight)} : position = {0, 0};
 
-  imageTex = LoadTextureFromImage(image);
-  SetTextureFilter(imageTex, TEXTURE_FILTER_BILINEAR);
+  imageTex = ctr.gfx.load_texture(image.width, image.height, image.pixels.data());
 
   isLoaded = true;
 
@@ -97,8 +113,8 @@ void imageController::process() {
 
 void imageController::unloadData() {
   if (isLoaded) {
-    UnloadImage(image);
-    UnloadTexture(imageTex);
+    image = {};
+    ctr.gfx.unload_texture(imageTex);
 
     position = {0, 0};
     offset = {0, 0};
@@ -121,8 +137,8 @@ void imageController::unloadData() {
 void imageController::render() {
   if (isLoaded) {
     ctr.beginShaderMode("SH_LEVEL");
-    drawTextureEx(imageTex, Vector2{(float)position.x + (float)offset.x, (float)position.y + (float)offset.y},
-                  0, scale);
+    drawTextureEx(imageTex, vec2{(float)position.x + (float)offset.x, (float)position.y + (float)offset.y},
+                  scale);
     ctr.endShaderMode();
   }
 }
@@ -193,7 +209,7 @@ void imageController::changeScale(double scaleOffset) {
 
   // logQ("xy", ratioX, ratioY, expX, expY);
 
-  // if (isKeyDown(KEY_F)) {scale = oldScale; }
+  // if (isKeyDown(SDL_SCANCODE_F)) {scale = oldScale; }
   // else {
   position.x -= ratioX * expX;
   position.y -= ratioY * expY;
@@ -205,31 +221,35 @@ vector<kMeansPoint> imageController::getRawData() { return rawPixelData; }
 void imageController::createRawData() {
   rawPixelData.clear();
 
-  Image copy = ImageCopy(image);
+  // a small copy of nearest pixels is enough for the colors
   constexpr int baseWidth = 100;
-  ImageResizeNN(&copy, baseWidth, baseWidth * (double)image.width / image.height);
+  const int copy_height = baseWidth * (double)image.width / image.height;
+  const auto nearest = [](int pos, int size, int copy_size) {
+    const int64_t step = (static_cast<int64_t>(size) << 16) / copy_size + 1;
+    return min(static_cast<int>(pos * step >> 16), size - 1);
+  };
 
   vector<colorRGB> uniqueColors;
 
   auto exitCond = [&] {
-    meanV /= (copy.width * copy.height);
+    meanV /= (baseWidth * copy_height);
     numColors = uniqueColors.size();
     // logQ("numC", numColors);
-
-    UnloadImage(copy);
   };
 
   if (isLoaded) {
     // use original image values to prevent effects from scaling
-    for (int x = 0; x < copy.width; ++x) {
-      for (int y = 0; y < copy.height; ++y) {
+    for (int x = 0; x < baseWidth; ++x) {
+      for (int y = 0; y < copy_height; ++y) {
         if (uniqueColors.size() >= MAX_UNIQUE_COLORS) {
           exitCond();
           return;
         }
-        // logQ(colorRGB(GetImageColor(copy, x, y)));
-        Color tmpColorR = GetImageColor(copy, x, y);
-        colorRGB tmpColor = {(double)tmpColorR.r, (double)tmpColorR.g, (double)tmpColorR.b};
+        const int source_x = nearest(x, image.width, baseWidth);
+        const int source_y = nearest(y, image.height, copy_height);
+        const unsigned char* pixel =
+            &image.pixels[4 * (static_cast<size_t>(source_y) * image.width + source_x)];
+        const colorRGB tmpColor = {(double)pixel[0], (double)pixel[1], (double)pixel[2]};
         meanV += tmpColor.getHSV().v;
         rawPixelData.push_back(kMeansPoint(tmpColor));
 

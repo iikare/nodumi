@@ -5,8 +5,8 @@
 void shadowController::init() { update(); }
 
 void shadowController::update() {
-  UnloadRenderTexture(buffer);
-  buffer = LoadRenderTexture(ctr.getWidth(), ctr.getHeight() - ctr.menuHeight);
+  unload();
+  buffer = ctr.gfx.load_target(ctr.getWidth(), ctr.getHeight() - ctr.menuHeight);
 }
 
-void shadowController::unload() { UnloadRenderTexture(buffer); }
+void shadowController::unload() { ctr.gfx.unload_target(buffer); }

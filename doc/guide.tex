@@ -160,17 +160,9 @@ This application was created by \textcolor{lcol}{\href{https://iika.re}{iika-re}
 
 \section{System Requirements}
 
-For Linux systems, you will need to install \mi{raylib}, either through your distribution's package manager or by directly
-building and installing the required shared libraries.
-You will also need the ALSA and JACK libraries (\mi{-lasound -ljack}), and the libraries output by the command
-\mi{pkg-config --libs gtk+-3.0}. As of 26 October 2026, these are (identified via corresponding linker flag): 
-
-\vspace{1em}
-
-\rcbegin
-  \mi{-lgtk-3 -lgdk-3 -lz -lpangocairo-1.0 -lpango-1.0 -lharfbuzz -latk-1.0
-      -lcairo-gobject -lcairo -lgdk_pixbuf-2.0 -lgio-2.0 -lgobject-2.0 -lglib-2.0}
-\rcend
+For Linux systems, you will need to install \mi{SDL3} (3.4 or newer), either through your distribution's package manager or by
+directly building and installing the shared library.
+You will also need the ALSA and JACK libraries (\mi{-lasound -ljack}). File dialogs need an XDG desktop portal or \mi{zenity}.
 
 \vspace{1em}
 
@@ -208,12 +200,12 @@ Then, run \mi{make rel=y} for a Linux release build, or \mi{make arch=win rel=y}
 Adding \mi{torch=y} to a Linux build enables the neural track classifier (see Section 
 \textcolor{lcol}{\hyperref[subsec:lstm]{\ref{subsec:lstm}}}), and \mi{make f} builds both release executables at once.
 Compile-time dependencies are listed as submodules in the directory, so make sure to obtain them as well.
-The build also expects \mi{clang}/\mi{clang++} (C++23), the \mi{mold} linker, \mi{zsh}, \mi{git}, \mi{xxd},
-\mi{pkg-config}, and the GTK 3, ALSA and JACK development files. Cross-compilation
+The build also expects \mi{clang++} (C++23), the \mi{mold} linker, \mi{zsh}, \mi{git}, \mi{xxd},
+\mi{pkg-config}, and the SDL3, ALSA and JACK development files. Cross-compilation
 from Linux to Windows requires 
 \mi{x86_64-w64-mingw32-g++},
-\mi{x86_64-w64-mingw32-gcc}, and
-\mi{x86_64-w64-mingw32-ld}. The final executable can be then found in the \mi{bin} directory.
+\mi{x86_64-w64-mingw32-gcc},
+\mi{cmake}, and \mi{ninja}. \mi{make arch=win} asks whether to build \mi{SDL3}, which is needed once. The final executable can be then found in the \mi{bin} directory.
 This manual is built with \mi{make doc}, which needs \mi{xelatex}, \mi{minted} (with \mi{pygments}) and \mi{inkscape}.
 
 \section{Usage}

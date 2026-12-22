@@ -17,16 +17,15 @@ void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha = 255)
 
 void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha = 255);
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col);
-void drawLine(float xi, float yi, float xf, float yf, const colorRGB& col);
 void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha = 255);
 void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col);
 // soft edged, for the slanted note lines, since the render texture has no msaa
 void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const colorRGB& col,
                       unsigned char alpha = 255);
-void draw_aa_strip(const Vector2* a, const Vector2* b, int count, const colorRGB& col, unsigned char alpha = 255);
+void draw_aa_strip(const vec2* a, const vec2* b, int count, const colorRGB& col, unsigned char alpha = 255);
 
-void drawTextEx(const string& msg, const Vector2& pos, const colorRGB& col, unsigned char alpha = 255, int size = 14,
-                const string& font = DEFAULT_FONT);
+void drawTextEx(const string& msg, const vec2& pos, const colorRGB& col, unsigned char alpha = 255,
+                int size = 14, const string& font = DEFAULT_FONT);
 void drawTextEx(const string& msg, int x, int y, const colorRGB& col, unsigned char alpha = 255, int size = 14,
                 const string& font = DEFAULT_FONT);
 
@@ -35,35 +34,27 @@ void drawSymbol(int sym, int size, int x, int y, const colorRGB& col, unsigned c
 void drawSymbolRotated(int sym, int size, float x, float y, float angle, const colorRGB& col,
                        unsigned char alpha = 255, const string& font = GLYPH_FONT);
 
-void drawCircle(float x, float y, float r, const colorRGB& col, float alpha = 255);
-
-void drawRing(const Vector2& center, float iRad, float oRad, const colorRGB& col, float alpha = 255,
+void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, float alpha = 255,
               float startAngle = 0, float endAngle = 360);
 
-void drawGradientLineH(const Vector2& a, const Vector2& b, float thick, const colorRGB& col, float alphaA,
+void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
                        float alphaB);
 
-void drawTextureEx(const Texture2D& tex, const Vector2& pos, float rot = 0.0f, float scale = 1.0f);
-void drawTexturePro(const Texture2D& tex, const rect& source, const rect& dest, const Vector2& origin, float rot);
+void drawTextureEx(const texture& tex, const vec2& pos, float scale = 1.0f);
+void draw_target(const render_target& target, const vec2& pos);
+// a white rectangle with texture coordinates from 0 to 1, for shaders to draw over
+void draw_shader_rect(float x, float y, float w, float h);
 
-const Vector2 measureTextEx(const string& msg, int size = 14, const string& font = DEFAULT_FONT);
+const vec2 measureTextEx(const string& msg, int size = 14, const string& font = DEFAULT_FONT);
 
-template <class T>
-bool isKeyPressed(T key) {
-  return IsKeyPressed(key);
-}
-template <class T, class... U>
-bool isKeyPressed(T key, U... keys) {
-  return IsKeyPressed(key) || isKeyPressed(keys...);
+template <class... T>
+bool isKeyPressed(T... keys) {
+  return (... || ctr.window.is_key_pressed(static_cast<SDL_Scancode>(keys)));
 }
 
-template <class T>
-bool isKeyDown(T key) {
-  return IsKeyDown(key);
-}
-template <class T, class... U>
-bool isKeyDown(T key, U... keys) {
-  return IsKeyDown(key) || isKeyDown(keys...);
+template <class... T>
+bool isKeyDown(T... keys) {
+  return (... || ctr.window.is_key_down(static_cast<SDL_Scancode>(keys)));
 }
 
 template <class T>
@@ -82,5 +73,5 @@ auto deltaE(const T& a, const T& b) {
   }
 }
 
-ostream& operator<<(ostream& out, const Vector2& vec);
-ostream& operator<<(ostream& out, const Vector3& vec);
+ostream& operator<<(ostream& out, const vec2& vec);
+ostream& operator<<(ostream& out, const vec3& vec);

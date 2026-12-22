@@ -15,6 +15,17 @@ using std::string;
 using std::stringstream;
 using std::vector;
 
+// rgba, top row first
+struct image_data {
+  int width = 0;
+  int height = 0;
+  vector<unsigned char> pixels;
+};
+
+bool decode_image(const unsigned char* data, int size, image_data& result);
+// pixels are rgb, top row first
+bool save_png(const string& path, int width, int height, const vector<unsigned char>& pixels);
+
 class imageController {
  public:
   imageController()
@@ -63,17 +74,17 @@ class imageController {
  private:
   void createRawData();
   void process();
-  void load(stringstream& byteData, int byteSize, int fmt);
+  void load(stringstream& byteData, int fmt);
 
-  Image image;
-  Texture2D imageTex;
+  image_data image;
+  texture imageTex;
 
   bool isLoaded;
   bool canMove;
   bool bypassScale = false;
 
   // must be floating-point for scale-in-place to work
-  Vector2 position;
+  vec2 position;
   point base;
   point offset;
   double scale;

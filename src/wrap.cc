@@ -5,20 +5,30 @@
 #include <utility>
 #include <vector>
 
-
-void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, (unsigned char)alpha};
-  DrawPixel(x, y, color);
-}
-
-void drawLine(float xi, float yi, float xf, float yf, const colorRGB& col) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, 255};
-  DrawLine(xi, yi, xf, yf, color);
-}
+#include "define.h"
 
 namespace {
 
-// cubic ease in and out, as raylib's beziers use
+rgba to_rgba(const colorRGB& col, float alpha = 255) {
+  return {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
+          static_cast<unsigned char>(col.b), static_cast<unsigned char>(alpha)};
+}
+
+void emit_rect(float x, float y, float w, float h, const rgba& left, const rgba& right) {
+  ctr.gfx.solid_quad({x, y}, {x, y + h}, {x + w, y + h}, {x + w, y}, left, left, right, right);
+}
+
+void emit_rect(float x, float y, float w, float h, const rgba& color) { emit_rect(x, y, w, h, color, color); }
+
+// a glyph's quad from its top left corner and its two sides
+void emit_glyph(const glyph& g, const vec2& at, const vec2& across, const vec2& down, const rgba& color) {
+  ctr.gfx.use_solid_texture(g.page);
+  ctr.gfx.quad({at.x, at.y, g.u0, g.v0, color}, {at.x + down.x, at.y + down.y, g.u0, g.v1, color},
+               {at.x + across.x + down.x, at.y + across.y + down.y, g.u1, g.v1, color},
+               {at.x + across.x, at.y + across.y, g.u1, g.v0, color});
+}
+
+// cubic ease in and out
 float ease_cubic_in_out(float t, float b, float c, float d) {
   t /= 0.5f * d;
   if (t < 1) {
@@ -28,38 +38,16 @@ float ease_cubic_in_out(float t, float b, float c, float d) {
   return 0.5f * c * (t * t * t + 2.0f) + b;
 }
 
-// draws raylib's triangle strip points as quads, the primitive its rings and rectangles use, so lines
-// mixed with them stay in one draw call instead of starting a new one at every switch
-void emit_quad_strip(const Vector2* points, int count, Color color) {
-  const Texture2D tex = GetShapesTexture();
-  const Rectangle rect = GetShapesTextureRectangle();
-  const float u0 = rect.x / tex.width;
-  const float v0 = rect.y / tex.height;
-  const float u1 = (rect.x + rect.width) / tex.width;
-  const float v1 = (rect.y + rect.height) / tex.height;
-
-  rlSetTexture(tex.id);
-  rlBegin(RL_QUADS);
-  rlNormal3f(0.0f, 0.0f, 1.0f);
-  rlColor4ub(color.r, color.g, color.b, color.a);
+// draws the rungs of a strip as quads
+void emit_quad_strip(const vec2* points, int count, const rgba& color) {
   for (int i = 2; i + 1 < count; i += 2) {
-    // walking the edge of the strip's two triangles keeps their winding
-    rlTexCoord2f(u0, v0);
-    rlVertex2f(points[i - 2].x, points[i - 2].y);
-    rlTexCoord2f(u0, v1);
-    rlVertex2f(points[i - 1].x, points[i - 1].y);
-    rlTexCoord2f(u1, v1);
-    rlVertex2f(points[i + 1].x, points[i + 1].y);
-    rlTexCoord2f(u1, v0);
-    rlVertex2f(points[i].x, points[i].y);
+    ctr.gfx.solid_quad(points[i - 2], points[i - 1], points[i + 1], points[i], color);
   }
-  rlEnd();
-  rlSetTexture(0);
 }
 
 // emit_quad_strip with the edges softened the way draw_aa_strip does the sheet: each rung is pulled in by
 // half the fringe and a one pixel fringe fades out past it, since the render texture has no msaa
-void emit_smooth_quad_strip(const Vector2* points, int count, Color color) {
+void emit_smooth_quad_strip(const vec2* points, int count, const rgba& color) {
   constexpr int max_rungs = 25;
   constexpr float feather = 1.0f;
   const int rungs = std::min(count / 2, max_rungs);
@@ -67,13 +55,13 @@ void emit_smooth_quad_strip(const Vector2* points, int count, Color color) {
     return;
   }
 
-  Vector2 core_a[max_rungs];
-  Vector2 core_b[max_rungs];
-  Vector2 fringe_a[max_rungs];
-  Vector2 fringe_b[max_rungs];
+  vec2 core_a[max_rungs];
+  vec2 core_b[max_rungs];
+  vec2 fringe_a[max_rungs];
+  vec2 fringe_b[max_rungs];
   for (int i = 0; i < rungs; i++) {
-    const Vector2& a = points[2 * i];
-    const Vector2& b = points[2 * i + 1];
+    const vec2& a = points[2 * i];
+    const vec2& b = points[2 * i + 1];
     const float dx = a.x - b.x;
     const float dy = a.y - b.y;
     const float len = std::sqrt(dx * dx + dy * dy);
@@ -85,48 +73,24 @@ void emit_smooth_quad_strip(const Vector2* points, int count, Color color) {
     fringe_b[i] = {core_b[i].x - dx * out, core_b[i].y - dy * out};
   }
 
-  const Texture2D tex = GetShapesTexture();
-  const Rectangle rect = GetShapesTextureRectangle();
-  const float u0 = rect.x / tex.width;
-  const float v0 = rect.y / tex.height;
-  const float u1 = (rect.x + rect.width) / tex.width;
-  const float v1 = (rect.y + rect.height) / tex.height;
-  const auto vertex = [&](const Vector2& v, unsigned char alpha, float u, float t) {
-    rlColor4ub(color.r, color.g, color.b, alpha);
-    rlTexCoord2f(u, t);
-    rlVertex2f(v.x, v.y);
-  };
-
-  rlSetTexture(tex.id);
-  rlBegin(RL_QUADS);
-  rlNormal3f(0.0f, 0.0f, 1.0f);
+  const rgba clear = {color.r, color.g, color.b, 0};
   for (int i = 1; i < rungs; i++) {
     // fringe, core, fringe, each walked from the a side to the b side like emit_quad_strip's quads
-    vertex(fringe_a[i - 1], 0, u0, v0);
-    vertex(core_a[i - 1], color.a, u0, v1);
-    vertex(core_a[i], color.a, u1, v1);
-    vertex(fringe_a[i], 0, u1, v0);
-
-    vertex(core_a[i - 1], color.a, u0, v0);
-    vertex(core_b[i - 1], color.a, u0, v1);
-    vertex(core_b[i], color.a, u1, v1);
-    vertex(core_a[i], color.a, u1, v0);
-
-    vertex(core_b[i - 1], color.a, u0, v0);
-    vertex(fringe_b[i - 1], 0, u0, v1);
-    vertex(fringe_b[i], 0, u1, v1);
-    vertex(core_b[i], color.a, u1, v0);
+    ctr.gfx.solid_quad(fringe_a[i - 1], core_a[i - 1], core_a[i], fringe_a[i], clear, color, color, clear);
+    ctr.gfx.solid_quad(core_a[i - 1], core_b[i - 1], core_b[i], core_a[i], color);
+    ctr.gfx.solid_quad(core_b[i - 1], fringe_b[i - 1], fringe_b[i], core_b[i], color, clear, clear, color);
   }
-  rlEnd();
-  rlSetTexture(0);
 }
 
 }  // namespace
 
-void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, alpha};
+void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha) {
+  emit_rect(static_cast<int>(x), static_cast<int>(y), 1, 1, to_rgba(col, alpha));
+}
 
-  // the corners raylib's DrawLineEx uses
+void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha) {
+  const rgba color = to_rgba(col, alpha);
+
   const float dx = xf - xi;
   const float dy = yf - yi;
   const float length = std::sqrt(dx * dx + dy * dy);
@@ -134,17 +98,17 @@ void drawLineEx(float xi, float yi, float xf, float yf, float thick, const color
     return;
   }
   const float scale = thick / (2 * length);
-  const Vector2 radius = {-scale * dy, scale * dx};
-  const Vector2 strip[4] = {{xi - radius.x, yi - radius.y},
-                            {xi + radius.x, yi + radius.y},
-                            {xf - radius.x, yf - radius.y},
-                            {xf + radius.x, yf + radius.y}};
+  const vec2 radius = {-scale * dy, scale * dx};
+  const vec2 strip[4] = {{xi - radius.x, yi - radius.y},
+                         {xi + radius.x, yi + radius.y},
+                         {xf - radius.x, yf - radius.y},
+                         {xf + radius.x, yf + radius.y}};
   emit_quad_strip(strip, 4, color);
 }
 
 void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const colorRGB& col,
                       unsigned char alpha) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, alpha};
+  const rgba color = to_rgba(col, alpha);
 
   // the same corners as drawLineEx, with soft edges
   const float dx = xf - xi;
@@ -154,18 +118,18 @@ void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const
     return;
   }
   const float scale = thick / (2 * length);
-  const Vector2 radius = {-scale * dy, scale * dx};
-  const Vector2 strip[4] = {{xi - radius.x, yi - radius.y},
-                            {xi + radius.x, yi + radius.y},
-                            {xf - radius.x, yf - radius.y},
-                            {xf + radius.x, yf + radius.y}};
+  const vec2 radius = {-scale * dy, scale * dx};
+  const vec2 strip[4] = {{xi - radius.x, yi - radius.y},
+                         {xi + radius.x, yi + radius.y},
+                         {xf - radius.x, yf - radius.y},
+                         {xf + radius.x, yf + radius.y}};
   emit_smooth_quad_strip(strip, 4, color);
 }
 
 void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, 255};
+  const rgba color = to_rgba(col);
 
-  // raylib always cuts the curve into 24 segments, but segments a few pixels long look the same
+  // segments a few pixels long look the same as shorter ones
   constexpr int max_segments = 24;
   constexpr float segment_px = 4;
   const float span_x = xf - xi;
@@ -174,11 +138,10 @@ void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const c
   const float wanted = std::ceil((std::fabs(span_x) + 1.5f * std::fabs(span_y)) / segment_px);
   const int segments = !(wanted < max_segments) ? max_segments : std::max(1, static_cast<int>(wanted));
 
-  // the points raylib's DrawLineBezier makes, for that many segments
-  Vector2 points[2 * max_segments + 2];
-  Vector2 previous = {xi, yi};
+  vec2 points[2 * max_segments + 2];
+  vec2 previous = {xi, yi};
   for (int i = 1; i <= segments; i++) {
-    Vector2 current;
+    vec2 current;
     current.y = ease_cubic_in_out(static_cast<float>(i), yi, span_y, static_cast<float>(segments));
     current.x = previous.x + span_x / static_cast<float>(segments);
 
@@ -199,27 +162,24 @@ void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const c
 
 namespace {
 
-void emit_triangle(Vector2 p, Vector2 q, Vector2 r, unsigned char ap, unsigned char aq, unsigned char ar,
+void emit_triangle(vec2 p, vec2 q, vec2 r, unsigned char ap, unsigned char aq, unsigned char ar,
                    const colorRGB& col) {
-  // raylib culls back faces, so keep the winding it draws
+  // back faces are culled, so keep one winding
   const float cross = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   if (cross > 0) {
     std::swap(q, r);
     std::swap(aq, ar);
   }
-  rlColor4ub(col.r, col.g, col.b, ap);
-  rlVertex2f(p.x, p.y);
-  rlColor4ub(col.r, col.g, col.b, aq);
-  rlVertex2f(q.x, q.y);
-  rlColor4ub(col.r, col.g, col.b, ar);
-  rlVertex2f(r.x, r.y);
+  // the last corner twice, which leaves the quad's second triangle empty
+  const rgba color_r = to_rgba(col, ar);
+  ctr.gfx.solid_quad(p, q, r, r, to_rgba(col, ap), to_rgba(col, aq), color_r, color_r);
 }
 
 // unit normal of an edge polyline at point i, facing away from the opposite edge
-Vector2 find_edge_normal(const Vector2* edge, const Vector2* other, int i, int count) {
-  const Vector2& prev = edge[i > 0 ? i - 1 : 0];
-  const Vector2& next = edge[i + 1 < count ? i + 1 : count - 1];
-  Vector2 normal = {prev.y - next.y, next.x - prev.x};
+vec2 find_edge_normal(const vec2* edge, const vec2* other, int i, int count) {
+  const vec2& prev = edge[i > 0 ? i - 1 : 0];
+  const vec2& next = edge[i + 1 < count ? i + 1 : count - 1];
+  vec2 normal = {prev.y - next.y, next.x - prev.x};
   const float len = std::sqrt(normal.x * normal.x + normal.y * normal.y);
   if (len == 0) {
     return {0, 0};
@@ -239,7 +199,7 @@ Vector2 find_edge_normal(const Vector2* edge, const Vector2* other, int i, int c
 
 }  // namespace
 
-void draw_aa_strip(const Vector2* a, const Vector2* b, int count, const colorRGB& col, unsigned char alpha) {
+void draw_aa_strip(const vec2* a, const vec2* b, int count, const colorRGB& col, unsigned char alpha) {
   // the sheet is drawn into a render texture without msaa, so long edges get a soft fringe instead
   constexpr int max_count = 32;
   constexpr float feather = 1.0f;
@@ -251,8 +211,8 @@ void draw_aa_strip(const Vector2* a, const Vector2* b, int count, const colorRGB
   }
 
   // pull both edges in by half the fringe so the shape keeps its weight
-  Vector2 core_a[max_count];
-  Vector2 core_b[max_count];
+  vec2 core_a[max_count];
+  vec2 core_b[max_count];
   for (int i = 0; i < count; ++i) {
     const float dx = a[i].x - b[i].x;
     const float dy = a[i].y - b[i].y;
@@ -262,17 +222,15 @@ void draw_aa_strip(const Vector2* a, const Vector2* b, int count, const colorRGB
     core_b[i] = {b[i].x + dx * shrink, b[i].y + dy * shrink};
   }
 
-  Vector2 fringe_a[max_count];
-  Vector2 fringe_b[max_count];
+  vec2 fringe_a[max_count];
+  vec2 fringe_b[max_count];
   for (int i = 0; i < count; ++i) {
-    const Vector2 na = find_edge_normal(a, b, i, count);
-    const Vector2 nb = find_edge_normal(b, a, i, count);
+    const vec2 na = find_edge_normal(a, b, i, count);
+    const vec2 nb = find_edge_normal(b, a, i, count);
     fringe_a[i] = {core_a[i].x + na.x * feather, core_a[i].y + na.y * feather};
     fringe_b[i] = {core_b[i].x + nb.x * feather, core_b[i].y + nb.y * feather};
   }
 
-  rlCheckRenderBatchLimit(18 * (count - 1));
-  rlBegin(RL_TRIANGLES);
   for (int i = 0; i + 1 < count; ++i) {
     emit_triangle(core_a[i], core_b[i], core_a[i + 1], alpha, alpha, alpha, col);
     emit_triangle(core_b[i], core_b[i + 1], core_a[i + 1], alpha, alpha, alpha, col);
@@ -281,68 +239,78 @@ void draw_aa_strip(const Vector2* a, const Vector2* b, int count, const colorRGB
     emit_triangle(core_b[i], fringe_b[i], core_b[i + 1], alpha, 0, alpha, col);
     emit_triangle(fringe_b[i], fringe_b[i + 1], core_b[i + 1], 0, 0, alpha, col);
   }
-  rlEnd();
-}
-void clearBackground() { ClearBackground({0, 0, 0, 0}); }
-void clearBackground(const colorRGB& col) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, 255};
-  ClearBackground(color);
-}
-void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, alpha};
-  DrawRectangleV({x, y}, {w, h}, color);
-}
-void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, 255};
-  DrawRectangleLinesEx({x, y, w, h}, width, color);
 }
 
-void drawTextEx(const string& msg, const Vector2& pos, const colorRGB& col, unsigned char alpha, int size,
+void clearBackground() { ctr.gfx.clear({0, 0, 0, 0}); }
+void clearBackground(const colorRGB& col) { ctr.gfx.clear(to_rgba(col)); }
+
+void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha) {
+  emit_rect(x, y, w, h, to_rgba(col, alpha));
+}
+
+void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col) {
+  const rgba color = to_rgba(col);
+  if (width > w || width > h) {
+    width = std::min(w, h) / 2;
+  }
+  emit_rect(x, y, w, width, color);
+  emit_rect(x, y + h - width, w, width, color);
+  emit_rect(x, y + width, width, h - 2 * width, color);
+  emit_rect(x + w - width, y + width, width, h - 2 * width, color);
+}
+
+void drawTextEx(const string& msg, const vec2& pos, const colorRGB& col, unsigned char alpha, int size,
                 const string& font) {
   drawTextEx(msg, pos.x, pos.y, col, alpha, size, font);
 }
 void drawTextEx(const string& msg, int x, int y, const colorRGB& col, unsigned char alpha, int size,
                 const string& font) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, alpha};
-  const Font& ft = ctr.getFont(font, size);
-  DrawTextEx(ft, msg.c_str(), (const Vector2){static_cast<float>(x), static_cast<float>(y)}, ft.baseSize, TEXT_SPACING,
-             color);
+  font_face& face = ctr.getFont(font, size);
+  const rgba color = to_rgba(col, alpha);
+  float pen_x = x;
+  const char* text = msg.c_str();
+  while (const Uint32 codepoint = SDL_StepUTF8(&text, nullptr)) {
+    const glyph& g = face.get_glyph(codepoint);
+    if (g.width > 0) {
+      const vec2 corner = {pen_x + g.offset_x - glyph_atlas::border,
+                           static_cast<float>(y + g.offset_y - glyph_atlas::border)};
+      emit_glyph(g, corner, {static_cast<float>(g.width + 2 * glyph_atlas::border), 0},
+                 {0, static_cast<float>(g.height + 2 * glyph_atlas::border)}, color);
+    }
+    pen_x += g.advance + TEXT_SPACING;
+  }
 }
 
 void drawSymbol(int sym, int size, int x, int y, const colorRGB& col, unsigned char alpha, const string& font) {
-  Color color =
-      (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, static_cast<unsigned char>(alpha)};
-  DrawTextCodepoint(ctr.getFont(font, size), sym, (const Vector2){static_cast<float>(x), static_cast<float>(y)}, size,
-                    color);
+  drawSymbolRotated(sym, size, x, y, 0, col, alpha, font);
 }
 
 void drawSymbolRotated(int sym, int size, float x, float y, float angle, const colorRGB& col, unsigned char alpha,
                        const string& font) {
   // turned about the top left of the glyph's line, which drawSymbol places at x and y
-  Color color =
-      (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, static_cast<unsigned char>(alpha)};
-  rlPushMatrix();
-  rlTranslatef(x, y, 0);
-  rlRotatef(angle, 0, 0, 1);
-  DrawTextCodepoint(ctr.getFont(font, size), sym, (const Vector2){0, 0}, size, color);
-  rlPopMatrix();
-}
-
-void drawCircle(float x, float y, float r, const colorRGB& col, float alpha) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, (unsigned char)alpha};
-
-  DrawCircle(x, y, r, color);
+  const glyph& g = ctr.getFont(font, size).get_glyph(sym);
+  if (g.width == 0) {
+    return;
+  }
+  const float c = angle == 0 ? 1 : std::cos(DEG2RAD * angle);
+  const float s = angle == 0 ? 0 : std::sin(DEG2RAD * angle);
+  const float left = g.offset_x - glyph_atlas::border;
+  const float top = g.offset_y - glyph_atlas::border;
+  const float w = g.width + 2 * glyph_atlas::border;
+  const float h = g.height + 2 * glyph_atlas::border;
+  emit_glyph(g, {x + left * c - top * s, y + left * s + top * c}, {w * c, w * s}, {-h * s, h * c},
+             to_rgba(col, alpha));
 }
 
 namespace {
 
-// raylib's point count for a full circle, raised when the one asked for can't look round at this radius
+// the point count for a full circle, raised when the one asked for can't look round at this radius
 int circle_segments(int segments, float radius) {
   constexpr float error_rate = 0.5f;
   constexpr int min_segments = 4;
   if (segments < min_segments) {
     const float th = std::acos(2 * std::pow(1 - error_rate / radius, 2.0f) - 1);
-    segments = static_cast<int>(360.0f * std::ceil(2 * PI / th) / 360);
+    segments = static_cast<int>(360.0f * std::ceil(2 * static_cast<float>(M_PI) / th) / 360);
     if (segments <= 0) {
       segments = min_segments;
     }
@@ -350,14 +318,13 @@ int circle_segments(int segments, float radius) {
   return segments;
 }
 
-// unit circle points for a segment count, from the same angle sums and float math raylib's DrawRing and
-// DrawCircleSector use, so drawing from them lands on the same pixels without any trig per circle
+// unit circle points for a segment count, kept so circles need no trig of their own
 struct unit_circle {
   // a ring's corners at each step
-  vector<Vector2> ring;
+  vector<vec2> ring;
   // a filled circle's corners every second step, and the points between them
-  vector<Vector2> sector;
-  vector<Vector2> sector_mid;
+  vector<vec2> sector;
+  vector<vec2> sector_mid;
 };
 
 const unit_circle& unit_circle_for(int segments) {
@@ -385,16 +352,9 @@ const unit_circle& unit_circle_for(int segments) {
 
 }  // namespace
 
-void drawRing(const Vector2& center, float iRad, float oRad, const colorRGB& col, float alpha, float sAngle,
+void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, float alpha, float sAngle,
               float eAngle) {
-  Color color = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, (unsigned char)alpha};
-
-  // only whole circles come from the cached points, any other arc is left to raylib
-  if (sAngle != 0 || eAngle != 360) {
-    DrawRing(center, iRad, oRad, sAngle, eAngle, 1 + oRad, color);
-    return;
-  }
-
+  const rgba color = to_rgba(col, alpha);
   float inner = iRad;
   float outer = oRad;
   if (outer < inner) {
@@ -403,95 +363,92 @@ void drawRing(const Vector2& center, float iRad, float oRad, const colorRGB& col
       outer = 0.1f;
     }
   }
-  const int segments = circle_segments(static_cast<int>(1 + oRad), outer);
-  const unit_circle& points = unit_circle_for(segments);
-
-  const Texture2D tex = GetShapesTexture();
-  const Rectangle rect = GetShapesTextureRectangle();
-  const float u0 = rect.x / tex.width;
-  const float v0 = rect.y / tex.height;
-  const float u1 = (rect.x + rect.width) / tex.width;
-  const float v1 = (rect.y + rect.height) / tex.height;
-  const auto corner = [&](const Vector2& unit, float radius) {
-    rlVertex2f(center.x + unit.x * radius, center.y + unit.y * radius);
+  const auto corner = [&](const vec2& unit, float radius) {
+    return vec2{center.x + unit.x * radius, center.y + unit.y * radius};
   };
 
-  rlSetTexture(tex.id);
-  rlBegin(RL_QUADS);
+  // only whole circles come from the cached points
+  if (sAngle != 0 || eAngle != 360) {
+    if (eAngle < sAngle) {
+      std::swap(sAngle, eAngle);
+    }
+    const int segments =
+        std::max(static_cast<int>(1 + oRad), static_cast<int>(std::ceil((eAngle - sAngle) / 90)));
+    const float step = (eAngle - sAngle) / segments;
+    vec2 last = {std::cos(DEG2RAD * sAngle), std::sin(DEG2RAD * sAngle)};
+    for (int i = 1; i <= segments; i++) {
+      const float angle = sAngle + i * step;
+      const vec2 next = {std::cos(DEG2RAD * angle), std::sin(DEG2RAD * angle)};
+      ctr.gfx.solid_quad(corner(last, outer), corner(last, inner), corner(next, inner), corner(next, outer),
+                         color);
+      last = next;
+    }
+    return;
+  }
+
+  const int segments = circle_segments(static_cast<int>(1 + oRad), outer);
+  const unit_circle& points = unit_circle_for(segments);
   if (inner <= 0.0f) {
-    // a filled circle, two steps to a quad, as DrawCircleSector draws it
+    // a filled circle, two steps to a quad
     for (int i = 0; i < segments / 2; i++) {
-      rlColor4ub(color.r, color.g, color.b, color.a);
-      rlTexCoord2f(u0, v0);
-      rlVertex2f(center.x, center.y);
-      rlTexCoord2f(u1, v0);
-      corner(points.sector[i + 1], outer);
-      rlTexCoord2f(u1, v1);
-      corner(points.sector_mid[i], outer);
-      rlTexCoord2f(u0, v1);
-      corner(points.sector[i], outer);
+      ctr.gfx.solid_quad(center, corner(points.sector[i + 1], outer), corner(points.sector_mid[i], outer),
+                         corner(points.sector[i], outer), color);
     }
     if (segments % 2 == 1) {
-      rlColor4ub(color.r, color.g, color.b, color.a);
-      rlTexCoord2f(u0, v0);
-      rlVertex2f(center.x, center.y);
-      rlTexCoord2f(u1, v1);
-      corner(points.sector_mid[segments / 2], outer);
-      rlTexCoord2f(u0, v1);
-      corner(points.sector[segments / 2], outer);
-      rlTexCoord2f(u1, v0);
-      rlVertex2f(center.x, center.y);
+      ctr.gfx.solid_quad(center, corner(points.sector_mid[segments / 2], outer),
+                         corner(points.sector[segments / 2], outer), center, color);
     }
   }
   else {
     for (int i = 0; i < segments; i++) {
-      rlColor4ub(color.r, color.g, color.b, color.a);
-      rlTexCoord2f(u0, v1);
-      corner(points.ring[i], outer);
-      rlTexCoord2f(u0, v0);
-      corner(points.ring[i], inner);
-      rlTexCoord2f(u1, v0);
-      corner(points.ring[i + 1], inner);
-      rlTexCoord2f(u1, v1);
-      corner(points.ring[i + 1], outer);
+      ctr.gfx.solid_quad(corner(points.ring[i], outer), corner(points.ring[i], inner),
+                         corner(points.ring[i + 1], inner), corner(points.ring[i + 1], outer), color);
     }
   }
-  rlEnd();
-  rlSetTexture(0);
 }
 
-void drawGradientLineH(const Vector2& a, const Vector2& b, float thick, const colorRGB& col, float alphaA,
+void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
                        float alphaB) {
-  Color colorA = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, (unsigned char)(alphaA)};
-  Color colorB = (Color){(unsigned char)col.r, (unsigned char)col.g, (unsigned char)col.b, (unsigned char)alphaB};
-  DrawRectangleGradientH(a.x, a.y - thick / 2.0, b.x - a.x, thick, colorB, colorA);
+  emit_rect(static_cast<int>(a.x), static_cast<int>(a.y - thick / 2.0), static_cast<int>(b.x - a.x),
+            static_cast<int>(thick), to_rgba(col, alphaB), to_rgba(col, alphaA));
 }
 
-void drawTextureEx(const Texture2D& tex, const Vector2& pos, float rot, float scale) {
-  DrawTextureEx(tex, pos, rot, scale, WHITE);
+void drawTextureEx(const texture& tex, const vec2& pos, float scale) {
+  const rgba white = {255, 255, 255, 255};
+  const float right = pos.x + tex.width * scale;
+  const float bottom = pos.y + tex.height * scale;
+  ctr.gfx.use_texture(tex.id);
+  ctr.gfx.quad({pos.x, pos.y, 0, 0, white}, {pos.x, bottom, 0, 1, white}, {right, bottom, 1, 1, white},
+               {right, pos.y, 1, 0, white});
 }
 
-void drawTexturePro(const Texture2D& tex, const rect& source, const rect& dest, const Vector2& origin, float rot) {
-  Rectangle source_r = {static_cast<float>(source.x), static_cast<float>(source.y), static_cast<float>(source.width),
-                        static_cast<float>(source.height)};
-  Rectangle dest_r = {static_cast<float>(dest.x), static_cast<float>(dest.y), static_cast<float>(dest.width),
-                      static_cast<float>(dest.height)};
-  DrawTexturePro(tex, source_r, dest_r, origin, rot, WHITE);
+void draw_target(const render_target& target, const vec2& pos) {
+  // render targets are stored bottom row first
+  const rgba white = {255, 255, 255, 255};
+  const float right = pos.x + target.tex.width;
+  const float bottom = pos.y + target.tex.height;
+  ctr.gfx.use_texture(target.tex.id);
+  ctr.gfx.quad({pos.x, pos.y, 0, 1, white}, {pos.x, bottom, 0, 0, white}, {right, bottom, 1, 0, white},
+               {right, pos.y, 1, 1, white});
 }
 
-const Vector2 measureTextEx(const string& msg, int size, const string& font) {
-  const Font& ft = ctr.getFont(font, size);
-  return MeasureTextEx(ft, msg.c_str(), ft.baseSize, TEXT_SPACING);
-
-  return {0.0f, 0.0f};
+void draw_shader_rect(float x, float y, float w, float h) {
+  const rgba white = {255, 255, 255, 255};
+  ctr.gfx.use_solid();
+  ctr.gfx.quad({x, y, 0, 0, white}, {x, y + h, 0, 1, white}, {x + w, y + h, 1, 1, white},
+               {x + w, y, 1, 0, white});
 }
 
-ostream& operator<<(ostream& out, const Vector2& vec) {
+const vec2 measureTextEx(const string& msg, int size, const string& font) {
+  return ctr.getFont(font, size).measure(msg);
+}
+
+ostream& operator<<(ostream& out, const vec2& vec) {
   out << "{" << vec.x << ", " << vec.y << "} (vec2)";
   return out;
 }
 
-ostream& operator<<(ostream& out, const Vector3& vec) {
+ostream& operator<<(ostream& out, const vec3& vec) {
   out << "{" << vec.x << ", " << vec.y << ", " << vec.z << "} (vec3)";
   return out;
 }

@@ -12,7 +12,7 @@
 #include "wrap.h"
 
 int sheetController::getGlyphWidth(int codepoint, int size) {
-  return GetGlyphInfo(ctr.getFont("LELAND", size), codepoint).image.width;
+  return ctr.getFont("LELAND", size).get_glyph(codepoint).width;
 }
 
 void sheetController::drawTimeSignature(const timeSig& time, int x) {
@@ -2181,8 +2181,8 @@ void sheetController::drawSheetPage() {
   place_measure_labels();
 
   // arrow at current measure
-  Vector2 m_text_pos = {(float)tick_offset + sigSpacing / 20.f,
-                        ctr.menuHeight + ctr.barMargin - ctr.barWidth * 1.75};
+  vec2 m_text_pos = {(float)tick_offset + sigSpacing / 20.f,
+                     ctr.menuHeight + ctr.barMargin - ctr.barWidth * 1.75};
 
   constexpr float arrow_size = 10;
   constexpr float arrow_size2 = 4;
@@ -2328,13 +2328,13 @@ void sheetController::place_measure_labels() {
   const float default_y = ctr.menuHeight + ctr.barMargin - ctr.barWidth * 1.75f;
 
   // digits sit well inside the text box, so collide with their ink rather than the box
-  const Font& font = ctr.getFont(DEFAULT_FONT, label_size);
+  font_face& font = ctr.getFont(DEFAULT_FONT, label_size);
   float ink_top = std::numeric_limits<float>::max();
   float ink_bottom = 0;
   for (int digit = '0'; digit <= '9'; ++digit) {
-    const GlyphInfo glyph = GetGlyphInfo(font, digit);
-    ink_top = std::min(ink_top, static_cast<float>(glyph.offsetY));
-    ink_bottom = std::max(ink_bottom, static_cast<float>(glyph.offsetY + glyph.image.height));
+    const glyph& ink = font.get_glyph(digit);
+    ink_top = std::min(ink_top, static_cast<float>(ink.offset_y));
+    ink_bottom = std::max(ink_bottom, static_cast<float>(ink.offset_y + ink.height));
   }
 
   for (const auto& label : measure_labels) {
@@ -2380,7 +2380,6 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
   chord_top.assign(dm.chords.size(), findStaveY(10, STAVE_TREBLE));
   chord_bottom.assign(dm.chords.size(), findStaveY(-10, STAVE_BASS));
 
-  // shapes and glyphs use different textures, so each gets one pass to keep raylib batching them
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
     if constexpr (debug_layout) {
       drawLineEx(chord_x[ch], ctr.menuHeight + ctr.barMargin, chord_x[ch],
@@ -2474,15 +2473,15 @@ void sheetController::draw_oob_markers(const sheetMeasure& dm, int ch) {
   // pinned to the top and bottom edges of the sheet, out of the way of the notes
   if (cd.oob_high) {
     const float tip = ctr.menuHeight + marker_gap;
-    const Vector2 left[2] = {{x - half, tip + marker_height}, {x, tip}};
-    const Vector2 right[2] = {{x + half, tip + marker_height}, {x, tip}};
+    const vec2 left[2] = {{x - half, tip + marker_height}, {x, tip}};
+    const vec2 right[2] = {{x + half, tip + marker_height}, {x, tip}};
     draw_aa_strip(left, right, 2, ctr.bgSheetNote);
     add_obstacle(x - half, x + half, tip, tip + marker_height);
   }
   if (cd.oob_low) {
     const float tip = ctr.menuHeight + ctr.barHeight - marker_gap;
-    const Vector2 left[2] = {{x - half, tip - marker_height}, {x, tip}};
-    const Vector2 right[2] = {{x + half, tip - marker_height}, {x, tip}};
+    const vec2 left[2] = {{x - half, tip - marker_height}, {x, tip}};
+    const vec2 right[2] = {{x + half, tip - marker_height}, {x, tip}};
     draw_aa_strip(left, right, 2, ctr.bgSheetNote);
   }
 }
@@ -2760,8 +2759,8 @@ void sheetController::draw_flags(float x, float tip, int count, bool down, float
 
   for (int k = 0; k < count; ++k) {
     const float y0 = tip + dir * k * flag_step * scale;
-    Vector2 outer[flag_trace_len];
-    Vector2 inner[flag_trace_len];
+    vec2 outer[flag_trace_len];
+    vec2 inner[flag_trace_len];
     for (int i = 0; i < flag_trace_len; ++i) {
       outer[i] = {x + flag_outer[i][0] * scale, y0 + dir * flag_outer[i][1] * scale_y};
       inner[i] = {x + flag_inner[i][0] * scale, y0 + dir * flag_inner[i][1] * scale_y};
@@ -2900,8 +2899,9 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
       // a lone grace note is flagged and struck through
       const float tip = tip_y(0);
       draw_flags(stem_x(0) - stroke / 2, tip, 1, down, scale);
-      const Vector2 a[2] = {{stem_x(0) - 4.0f, tip - sign * 9.0f}, {stem_x(0) + 6.0f, tip - sign * 2.0f}};
-      const Vector2 b[2] = {{stem_x(0) - 4.0f, tip - sign * 9.0f + 1.1f}, {stem_x(0) + 6.0f, tip - sign * 2.0f + 1.1f}};
+      const vec2 a[2] = {{stem_x(0) - 4.0f, tip - sign * 9.0f}, {stem_x(0) + 6.0f, tip - sign * 2.0f}};
+      const vec2 b[2] = {{stem_x(0) - 4.0f, tip - sign * 9.0f + 1.1f},
+                         {stem_x(0) + 6.0f, tip - sign * 2.0f + 1.1f}};
       draw_aa_strip(a, b, 2, ctr.bgSheetNote);
     }
     else {
@@ -2913,8 +2913,8 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
         const float xb = stem_x(count - 1) + stroke / 2;
         const float ya = y0 + slope * (xa - x0) + shift;
         const float yb = y0 + slope * (xb - x0) + shift;
-        const Vector2 a[2] = {{xa, ya}, {xb, yb}};
-        const Vector2 b[2] = {{xa, ya - sign * grace_beam_thickness}, {xb, yb - sign * grace_beam_thickness}};
+        const vec2 a[2] = {{xa, ya}, {xb, yb}};
+        const vec2 b[2] = {{xa, ya - sign * grace_beam_thickness}, {xb, yb - sign * grace_beam_thickness}};
         draw_aa_strip(a, b, 2, ctr.bgSheetNote);
       }
     }
@@ -3083,8 +3083,8 @@ void sheetController::draw_beam(const sheetMeasure& dm, int b) {
     const float yb = line.y0 + line.slope * (xb - line.x0) + shift;
     const float top = up ? 0 : -beam_thickness;
     const float bottom = up ? beam_thickness : 0;
-    const Vector2 upper[2] = {{xa, ya + top}, {xb, yb + top}};
-    const Vector2 lower[2] = {{xa, ya + bottom}, {xb, yb + bottom}};
+    const vec2 upper[2] = {{xa, ya + top}, {xb, yb + top}};
+    const vec2 lower[2] = {{xa, ya + bottom}, {xb, yb + bottom}};
     draw_aa_strip(upper, lower, 2, ctr.bgSheetNote);
   };
 
@@ -3229,8 +3229,8 @@ void sheetController::draw_tie(float x0, float x1, float y, bool up, float flip_
                chosen.up ? chosen.y : chosen.y + chosen.height + 1);
 
   // a lens between two arcs, thick in the middle and thin at the ends
-  Vector2 outer[segments + 1];
-  Vector2 inner[segments + 1];
+  vec2 outer[segments + 1];
+  vec2 inner[segments + 1];
   for (int i = 0; i <= segments; ++i) {
     const float t = static_cast<float>(i) / segments;
     const float arc = find_tie_arc(t, shoulder);

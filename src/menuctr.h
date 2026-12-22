@@ -20,7 +20,6 @@ class menuController {
   void render();
   void hide();
 
-  void unloadData();
 
   bool mouseOnMenu();
 

@@ -11,7 +11,6 @@
 
 #include "build_target.h"
 #include "define.h"
-#include "gl_compat.h"
 #include "log.h"
 #include "menuctr.h"
 #include "voronoi.h"
@@ -38,14 +37,19 @@ controller::controller() : midiData() {
   getColorScheme(1, setTrackOn, setTrackOff);
 }
 
-void controller::init(vector<asset>& assetSet) {
+bool controller::init(vector<asset>& assetSet) {
+  const string title = string(W_NAME) + " " + string(W_VER);
+  if (!window.init(title, W_WIDTH, W_HEIGHT) || !gfx.init()) {
+    window.close();
+    return false;
+  }
+  atlas.init();
+
   srand(time(0));
 
   std::mt19937 gen(rd());
 
   initData(assetSet);
-
-  SetWindowMinSize(W_WIDTH, W_HEIGHT);
 
   text.init();
 
@@ -55,7 +59,7 @@ void controller::init(vector<asset>& assetSet) {
 
   updateFrameBuffer();
 
-  Vector3 startCol = {1.0f, 0.0f, 0.0f};
+  vec3 startCol = {1.0f, 0.0f, 0.0f};
   setShaderValue("SH_SQUARE", "blend_color", startCol);
 
   setShaderValue("SH_VORONOI", "bg_color", bgColor2);
@@ -69,41 +73,44 @@ void controller::init(vector<asset>& assetSet) {
 
   updateResolution();
   shadow.init();
-  voronoi.init();
 
   // a resize before the first frame scales the now line from this width
   lastWidth = getWidth();
 
   warning.init();
-
-  updateFPS(true);
+  return true;
 }
 
 void controller::initData(const vector<asset>& assetSet) {
+  const char* default_vs = "";
+  for (const auto& item : assetSet) {
+    if (item.assetType == ASSET::SHADER && item.assetName == DEFAULT_SHADER) {
+      default_vs = reinterpret_cast<const char*>(item.dataVS);
+    }
+  }
+
   for (const auto& item : assetSet) {
     switch (item.assetType) {
       using enum ASSET;
       case FONT:
-        fontMap.insert(make_pair(item.assetName, make_pair(item, map<int, Font>())));
+        fontMap.insert(make_pair(item.assetName, make_pair(item, map<int, font_face>())));
         break;
       case IMAGE: {
         auto it = imageMap.find(item.assetName);
         if (it == imageMap.end()) {
           // asset not already loaded, so we should load it
-          // Texture2D tmpTex = LoadTexture(item.path.c_str());
-          Image tmpImg = LoadImageFromMemory(".png", item.data, item.dataLen);
-
-          if (item.assetName == "ICON") {
-            SetWindowIcon(tmpImg);
+          image_data tmpImg;
+          if (!decode_image(item.data, item.dataLen, tmpImg)) {
+            break;
           }
 
-          Texture2D tmpTex = LoadTextureFromImage(tmpImg);
-          SetTextureFilter(tmpTex, TEXTURE_FILTER_BILINEAR);
-
-          UnloadImage(tmpImg);
+          if (item.assetName == "ICON") {
+            window.set_icon(tmpImg.width, tmpImg.height, tmpImg.pixels.data());
+          }
 
           // add to image map for future reference
-          imageMap.insert(make_pair(item.assetName, tmpTex));
+          imageMap.insert(
+              make_pair(item.assetName, gfx.load_texture(tmpImg.width, tmpImg.height, tmpImg.pixels.data())));
         }
       } break;
 
@@ -113,7 +120,7 @@ void controller::initData(const vector<asset>& assetSet) {
         if (it == shaderMap.end()) {
           // asset not already loaded, so we should load it
 
-          shaderData tmpShaderData(item);
+          shaderData tmpShaderData(item, default_vs);
 
           // add to shader map for future reference
           shaderMap.insert(make_pair(item.assetName, tmpShaderData));
@@ -127,9 +134,10 @@ void controller::initData(const vector<asset>& assetSet) {
         break;
     }
   }
+  gfx.set_default_shader(&getShaderData(DEFAULT_SHADER).get_program());
 }
 
-const Font& controller::getFont(const string& id, int size) {
+font_face& controller::getFont(const string& id, int size) {
   // find if a font with this id exists
   auto fit = fontMap.find(id);
   if (fit == fontMap.end()) {
@@ -144,36 +152,13 @@ const Font& controller::getFont(const string& id, int size) {
     // if end is reached, this font combination doesn't exist and needs to be
     // created
 
-    asset& tmpFontAsset = fit->second.first;
-
-    // SMuFL defines at most 3423 (0xE000 - 0xED5F) glyphs
-    // logQ("loading", tmpFontAsset.assetName, "with size", size);
-
-    int lim = 255;
-    int* loc = nullptr;
-
-    // special handling for SMuFL font
-    if (tmpFontAsset.assetName == GLYPH_FONT) {
-      loc = codepointSet.data();
-      lim = codepointSet.size();
-    }
-
-    // logQ("font lim is", lim);
-    // logQ("codepoints are", formatVector(codepointSet));
-
-    Font tmp = LoadFontFromMemory(".otf", tmpFontAsset.data, tmpFontAsset.dataLen, size, loc, lim);
-
-    SetTextureFilter(tmp.texture, TEXTURE_FILTER_BILINEAR);
-
-    fit->second.second.insert(make_pair(size, tmp));
-
-    // it = fontMap.find(size);
+    it = fit->second.second.insert(make_pair(size, font_face(fit->second.first.data, size))).first;
   }
 
-  return fit->second.second.find(size)->second;
+  return it->second;
 }
 
-Texture2D& controller::getImage(const string& imageIdentifier) {
+texture& controller::getImage(const string& imageIdentifier) {
   auto it = imageMap.find(imageIdentifier);
   if (it == imageMap.end()) {
     logW(LL_CRIT, "attempt to load unloaded image w/ identifier: " + imageIdentifier);
@@ -195,15 +180,13 @@ pair<unsigned char*, unsigned int>& controller::getModel(const string& modelIden
 
 void controller::updateResolution() {
   setShaderValue("SH_FXAA", "u_resolution",
-                 (Vector2){static_cast<float>(getWidth()), static_cast<float>(getHeight())});
+                 vec2{static_cast<float>(getWidth()), static_cast<float>(getHeight())});
   setShaderValue("SH_OVERLAY", "u_resolution",
-                 (Vector2){static_cast<float>(getWidth()), static_cast<float>(getHeight())});
-  setShaderTexture("SH_OVERLAY", "texture1", framebuffer);
+                 vec2{static_cast<float>(getWidth()), static_cast<float>(getHeight())});
 
-  Image i = GenImageColor(1, getHeight(), WHITE);
-  UnloadTexture(nowLineTex);
-  nowLineTex = LoadTextureFromImage(i);
-  UnloadImage(i);
+  gfx.unload_texture(now_line_under);
+  now_line_under = gfx.load_texture(1, getHeight(), nullptr);
+  setShaderTexture("SH_OVERLAY", "texture1", now_line_under);
 }
 
 shaderData& controller::getShaderData(const string& shaderIdentifier) {
@@ -215,43 +198,30 @@ shaderData& controller::getShaderData(const string& shaderIdentifier) {
   return it->second;
 }
 
-Shader& controller::getShader(const string& shaderIdentifier) {
-  return getShaderData(shaderIdentifier).getShader();
-}
-
 void controller::unloadData() {
-  for (const auto& item : fontMap) {
-    for (const auto& font : item.second.second) {
-      UnloadFont(font.second);
-    }
-  }
-  for (const auto& image : imageMap) {
-    UnloadTexture(image.second);
+  atlas.unload();
+  for (auto& image : imageMap) {
+    gfx.unload_texture(image.second);
   }
   for (auto& shaderData : shaderMap) {
     shaderData.second.unloadData();
   }
-  menu.unloadData();
   image.unloadData();
 
   voronoi.unloadData();
+  shadow.unload();
+  gfx.unload_target(framebuffer);
+  gfx.unload_texture(now_line_under);
+  gfx.unload();
 
-  CloseWindow();
+  window.close();
 }
-
-void controller::beginBlendMode(int a, int b, int c) {
-  // the frame keeps its alpha, as an inverting blend would zero it and the window would then show a stale
-  // frame there instead of what was drawn
-  rlSetBlendFactorsSeparate(a, b, CGL_ZERO, CGL_ONE, c, c);
-  BeginBlendMode(BLEND_CUSTOM_SEPARATE);
-}
-void controller::endBlendMode() { EndBlendMode(); }
 
 ACTION
 controller::process(ACTION action) {
   // if needed, clear buffer first
   pendingActionValue = -1;
-  if (isKeyPressed(KEY_ESCAPE)) {
+  if (isKeyPressed(SDL_SCANCODE_ESCAPE)) {
     buffer.clear();
   }
 
@@ -272,61 +242,61 @@ controller::process(ACTION action) {
 
   // setup so that the last key in sequence
   // must be pressed last to prevent repeat inputs
-  if (isKeyDown(KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL)) {
+  if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
     // open [file, image]
-    if (isKeyPressed(KEY_O)) {
-      if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+    if (isKeyPressed(SDL_SCANCODE_O)) {
+      if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
         return ACTION::OPEN_IMAGE;
       }
       return ACTION::OPEN;
     }
     // close [file, image]
-    if (isKeyPressed(KEY_W)) {
-      if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+    if (isKeyPressed(SDL_SCANCODE_W)) {
+      if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
         return ACTION::CLOSE_IMAGE;
       }
       return ACTION::CLOSE;
     }
     // save [save, save as]
-    if (isKeyPressed(KEY_S)) {
-      if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+    if (isKeyPressed(SDL_SCANCODE_S)) {
+      if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
         return ACTION::SAVE_AS;
       }
       return ACTION::SAVE;
     }
     // reload
-    if (isKeyPressed(KEY_R)) {
+    if (isKeyPressed(SDL_SCANCODE_R)) {
       return ACTION::RELOAD;
     }
-    if (isKeyPressed(KEY_COMMA)) {
+    if (isKeyPressed(SDL_SCANCODE_COMMA)) {
       return ACTION::PREFERENCES;
     }
-    if (isKeyPressed(KEY_SPACE)) {
+    if (isKeyPressed(SDL_SCANCODE_SPACE)) {
       if (!buffer.entry_in_progress()) {
         return ACTION::LIVEPLAY;
       }
     }
-    if (isKeyPressed(KEY_I)) {
+    if (isKeyPressed(SDL_SCANCODE_I)) {
       return ACTION::INFO;
     }
-    if (isKeyPressed(KEY_F)) {
+    if (isKeyPressed(SDL_SCANCODE_F)) {
       return ACTION::FILE_INFO;
     }
 
-    if (isKeyPressed(KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT,
-                     KEY_NINE)) {
+    if (isKeyPressed(SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5,
+                     SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9)) {
       return ACTION::CHANGE_MODE;
     }
   }
 
-  if ((isKeyDown(KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL, KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) &&
-      GetMouseWheelMove() != 0) {
+  if ((isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) &&
+      window.get_wheel() != 0) {
     return ACTION::NAV_ZOOM_IMAGE;
   }
-  if ((!isKeyDown(KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL, KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) &&
-      (isKeyPressed(KEY_DOWN, KEY_UP) || GetMouseWheelMove() != 0)) {
-    pendingActionValue = isKeyDown(KEY_LEFT_ALT, KEY_RIGHT_ALT);
-    if (isKeyPressed(KEY_DOWN) || (GetMouseWheelMove() < 0)) {
+  if ((!isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) &&
+      (isKeyPressed(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP) || window.get_wheel() != 0)) {
+    pendingActionValue = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
+    if (isKeyPressed(SDL_SCANCODE_DOWN) || (window.get_wheel() < 0)) {
       return ACTION::NAV_ZOOM_IN;
     }
     else {
@@ -334,11 +304,11 @@ controller::process(ACTION action) {
     }
   }
 
-  if (isKeyDown(KEY_LEFT)) {
-    if (isKeyDown(KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL)) {
+  if (isKeyDown(SDL_SCANCODE_LEFT)) {
+    if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
       return ACTION::NAV_PREV_FAST;
     }
-    else if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+    else if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
       return ACTION::NAV_PREV_MEASURE;
     }
     else {
@@ -346,11 +316,11 @@ controller::process(ACTION action) {
     }
   }
 
-  if (isKeyDown(KEY_RIGHT)) {
-    if (isKeyDown(KEY_LEFT_CONTROL, KEY_RIGHT_CONTROL)) {
+  if (isKeyDown(SDL_SCANCODE_RIGHT)) {
+    if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
       return ACTION::NAV_NEXT_FAST;
     }
-    else if (isKeyDown(KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT)) {
+    else if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
       return ACTION::NAV_NEXT_MEASURE;
     }
     else {
@@ -358,44 +328,39 @@ controller::process(ACTION action) {
     }
   }
 
-  if (isKeyPressed(KEY_SPACE)) {
+  if (isKeyPressed(SDL_SCANCODE_SPACE)) {
     if (!buffer.entry_in_progress()) {
       return ACTION::NAV_SPACE;
     }
   }
 
-  if (isKeyDown(KEY_HOME)) {
+  if (isKeyDown(SDL_SCANCODE_HOME)) {
     return ACTION::NAV_HOME;
   }
-  if (isKeyDown(KEY_END)) {
+  if (isKeyDown(SDL_SCANCODE_END)) {
     return ACTION::NAV_END;
   }
-  if (isKeyPressed(KEY_TAB)) {
+  if (isKeyPressed(SDL_SCANCODE_TAB)) {
     return ACTION::PREFERENCES;
   }
 
   return ACTION::NONE;
 }
 
-void controller::beginFrame() {
-  BeginDrawing();
-  pushTextureMode("FB_BASE", &framebuffer);
-}
+void controller::beginFrame() { pushTextureMode("FB_BASE", &framebuffer); }
 
 void controller::endFrame() {
   popTextureMode();
-  drawTexturePro(framebuffer.texture, {0, 0, ctr.getWidth(), -ctr.getHeight()},
-                 {0, 0, ctr.getWidth(), ctr.getHeight()}, {0.0f, 0.0f}, 0.0f);
-  EndDrawing();
+  gfx.present(framebuffer, getWidth(), getHeight());
+  window.end_frame();
 }
 
 void controller::updateFrameBuffer() {
-  UnloadRenderTexture(framebuffer);
-  framebuffer = LoadRenderTexture(ctr.getWidth(), ctr.getHeight());
-  SetTextureFilter(framebuffer.texture, TEXTURE_FILTER_POINT);
+  gfx.unload_target(framebuffer);
+  framebuffer = gfx.load_target(getWidth(), getHeight());
 }
 
-void controller::pushTextureMode(string rtex_id, RenderTexture* rtex_ptr) {
+void controller::pushTextureMode(string rtex_id, render_target* rtex_ptr) {
   // stores the current render texture, ends the current mode, and then begins the next render texture mode
   // only ends the current mode if the stack size is NOT zero
 
@@ -406,12 +371,11 @@ void controller::pushTextureMode(string rtex_id, RenderTexture* rtex_ptr) {
       (renderStack.top().second.second)++;
       return;
     }
-    endTextureMode();
   }
 
   renderStack.emplace(make_pair(rtex_id, make_pair(rtex_ptr, 1)));
 
-  beginTextureMode(*renderStack.top().second.first);
+  gfx.begin_target(*renderStack.top().second.first);
 }
 
 void controller::popTextureMode() {
@@ -434,10 +398,7 @@ void controller::popTextureMode() {
   // if this was the last item popped off the stack, do nothing
 
   if (!renderStack.empty()) {
-    beginTextureMode(*renderStack.top().second.first);
-  }
-  else {
-    endTextureMode();
+    gfx.begin_target(*renderStack.top().second.first);
   }
 }
 
@@ -447,22 +408,20 @@ void controller::update(double zoom, double& nowLineX) {
   }
 
   if (option.get(OPTION::FRAME_SAVE) && !getLiveState()) {
-    if (run) {
+    if (is_playing()) {
       string frame_name = "frame/" + std::filesystem::path(getFilePath()).stem().string() + "_" +
                           to_string(run_frame) + ".png";
       run_frame += 1;
 
-      // read the frame buffer, since the window blends partly transparent pixels over an older frame
-      Image frame = LoadImageFromTexture(framebuffer.texture);
-      ImageFlipVertical(&frame);
-      ImageFormat(&frame, PIXELFORMAT_UNCOMPRESSED_R8G8B8);
-      ExportImage(frame, frame_name.c_str());
-      UnloadImage(frame);
+      const vector<unsigned char> pixels = gfx.read_target(framebuffer);
+      if (!save_png(frame_name, framebuffer.tex.width, framebuffer.tex.height, pixels)) {
+        logW(LL_WARN, "unable to save frame:", frame_name);
+      }
     }
   }
 
   frameCounter++;
-  if (!livePlayState && run && output.isPortOpen()) {
+  if (!livePlayState && is_playing() && output.isPortOpen()) {
     fileOutput.allow();
   }
   else {
@@ -477,18 +436,17 @@ void controller::update(double zoom, double& nowLineX) {
   menu.updateRenderStatus();
   updateKeyState();
   updateDimension(nowLineX);
-  updateFPS();
   curMeasure = findCurrentMeasure(timeOffset);
 
   particle.update(zoom);
 
-  if (run) {
-    runTime += GetFrameTime();
+  if (is_playing()) {
+    runTime += window.get_frame_time();
     pauseTime = 0;
   }
   else {
     runTime = 0;
-    pauseTime += GetFrameTime();
+    pauseTime += window.get_frame_time();
   }
 
   // a minimized window reports no width, so the last real one is kept
@@ -499,39 +457,19 @@ void controller::update(double zoom, double& nowLineX) {
   updateDroppedFiles();
 }
 
-void controller::updateFPSCap(bool state) {
-  uncapped_fps = state;
-  uncapped_fps ? SetTargetFPS(0) : updateFPS(true);
-}
-
-void controller::updateFPS(bool bypass) {
-  if (!uncapped_fps) {
-    // finding the monitor takes a dozen x server round trips, too slow to repeat every frame
-    if (!bypass && curMon != -1 && GetTime() - monitor_check_time < 1) {
-      return;
-    }
-    monitor_check_time = GetTime();
-
-    int mon = GetCurrentMonitor();
-    if (curMon != mon || bypass) {
-      curMon = mon;
-      SetTargetFPS(GetMonitorRefreshRate(curMon));
-    }
-  }
-}
+void controller::updateFPSCap(bool state) { window.limit_fps(!state); }
 
 void controller::updateKeyState() {
-  if (WindowShouldClose()) {
+  if (window.should_close()) {
     setCloseFlag();
   }
 }
 
 void controller::updateDimension(double& nowLineX) {
-  if (IsWindowResized()) {
+  if (window.is_resized()) {
     updateResolution();
     updateFrameBuffer();
     shadow.update();
-    voronoi.update();
 
     // keep the now line at the same fraction of the width, if both widths are known
     if (lastWidth > 0 && getWidth() > 0) {
@@ -547,38 +485,32 @@ void controller::updateDimension(double& nowLineX) {
   }
 }
 
-void controller::updateFiles(char** paths, int numFile) {
-  for (auto item = 0; item < numFile; ++item) {
-    string ext = getExtension(paths[item]);
-    if (isValidExtension(ext, PATH_DATA)) {
-      if (!ctr.open_file.pending()) {
-        ctr.open_file.setPending(paths[item]);
-      }
+void controller::updateFiles(const string& path) {
+  string ext = getExtension(path);
+  if (isValidExtension(ext, PATH_DATA)) {
+    if (!open_file.pending()) {
+      open_file.setPending(path);
     }
-    else if (isValidExtension(ext, PATH_IMAGE)) {
-      if (!ctr.open_image.pending()) {
-        ctr.open_image.setPending(paths[item]);
-      }
+  }
+  else if (isValidExtension(ext, PATH_IMAGE)) {
+    if (!open_image.pending()) {
+      open_image.setPending(path);
     }
-    else {
-      logW(LL_WARN, "invalid path:", paths[item]);
-    }
+  }
+  else {
+    logW(LL_WARN, "invalid path:", path);
   }
 }
 
 void controller::updateDroppedFiles() {
-  if (IsFileDropped()) {
-    FilePathList dropFile = LoadDroppedFiles();
-    constexpr unsigned int dropLimit = 2;
+  const vector<string> files = window.take_dropped();
+  constexpr unsigned int dropLimit = 2;
 
-    if (dropFile.count > dropLimit) {
-      logW(LL_WARN, "excess files dropped - max:", dropLimit);
-    }
-
-    for (unsigned int idx = 0; idx < min(dropLimit, dropFile.count); ++idx) {
-      updateFiles(&dropFile.paths[idx]);
-    }
-    UnloadDroppedFiles(dropFile);
+  if (files.size() > dropLimit) {
+    logW(LL_WARN, "excess files dropped - max:", dropLimit);
+  }
+  for (unsigned int idx = 0; idx < files.size() && idx < dropLimit; ++idx) {
+    updateFiles(files[idx]);
   }
 }
 
@@ -1261,7 +1193,7 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
 
       // logQ(imageData.str());
       //  finally load the image
-      image.load(imageData, imageSize, imageFormat);
+      image.load(imageData, imageFormat);
 
       // set the image parameters after loading
       image.position.x = i_posx;
@@ -1602,7 +1534,6 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
 void controller::setCloseFlag() {
   programState = false;
   fileOutput.terminate();
-  UnloadTexture(nowLineTex);
 }
 
 int controller::getRandRange(int a, int b) {

@@ -3,6 +3,7 @@ tests/
 frame/
 util/
 bin/
+dpd/SDL-win/
 .clangd/
 .ccls-cache/
 .cache/

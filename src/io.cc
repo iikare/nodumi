@@ -2,29 +2,52 @@
 
 #include "define.h"
 
-ioController::ioController(osdialog_file_action action, string types) {
-  this->action = action;
-  filter = osdialog_filters_parse(types.c_str());
+void ioController::dialog() {
+  if (ctr.is_dialog_open()) {
+    return;
+  }
+  dialog_open = true;
+
+  if (working_dir.empty()) {
+    char* cwd = SDL_GetCurrentDirectory();
+    working_dir = cwd == nullptr ? "" : cwd;
+    SDL_free(cwd);
+  }
+  const char* location = working_dir.empty() ? nullptr : working_dir.c_str();
+  if (type == SDL_FILEDIALOG_SAVEFILE) {
+    SDL_ShowSaveFileDialog(on_result, this, ctr.window.get_window(), &filter, 1, location);
+  }
+  else {
+    SDL_ShowOpenFileDialog(on_result, this, ctr.window.get_window(), &filter, 1, location, false);
+  }
 }
 
-ioController::~ioController() { osdialog_filters_free(filter); }
+void SDLCALL ioController::on_result(void* userdata, const char* const* files, int) {
+  ioController* self = static_cast<ioController*>(userdata);
+  std::lock_guard<std::mutex> guard(self->lock);
 
-void ioController::dialog(const char* defName) {
-  // prevent buffer overrun while osdialog blocks the main thread
-  ctr.criticalSection(true);
+  // null list is an error, empty list is a cancelled dialog
+  self->error = files == nullptr ? SDL_GetError() : "";
+  self->result = files != nullptr && files[0] != nullptr ? files[0] : "";
+  self->answered = true;
+}
 
-  char* result = osdialog_file(action, working_dir.c_str(), defName, filter);
-
-  if (result != nullptr) {
-    path = static_cast<string>(result);
-    working_dir = getDirectory(path);
-
-    pending_item = true;
+void ioController::update() {
+  std::lock_guard<std::mutex> guard(lock);
+  if (!answered) {
+    return;
   }
+  answered = false;
+  dialog_open = false;
 
-  free(result);
-
-  ctr.criticalSection(false);
+  if (!error.empty()) {
+    logW(LL_WARN, "unable to open file dialog:", error);
+  }
+  if (!result.empty()) {
+    // the trailing slash marks it as a folder
+    working_dir = getDirectory(result) + "/";
+    setPending(result);
+  }
 }
 
 void ioController::reset() {
@@ -34,7 +57,9 @@ void ioController::reset() {
 
 void ioController::resetPending() { pending_item = false; }
 
-void ioController::setPending(string path) {
-  this->path = path;
+void ioController::setPending(const string& path) {
+  setPath(path);
   pending_item = true;
 }
+
+void ioController::setPath(const string& path) { this->path = path; }

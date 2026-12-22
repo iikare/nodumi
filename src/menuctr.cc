@@ -47,10 +47,3 @@ void menuController::updateRenderStatus() {
   }
 }
 
-void menuController::unloadData() {
-  for (const auto& i : menuSet) {
-    if (i->type == TYPE_COLOR) {
-      i->unloadData();
-    }
-  }
-}

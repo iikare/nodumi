@@ -182,7 +182,7 @@ void dialogOption::renderBox() {
     // logQ(conv_range,ctr.option.get(link_sub_opt));
 
     colorRGB& col = opt_selected ? ctr.bgMenu : ctr.bgDark;
-    Vector2 rtSize = measureTextEx(value[v], num_size);
+    vec2 rtSize = measureTextEx(value[v], num_size);
     float rtX = x_start + boxH / 2.0 - rtSize.x / 2 - 1;
     float rtY = y_start + boxH / 2.0 - rtSize.y / 2 + 1 + (result[v] == 12 ? 1 : 0);
 

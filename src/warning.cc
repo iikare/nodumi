@@ -18,10 +18,10 @@ void warningController::render() {
       static_cast<int>(win_warn_msg_size.x + win_warn_spacing),
       static_cast<int>(win_warn_msg_size.y + win_warn_spacing)};
 
-  const Vector2 win_warn_msg_loc = {win_warn_rect.x + win_warn_spacing / 2.0f,
-                                    win_warn_rect.y + win_warn_spacing / 2.0f};
+  const vec2 win_warn_msg_loc = {win_warn_rect.x + win_warn_spacing / 2.0f,
+                                 win_warn_rect.y + win_warn_spacing / 2.0f};
 
-  if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && pointInBox(getMousePosition(), win_warn_rect)) {
+  if (ctr.window.is_button_pressed(SDL_BUTTON_LEFT) && pointInBox(getMousePosition(), win_warn_rect)) {
     win_warning = false;
   }
   if (win_warning) {

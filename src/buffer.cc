@@ -10,21 +10,21 @@
 
 ACTION bufferController::process() {
   ACTION result = ACTION::NONE;
-  if (isKeyPressed(KEY_ENTER)) {
+  if (isKeyPressed(SDL_SCANCODE_RETURN)) {
     result = pending_action(true);
     if (result != ACTION::NONE) {
       return result;
     }
   }
   else {
-    int key = GetCharPressed();
-    if (isKeyPressed(KEY_BACKSPACE) && !empty()) {
+    int key = ctr.window.next_char();
+    if (isKeyPressed(SDL_SCANCODE_BACKSPACE) && !empty()) {
       buf.pop_back();
     }
     while (key) {
       // logQ("f",static_cast<char>(key));
       if (key != ' ' || entry_in_progress()) {
-        if (isKeyPressed(KEY_BACKSPACE) && !empty()) {
+        if (isKeyPressed(SDL_SCANCODE_BACKSPACE) && !empty()) {
           buf.pop_back();
         }
         else {
@@ -36,7 +36,7 @@ ACTION bufferController::process() {
           }
         }
       }
-      key = GetCharPressed();
+      key = ctr.window.next_char();
     }
   }
   return result;

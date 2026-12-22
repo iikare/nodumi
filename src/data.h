@@ -35,9 +35,14 @@
 #define GLYPH_FONT "LELAND"
 #define TEXT_SPACING 0
 
-#define FILTER_FILE "midi/mki:mid,midi,mki"
-#define FILTER_IMAGE "image:png,jpeg,jpg"
-#define FILTER_SAVE "mki:mki"
+#define DEFAULT_SHADER "SH_DEFAULT"
+
+#define FILTER_FILE_NAME "midi/mki"
+#define FILTER_FILE "mid;midi;mki"
+#define FILTER_IMAGE_NAME "image"
+#define FILTER_IMAGE "png;jpeg;jpg"
+#define FILTER_SAVE_NAME "mki"
+#define FILTER_SAVE "mki"
 
 #define SITE_LINK "https://iika.re/nodumi/"
 
@@ -50,11 +55,6 @@
 #define DEFAULT_TPQ 48
 #define DEFAULT_TEMPO 180
 
-// already defined in <raylib.h>
-// #define RAD2DEG M_PI/180.0f
-// #define DEG2RAD 180.0f/M_PI
-
-#define sinDeg(x) sin(x* RAD2DEG)
-#define cosDeg(x) cos(x* RAD2DEG)
+#define DEG2RAD (static_cast<float>(M_PI) / 180.0f)
 
 #define N_UNUSED(x) (void)x;

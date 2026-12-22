@@ -18,6 +18,6 @@ class warningController {
   static constexpr int win_warn_fsize = 24;
   static constexpr int win_warn_spacing = 36;
   static constexpr int win_warn_offset = 24;
-  Vector2 win_warn_msg_size;
+  vec2 win_warn_msg_size;
 #endif
 };

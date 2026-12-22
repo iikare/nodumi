@@ -75,7 +75,6 @@ class menu {
   void findColorSelectLocation(int& cpX, int& cpY, int rcX, int rcY) const;
 
   void update(const vector<string>& itemNames);
-  void unloadData();
 
   void addChildMenu(menu* child);
   void hideChildMenu();
@@ -114,9 +113,6 @@ class menu {
 
   bool changed = false;
   colorRGB record_col;
-
-  Texture2D squareTex;
-  Texture2D ringTex;
 
   void setRingColor();
 

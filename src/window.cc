@@ -1,0 +1,211 @@
+#include "window.h"
+
+#include <algorithm>
+
+#include "log.h"
+
+bool window_controller::init(const string& title, int w, int h) {
+  // leave ctrl-c to the default handler
+  SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+  SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
+  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
+  // the click that focuses the window counts as a click
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+
+  if (!SDL_Init(SDL_INIT_VIDEO)) {
+    logW(LL_CRIT, "unable to initialize SDL:", SDL_GetError());
+    return false;
+  }
+
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+  SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+
+  window = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+  if (window == nullptr) {
+    logW(LL_CRIT, "unable to create window:", SDL_GetError());
+    return false;
+  }
+  SDL_SetWindowMinimumSize(window, w, h);
+
+  context = SDL_GL_CreateContext(window);
+  if (context == nullptr) {
+    logW(LL_CRIT, "unable to create gl 3.3 context:", SDL_GetError());
+    return false;
+  }
+
+  SDL_GetWindowSize(window, &width, &height);
+  update_refresh_rate();
+  limit_fps(true);
+  // typed commands are read as text
+  SDL_StartTextInput(window);
+
+  frame_start = SDL_GetTicksNS();
+  read_events();
+  return true;
+}
+
+void window_controller::close() {
+  if (context != nullptr) {
+    SDL_GL_DestroyContext(context);
+    context = nullptr;
+  }
+  if (window != nullptr) {
+    SDL_DestroyWindow(window);
+    window = nullptr;
+  }
+  SDL_Quit();
+}
+
+void window_controller::set_size(int w, int h) {
+  width = w;
+  height = h;
+  SDL_SetWindowSize(window, w, h);
+}
+
+void window_controller::set_icon(int w, int h, unsigned char* pixels) {
+  SDL_Surface* icon = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels, w * 4);
+  SDL_SetWindowIcon(window, icon);
+  SDL_DestroySurface(icon);
+}
+
+void window_controller::limit_fps(bool state) {
+  fps_limited = state;
+  // a late frame is shown at once where the driver can
+  if (!state || !SDL_GL_SetSwapInterval(-1)) {
+    SDL_GL_SetSwapInterval(state ? 1 : 0);
+  }
+}
+
+void window_controller::update_refresh_rate() {
+  const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+  const float rate = mode != nullptr && mode->refresh_rate > 0 ? mode->refresh_rate : 60.0f;
+  frame_ns = static_cast<Uint64>(SDL_NS_PER_SECOND / rate);
+}
+
+void window_controller::end_frame() {
+  SDL_GL_SwapWindow(window);
+
+  // a frame far shorter than the refresh interval means vsync isn't in effect
+  const Uint64 spent = SDL_GetTicksNS() - frame_start;
+  if (fps_limited && spent < frame_ns * 3 / 4) {
+    SDL_DelayPrecise(frame_ns - spent);
+  }
+  count_frame();
+  read_events();
+}
+
+void window_controller::count_frame() {
+  const Uint64 now = SDL_GetTicksNS();
+  frame_time = (now - frame_start) / static_cast<double>(SDL_NS_PER_SECOND);
+  frame_start = now;
+
+  constexpr double fps_interval = 0.5;
+  fps_frames++;
+  fps_seconds += frame_time;
+  if (fps_seconds >= fps_interval) {
+    fps = SDL_lround(fps_frames / fps_seconds);
+    fps_frames = 0;
+    fps_seconds = 0;
+  }
+}
+
+void window_controller::read_events() {
+  std::fill(std::begin(keys_pressed), std::end(keys_pressed), false);
+  buttons_pressed = 0;
+  buttons_released = 0;
+  wheel = 0;
+  resized = false;
+  chars.clear();
+  next_char_idx = 0;
+
+  SDL_Event event;
+  while (SDL_PollEvent(&event)) {
+    handle_event(event);
+  }
+
+  const bool* key_state = SDL_GetKeyboardState(nullptr);
+  std::copy_n(key_state, static_cast<int>(SDL_SCANCODE_COUNT), keys_down);
+  buttons_down = SDL_GetMouseState(&mouse_x, &mouse_y);
+  mouse_inside = SDL_GetMouseFocus() == window && SDL_GetKeyboardFocus() == window;
+}
+
+void window_controller::handle_event(const SDL_Event& event) {
+  switch (event.type) {
+    case SDL_EVENT_QUIT:
+      close_requested = true;
+      break;
+    case SDL_EVENT_WINDOW_RESIZED:
+      if (event.window.data1 > 0 && event.window.data2 > 0) {
+        width = event.window.data1;
+        height = event.window.data2;
+        resized = true;
+      }
+      break;
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+    case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+      update_refresh_rate();
+      break;
+    case SDL_EVENT_KEY_DOWN:
+      if (event.key.repeat) {
+        break;
+      }
+      if (event.key.scancode == SDL_SCANCODE_F7) {
+        close_requested = true;
+      }
+      keys_pressed[event.key.scancode] = true;
+      break;
+    case SDL_EVENT_TEXT_INPUT: {
+      // some shortcuts also arrive as text
+      if ((SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_LALT)) != 0) {
+        break;
+      }
+      const char* text = event.text.text;
+      while (const Uint32 codepoint = SDL_StepUTF8(&text, nullptr)) {
+        chars.push_back(codepoint);
+      }
+    } break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      buttons_pressed |= SDL_BUTTON_MASK(event.button.button);
+      break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      buttons_released |= SDL_BUTTON_MASK(event.button.button);
+      break;
+    case SDL_EVENT_MOUSE_WHEEL:
+      wheel += event.wheel.y;
+      break;
+    case SDL_EVENT_DROP_FILE:
+      dropped.push_back(event.drop.data);
+      break;
+    case SDL_EVENT_DROP_COMPLETE:
+      drop_complete = true;
+      break;
+    default:
+      break;
+  }
+}
+
+int window_controller::next_char() {
+  if (next_char_idx >= chars.size()) {
+    return 0;
+  }
+  return chars[next_char_idx++];
+}
+
+point window_controller::get_mouse() const {
+  if (!mouse_inside) {
+    return {-1, -1};
+  }
+  return {static_cast<int>(mouse_x), static_cast<int>(mouse_y)};
+}
+
+vector<string> window_controller::take_dropped() {
+  if (!drop_complete) {
+    return {};
+  }
+  drop_complete = false;
+  vector<string> files;
+  files.swap(dropped);
+  return files;
+}

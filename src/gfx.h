@@ -1,0 +1,133 @@
+#pragma once
+
+#include <vector>
+
+#include "gfx_types.h"
+
+using std::vector;
+
+struct vertex {
+  float x;
+  float y;
+  float u;
+  float v;
+  rgba col;
+};
+
+struct shader_program {
+  unsigned int id = 0;
+  int view_size = -1;
+  // ids of the textures sampled aside from texture0, bound from unit 1 up
+  vector<unsigned int> samplers;
+};
+
+// gl blend factors, for color and for alpha
+struct blend_mode {
+  int src;
+  int dst;
+  int src_alpha;
+  int dst_alpha;
+
+  bool operator==(const blend_mode& other) const = default;
+};
+
+// batches quads in pixels, y down, and draws them in order whenever the state they need changes
+class gfx_controller {
+ public:
+  bool init();
+  void unload();
+
+  // drawn with whenever no other shader is set
+  void set_default_shader(const shader_program* prog);
+
+  texture load_texture(int width, int height, const unsigned char* pixels);
+  // one channel, read as the alpha of white
+  texture load_alpha_texture(int width, int height, const unsigned char* pixels);
+  // four float channels, unfiltered
+  texture load_data_texture(int width, int height);
+  void update_alpha_texture(const texture& tex, int x, int y, int width, int height,
+                            const unsigned char* pixels);
+  void update_data_texture(const texture& tex, int width, int height, const float* data);
+  void unload_texture(texture& tex);
+
+  render_target load_target(int width, int height);
+  void unload_target(render_target& target);
+
+  void begin_target(const render_target& target);
+  void begin_shader(const shader_program& prog);
+  void end_shader();
+  // inverts what is under by the drawn color, and keeps the target's alpha
+  void begin_invert_blend();
+  void end_blend();
+  void begin_scissor(int x, int y, int width, int height);
+  void end_scissor();
+
+  void clear(const rgba& col);
+  void flush();
+  // draws what is batched with a shader about to change
+  void flush_shader(const shader_program& prog);
+
+  // copies one column of the current target into a texture as tall as it
+  void copy_column(const texture& tex, int x);
+  // rows of rgb pixels from the top down
+  vector<unsigned char> read_target(const render_target& target);
+  // copies a target to the window
+  void present(const render_target& target, int width, int height);
+
+  // a texture whose texels around solid_uv are white, which shapes are drawn with
+  void set_solid_texture(unsigned int id);
+  void use_texture(unsigned int id);
+  // keeps any texture in use that has the white texels
+  void use_solid();
+  void use_solid_texture(unsigned int id);
+
+  // corners in order: top left, bottom left, bottom right, top right
+  void quad(const vertex& a, const vertex& b, const vertex& c, const vertex& d) {
+    if (vertex_count + 4 > max_vertices) {
+      flush();
+    }
+    vertex* out = vertices.data() + vertex_count;
+    out[0] = a;
+    out[1] = b;
+    out[2] = c;
+    out[3] = d;
+    vertex_count += 4;
+  }
+  void solid_quad(const vec2& a, const vec2& b, const vec2& c, const vec2& d, const rgba& col) {
+    solid_quad(a, b, c, d, col, col, col, col);
+  }
+  void solid_quad(const vec2& a, const vec2& b, const vec2& c, const vec2& d, const rgba& col_a,
+                  const rgba& col_b, const rgba& col_c, const rgba& col_d) {
+    use_solid();
+    quad({a.x, a.y, solid_uv, solid_uv, col_a}, {b.x, b.y, solid_uv, solid_uv, col_b},
+         {c.x, c.y, solid_uv, solid_uv, col_c}, {d.x, d.y, solid_uv, solid_uv, col_d});
+  }
+
+  static constexpr int solid_texture_size = 1024;
+  static constexpr int solid_block = 3;
+
+ private:
+  // the most that 16 bit indices reach
+  static constexpr int max_vertices = 65536;
+  static constexpr float solid_uv = solid_block / 2.0f / solid_texture_size;
+
+  texture create_texture(int width, int height, int filter);
+  void set_blend(const blend_mode& mode);
+  void bind_target();
+
+  vector<vertex> vertices;
+  int vertex_count = 0;
+
+  const shader_program* default_shader = nullptr;
+  const shader_program* shader = nullptr;
+  const render_target* current_target = nullptr;
+
+  unsigned int solid_texture = 0;
+  unsigned int bound_texture = 0;
+  bool bound_solid = false;
+  blend_mode blend = {};
+
+  unsigned int vao = 0;
+  unsigned int vertex_buffer = 0;
+  unsigned int index_buffer = 0;
+};

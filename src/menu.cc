@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -17,6 +18,19 @@
 using std::max;
 using std::min;
 using std::string;
+
+namespace {
+
+// fully bright color of a hue in degrees, in the whole steps a pixel has
+colorRGB hue_color(float hue, float saturation) {
+  const auto channel = [&](float offset) {
+    const float k = std::fmod(offset + hue / 60.0f, 6.0f);
+    return std::floor((1 - saturation * std::clamp(std::min(k, 4 - k), 0.0f, 1.0f)) * 255.0f);
+  };
+  return colorRGB(channel(5), channel(3), channel(1));
+}
+
+}  // namespace
 
 menuItem::menuItem() : x(0), y(0), width(0), height(0), content("") {}
 
@@ -84,15 +98,6 @@ menu::menu(point XY, menuContentType contentType, int menuType, int menuX, int m
     mainSize = 8 + 1 + measureTextEx(itemNames[0]).x;
   }
   if (type == TYPE_COLOR) {
-    // load square texture
-    Image i = GenImageColor(squareDim, squareDim, WHITE);
-    squareTex = LoadTextureFromImage(i);
-    UnloadImage(i);
-
-    i = GenImageColor(COLOR_WIDTH, COLOR_HEIGHT, WHITE);
-    ringTex = LoadTextureFromImage(i);
-    UnloadImage(i);
-
     ctr.setShaderValue("SH_RING", "ring_len", circleRatio);
     ctr.setShaderValue("SH_RING", "ring_width", circleWidth);
   }
@@ -179,9 +184,9 @@ void menu::findActiveElement(point XY) {
   int curX = XY.x;
   int curY = XY.y;
   if (type == TYPE_MAIN) {
-    if (!pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
+    if (!pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)},
                     (rect){getItemX(0), getItemY(0), mainSize, ITEM_HEIGHT})) {
-      if (!pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
+      if (!pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)},
                       (rect){getItemX(1), getItemY(1), width, height - ITEM_HEIGHT})) {
         activeElement = -1;
         return;
@@ -189,7 +194,7 @@ void menu::findActiveElement(point XY) {
     }
   }
   else if (type == TYPE_COLOR) {
-    if (!pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
+    if (!pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)},
                     (rect){x, y, COLOR_WIDTH, COLOR_HEIGHT})) {
       activeElement = -1;
     }
@@ -199,22 +204,21 @@ void menu::findActiveElement(point XY) {
     return;
   }
   else {
-    if (!pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
-                    (rect){x, y, width, height})) {
+    if (!pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)}, (rect){x, y, width, height})) {
       activeElement = -1;
       return;
     }
   }
   for (int i = 0; i < itemCount; i++) {
     if (i == 0 && type == TYPE_MAIN) {
-      if (pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
+      if (pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)},
                      (rect){getItemX(i), getItemY(i), mainSize, ITEM_HEIGHT})) {
         activeElement = i;
         break;
       }
     }
     else {
-      if (pointInBox((Vector2){static_cast<float>(curX), static_cast<float>(curY)},
+      if (pointInBox(vec2{static_cast<float>(curX), static_cast<float>(curY)},
                      (rect){getItemX(i), getItemY(i), width, ITEM_HEIGHT})) {
         activeElement = i;
         break;
@@ -236,12 +240,6 @@ void menu::update(const vector<string>& itemNames) {
     items[i].setY(y + i * ITEM_HEIGHT);
     items[i].setWidth(ITEM_WIDTH);
     items[i].setHeight(ITEM_HEIGHT);
-  }
-}
-
-void menu::unloadData() {
-  if (type == TYPE_COLOR) {
-    UnloadTexture(squareTex);
   }
 }
 
@@ -401,10 +399,7 @@ colorRGB menu::getColor() const {
 
 void menu::setRingColor() {
   if (type == TYPE_COLOR) {
-    Color a = ColorFromHSV(angle, 1, 1);  //{244.0f/255.0f,0.0f/255.0f,244.0f/255.0f};
-    Vector3 colV = {static_cast<float>(a.r / 255.0f), static_cast<float>(a.g / 255.0f),
-                    static_cast<float>(a.b / 255.0f)};
-    ctr.setShaderValue("SH_SQUARE", "blend_color", colV);
+    ctr.setShaderValue("SH_SQUARE", "blend_color", hue_color(angle, 1));
   }
 }
 
@@ -463,20 +458,21 @@ void menu::draw() {
       drawRectangle(x, y, COLOR_WIDTH, COLOR_HEIGHT, ctr.bgMenu);
 
       ctr.beginShaderMode("SH_RING");
-      drawTextureEx(ringTex, {static_cast<float>(x), static_cast<float>(y)});
+      draw_shader_rect(x, y, COLOR_WIDTH, COLOR_HEIGHT);
       ctr.endShaderMode();
 
       ctr.beginShaderMode("SH_SQUARE");
-      drawTextureEx(squareTex, {circleX - squareDim / 2.0f, circleY - squareDim / 2.0f});
+      draw_shader_rect(circleX - squareDim / 2.0f, circleY - squareDim / 2.0f, static_cast<int>(squareDim),
+                       static_cast<int>(squareDim));
       ctr.endShaderMode();
 
       drawRing({float(circleX - squareDim / 2.0 + pX), float(circleY - squareDim / 2.0 + pY)}, 0.0f, 5.0f,
-               ColorFromHSV(float(fmod(angle, 360.0)), 0.3f, 1.0f));
+               hue_color(fmod(angle, 360.0), 0.3f));
 
       drawRing(
           {float(circleX + (circleRatio - circleWidth / 2.0) * COLOR_WIDTH * cos(angle * M_PI / 180.0)),
            float(circleY - (circleRatio - circleWidth / 2.0) * COLOR_HEIGHT * sin(angle * M_PI / 180.0))},
-          0.0f, 5.0f, ColorFromHSV(float(fmod(angle, 360.0)), 0.3f, 1.0f));
+          0.0f, 5.0f, hue_color(fmod(angle, 360.0), 0.3f));
 
       drawRectangle(x + COLOR_WIDTH - 36, y + COLOR_HEIGHT - 36, 36, 36, getColor());
 

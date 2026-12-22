@@ -17,7 +17,7 @@ void particleController::update(double zoom) {
   current_emit.clear();
 
   for (auto& em : emitter_map) {
-    em.second.update_part(GetFrameTime(), zoom);
+    em.second.update_part(ctr.window.get_frame_time(), zoom);
   }
 }
 
@@ -86,9 +86,7 @@ void particleController::process() {
 }
 
 void particleController::render() {
-  // ctr.beginBlendMode(BLEND_ADDITIVE);
   for (auto& em : emitter_map) {
     em.second.render();
   }
-  // ctr.endBlendMode();
 }

@@ -24,8 +24,6 @@ size_t pixel_hash(int64_t pixel, size_t mask) {
 
 }  // namespace
 
-void voronoiController::init() { updateTexture(); }
-
 void voronoiController::clear_sites() {
   vertex.clear();
   color.clear();
@@ -54,7 +52,7 @@ int voronoiController::add_site(float x, float y, const colorRGB& col) {
     grow_site_table();
   }
   const int64_t pixel = (static_cast<int64_t>(std::lround(x)) << 32) | static_cast<uint32_t>(std::lround(y));
-  const Vector2 site = {x / ctr.getWidth(), 1 - y / ctr.getHeight()};
+  const vec2 site = {x / ctr.getWidth(), 1 - y / ctr.getHeight()};
 
   const size_t mask = site_table.size() - 1;
   size_t slot = pixel_hash(pixel, mask);
@@ -78,24 +76,17 @@ void voronoiController::add_dot(int site, float x, float y, float radius, const 
   dots.push_back({{x, y}, radius, col, site, true});
 }
 
-void voronoiController::fit_texture(Texture2D& data_tex, int width, int height) {
+void voronoiController::fit_texture(texture& data_tex, int width, int height) {
   if (data_tex.id != 0 && data_tex.width == width && data_tex.height >= height) {
     return;
   }
-  if (data_tex.id != 0) {
-    rlUnloadTexture(data_tex.id);
-  }
-
   // rows grow in powers of two, so a few more sites don't mean a new texture every frame
   int rows = 1;
   while (rows < height) {
     rows *= 2;
   }
-  data_tex.id = rlLoadTexture(nullptr, width, rows, PIXELFORMAT_UNCOMPRESSED_R32G32B32A32, 1);
-  data_tex.width = width;
-  data_tex.height = rows;
-  data_tex.mipmaps = 1;
-  data_tex.format = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32;
+  ctr.gfx.unload_texture(data_tex);
+  data_tex = ctr.gfx.load_data_texture(width, rows);
 }
 
 void voronoiController::upload_sites() {
@@ -183,40 +174,22 @@ void voronoiController::upload_sites() {
   fit_texture(site_tex, site_tex_width, rows);
   fit_texture(color_tex, site_tex_width, rows);
   fit_texture(cell_tex, max_grid, max_grid);
-  constexpr int format = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32;
-  rlUpdateTexture(site_tex.id, 0, 0, site_tex_width, rows, format, site_buffer.data());
-  rlUpdateTexture(color_tex.id, 0, 0, site_tex_width, rows, format, color_buffer.data());
-  rlUpdateTexture(cell_tex.id, 0, 0, grid_w, grid_h, format, cell_buffer.data());
+  ctr.gfx.update_data_texture(site_tex, site_tex_width, rows, site_buffer.data());
+  ctr.gfx.update_data_texture(color_tex, site_tex_width, rows, color_buffer.data());
+  ctr.gfx.update_data_texture(cell_tex, grid_w, grid_h, cell_buffer.data());
 
   ctr.setShaderValue("SH_VORONOI", "site_tex_width", site_tex_width);
   ctr.setShaderValue("SH_VORONOI", "grid_width", grid_w);
   ctr.setShaderValue("SH_VORONOI", "grid_height", grid_h);
-  ctr.setShaderValue("SH_VORONOI", "grid_origin", Vector2{x0, y0});
+  ctr.setShaderValue("SH_VORONOI", "grid_origin", vec2{x0, y0});
   ctr.setShaderValue("SH_VORONOI", "cell_size", cell);
   ctr.setShaderValue("SH_VORONOI", "screen_size",
-                     Vector2{static_cast<float>(ctr.getWidth()), static_cast<float>(ctr.getHeight())});
+                     vec2{static_cast<float>(ctr.getWidth()), static_cast<float>(ctr.getHeight())});
 }
 
-void voronoiController::update() {
-  unload();
-  updateTexture();
-}
-
-void voronoiController::updateTexture() {
-  Image i = GenImageColor(ctr.getWidth(), ctr.getHeight(), WHITE);
-  tex = LoadTextureFromImage(i);
-  UnloadImage(i);
-}
-
-void voronoiController::unload() {
-  UnloadTexture(tex);
-
-  // the site textures come back on the next render
-  for (Texture2D* data_tex : {&site_tex, &color_tex, &cell_tex}) {
-    if (data_tex->id != 0) {
-      rlUnloadTexture(data_tex->id);
-    }
-    *data_tex = {};
+void voronoiController::unloadData() {
+  for (texture* data_tex : {&site_tex, &color_tex, &cell_tex}) {
+    ctr.gfx.unload_texture(*data_tex);
   }
 }
 
@@ -226,11 +199,10 @@ void voronoiController::render(int voro_y) {
 
   // the shader smooths its own edges, so it draws straight into the frame
   ctr.beginShaderMode("SH_VORONOI");
-  // samplers have to be set again after every EndShaderMode
   ctr.setShaderTexture("SH_VORONOI", "site_data", site_tex);
   ctr.setShaderTexture("SH_VORONOI", "site_color", color_tex);
   ctr.setShaderTexture("SH_VORONOI", "cell_data", cell_tex);
-  drawTextureEx(tex, {0, 0});
+  draw_shader_rect(0, 0, ctr.getWidth(), ctr.getHeight());
   ctr.endShaderMode();
 }
 
@@ -253,26 +225,21 @@ void voronoiController::draw_dots() {
 
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.beginShaderMode("SH_DISC");
-  rlSetTexture(rlGetTextureIdDefault());
-  rlBegin(RL_QUADS);
+  ctr.gfx.use_solid();
   for (const dot_info& dot : dots) {
     if (!dot.shown) {
       continue;
     }
     const float half = dot.radius + 1;
     const float reach = half / dot.radius;
-    rlColor4ub(static_cast<unsigned char>(dot.color.r), static_cast<unsigned char>(dot.color.g),
-               static_cast<unsigned char>(dot.color.b), 255);
-    rlTexCoord2f(-reach, -reach);
-    rlVertex2f(dot.center.x - half, dot.center.y - half);
-    rlTexCoord2f(-reach, reach);
-    rlVertex2f(dot.center.x - half, dot.center.y + half);
-    rlTexCoord2f(reach, reach);
-    rlVertex2f(dot.center.x + half, dot.center.y + half);
-    rlTexCoord2f(reach, -reach);
-    rlVertex2f(dot.center.x + half, dot.center.y - half);
+    const float left = dot.center.x - half;
+    const float right = dot.center.x + half;
+    const float top = dot.center.y - half;
+    const float bottom = dot.center.y + half;
+    const rgba color = {static_cast<unsigned char>(dot.color.r), static_cast<unsigned char>(dot.color.g),
+                        static_cast<unsigned char>(dot.color.b), 255};
+    ctr.gfx.quad({left, top, -reach, -reach, color}, {left, bottom, -reach, reach, color},
+                 {right, bottom, reach, reach, color}, {right, top, reach, -reach, color});
   }
-  rlEnd();
-  rlSetTexture(0);
   ctr.endShaderMode();
 }
