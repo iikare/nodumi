@@ -8,6 +8,7 @@
 #include "define.h"
 #include "note.h"
 #include "sheetctr.h"
+#include "voice.h"
 
 using std::max;
 using std::min;
@@ -103,16 +104,6 @@ void sheetMeasure::buildChordMap(deque<sheetNote>& vecNote) {
 
 void sheetMeasure::find_voices(int len) {
   // notes sounding over the same span form one group, and the pieces of a tied note share its span
-  struct voice_group {
-    int stave;
-    int begin;
-    int end;
-    float pitch;  // mean sheetY
-    int lo;
-    int hi;
-    int count;
-    int voice;
-  };
   vector<voice_group> groups;
   vector<int> span_group;  // the group of each span
 
@@ -122,6 +113,7 @@ void sheetMeasure::find_voices(int len) {
     int begin;
     int end;
     int sheet_y;
+    bool tied;
   };
   vector<note_span> spans;
   vector<int> note_spans;  // the span of each note in chord order, or -1
@@ -136,11 +128,12 @@ void sheetMeasure::find_voices(int len) {
       auto it = n->tie_in ? std::ranges::find(spans, n->oriNote, &note_span::note) : spans.end();
       note_spans.push_back(it - spans.begin());
       if (it == spans.end()) {
-        spans.push_back({n->oriNote, n->stave, c.first, end, n->sheet_y});
+        spans.push_back({n->oriNote, n->stave, c.first, end, n->sheet_y, n->tie_out && end >= len});
       }
       else {
         it->begin = min(it->begin, c.first);
         it->end = max(it->end, end);
+        it->tied = it->tied || (n->tie_out && end >= len);
       }
     }
   }
@@ -151,7 +144,7 @@ void sheetMeasure::find_voices(int len) {
              sp.sheet_y <= g.hi + voice_apart;
     });
     if (it == groups.end()) {
-      groups.push_back({sp.stave, sp.begin, sp.end, 0, sp.sheet_y, sp.sheet_y, 0, -1});
+      groups.push_back({sp.stave, sp.begin, sp.end, 0, sp.sheet_y, sp.sheet_y, 0, 0, sp.tied});
       it = groups.end() - 1;
     }
     it->pitch += sp.sheet_y;
@@ -164,15 +157,6 @@ void sheetMeasure::find_voices(int len) {
     g.pitch /= g.count;
   }
 
-  // groups sounding together for long enough cannot share a stem line, nor can lengths starting together that sit
-  // more than an octave apart, as one stem across both would hide the gap
-  auto conflicts = [](const voice_group& a, const voice_group& b) {
-    const int overlap = min(a.end, b.end) - max(a.begin, b.begin);
-    const int shorter = min(a.end - a.begin, b.end - b.begin);
-    const bool apart = a.begin == b.begin && a.end != b.end && max(a.lo - b.hi, b.lo - a.hi) > voice_apart;
-    return overlap > max(legato_units, shorter / 2) || apart;
-  };
-
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
     vector<voice_group*> members;
     for (auto& g : groups) {
@@ -180,50 +164,6 @@ void sheetMeasure::find_voices(int len) {
         members.push_back(&g);
       }
     }
-
-    // each group goes above or below the groups it sounds against, by pitch
-    vector<voice_group*> solo;
-    bool split = false;
-    for (voice_group* g : members) {
-      int above = 0;
-      int below = 0;
-      int others = 0;
-      float other_pitch = 0;
-      float other_len = 0;
-      for (const voice_group* h : members) {
-        if (h == g || !conflicts(*g, *h)) {
-          continue;
-        }
-        above += g->pitch > h->pitch;
-        below += g->pitch < h->pitch;
-        other_pitch += h->pitch;
-        other_len += h->end - h->begin;
-        ++others;
-      }
-      if (others == 0) {
-        solo.push_back(g);
-        continue;
-      }
-      split = true;
-      if (above != below) {
-        g->voice = above > below ? 0 : 1;
-      }
-      else if (g->pitch != other_pitch / others) {
-        g->voice = g->pitch > other_pitch / others ? 0 : 1;
-      }
-      else {
-        // a unison against a held note, the moving line goes on top
-        g->voice = g->end - g->begin <= other_len / others ? 0 : 1;
-      }
-    }
-
-    int voice_count[2] = {0, 0};
-    for (const voice_group* g : members) {
-      if (g->voice >= 0) {
-        ++voice_count[g->voice];
-      }
-    }
-    split = split && voice_count[0] > 0 && voice_count[1] > 0 && !one_voice[stave];
 
     // a crowded stave stays in one voice
     vector<pair<int, int>> heads;
@@ -234,48 +174,8 @@ void sheetMeasure::find_voices(int len) {
     }
     std::sort(heads.begin(), heads.end());
     heads.erase(std::unique(heads.begin(), heads.end()), heads.end());
-    split = split && static_cast<int>(heads.size()) * note_units[NOTE_QUARTER] <= voice_max_density * len;
-
-    // the rest continue whichever line is nearest in time, and the closer one in pitch when both are about as near
-    std::sort(solo.begin(), solo.end(), [](const voice_group* a, const voice_group* b) { return a->begin < b->begin; });
-    for (voice_group* g : solo) {
-      int best_gap[2] = {INT_MAX, INT_MAX};
-      float best_dist[2] = {0, 0};
-      for (const voice_group* h : members) {
-        if (!split || h->voice < 0) {
-          continue;
-        }
-        const int gap = max(0, max(h->begin - g->end, g->begin - h->end));
-        const float dist = std::abs(h->pitch - g->pitch);
-        if (gap < best_gap[h->voice] || (gap == best_gap[h->voice] && dist < best_dist[h->voice])) {
-          best_gap[h->voice] = gap;
-          best_dist[h->voice] = dist;
-        }
-      }
-      if (best_gap[0] == INT_MAX && best_gap[1] == INT_MAX) {
-        continue;
-      }
-      if (best_gap[0] == INT_MAX || best_gap[1] == INT_MAX ||
-          std::abs(best_gap[0] - best_gap[1]) > legato_units) {
-        g->voice = best_gap[0] <= best_gap[1] ? 0 : 1;
-      }
-      else {
-        g->voice = best_dist[0] <= best_dist[1] ? 0 : 1;
-      }
-    }
-
-    // voices that keep crossing into each other's register are no clearer than one
-    int pairs = 0;
-    int crossings = 0;
-    for (const voice_group* g : members) {
-      for (const voice_group* h : members) {
-        if (split && g->voice == 0 && h->voice == 1 && min(g->end, h->end) > max(g->begin, h->begin)) {
-          ++pairs;
-          crossings += h->hi > g->lo;
-        }
-      }
-    }
-    split = split && crossings * 3 <= pairs;
+    const bool crowded = static_cast<int>(heads.size()) * note_units[NOTE_QUARTER] > voice_max_density * len;
+    const bool split = !one_voice[stave] && !crowded && split_voices(members);
 
     two_voice[stave] = split;
     if (!split) {
@@ -347,8 +247,7 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         }
         present = true;
         const int units = note_len(n);
-        const bool held_over = two_voice[stave] && pos + units > next + legato_units;
-        if (n->tie_out || pos + units == next || held_over) {
+        if (n->tie_out || pos + units == next) {
           continue;
         }
         if (n->tuplet >= 0) {
