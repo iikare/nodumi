@@ -422,11 +422,32 @@ void drawTextureEx(const texture& tex, const vec2& pos, float scale) {
                {right, pos.y, 1, 0, white});
 }
 
+void draw_fullscreen_icon(const rect& box, bool fullscreen, bool hover) {
+  if (hover) {
+    drawRectangle(box.x, box.y, box.width, box.height, ctr.bgMenuShade);
+  }
+  constexpr int margin = 5;
+  constexpr int arm = 4;
+  for (const bool right : {false, true}) {
+    for (const bool low : {false, true}) {
+      // the two arms of a corner meet at its outer end, or at its inner end when fullscreen
+      const int x = right ? box.x + box.width - margin - arm : box.x + margin;
+      const int y = low ? box.y + box.height - margin - arm : box.y + margin;
+      drawRectangle(x, low != fullscreen ? y + arm - 1 : y, arm, 1, ctr.bgDark);
+      drawRectangle(right != fullscreen ? x + arm - 1 : x, y, 1, arm, ctr.bgDark);
+    }
+  }
+}
+
 void draw_target(const render_target& target, const vec2& pos) {
+  draw_target(target, pos, target.tex.width, target.tex.height);
+}
+
+void draw_target(const render_target& target, const vec2& pos, float w, float h) {
   // render targets are stored bottom row first
   const rgba white = {255, 255, 255, 255};
-  const float right = pos.x + target.tex.width;
-  const float bottom = pos.y + target.tex.height;
+  const float right = pos.x + w;
+  const float bottom = pos.y + h;
   ctr.gfx.use_texture(target.tex.id);
   ctr.gfx.quad({pos.x, pos.y, 0, 1, white}, {pos.x, bottom, 0, 0, white}, {right, bottom, 1, 0, white},
                {right, pos.y, 1, 1, white});

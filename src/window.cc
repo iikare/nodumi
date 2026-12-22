@@ -66,9 +66,22 @@ void window_controller::close() {
 }
 
 void window_controller::set_size(int w, int h) {
+  if (is_fullscreen()) {
+    return;
+  }
   width = w;
   height = h;
   SDL_SetWindowSize(window, w, h);
+}
+
+void window_controller::set_fullscreen(bool state) {
+  if (!SDL_SetWindowFullscreen(window, state)) {
+    logW(LL_WARN, "unable to change to or from fullscreen:", SDL_GetError());
+  }
+}
+
+bool window_controller::is_fullscreen() const {
+  return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
 void window_controller::set_icon(int w, int h, unsigned char* pixels) {

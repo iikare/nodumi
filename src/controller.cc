@@ -397,6 +397,9 @@ controller::process(ACTION action) {
   if (isKeyPressed(SDL_SCANCODE_TAB)) {
     return ACTION::PREFERENCES;
   }
+  if (isKeyPressed(SDL_SCANCODE_F11)) {
+    return ACTION::FULLSCREEN;
+  }
 
   return ACTION::NONE;
 }

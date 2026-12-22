@@ -41,7 +41,10 @@ void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB
                        float alphaB);
 
 void drawTextureEx(const texture& tex, const vec2& pos, float scale = 1.0f);
+// corners that point out, or in when the window is fullscreen
+void draw_fullscreen_icon(const rect& box, bool fullscreen, bool hover);
 void draw_target(const render_target& target, const vec2& pos);
+void draw_target(const render_target& target, const vec2& pos, float w, float h);
 // a white rectangle with texture coordinates from 0 to 1, for shaders to draw over
 void draw_shader_rect(float x, float y, float w, float h);
 

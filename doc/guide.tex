@@ -271,6 +271,7 @@ A set of shortcuts (mostly) conforming to conventional norms are defined via the
   \mi{Ctrl-F}       					 														& Open File Info \\
   \mi{Ctrl-I}       					 														& Open Program Info \\
   \mi{F7}       					     														& Exit \\
+  \mi{F11}       					 														& Toggle Fullscreen \\
   \mi{Esc}   					 														& Close Menus and Dialogs, Clear Typed Keys \\
   \mi{Ctrl-Space}   					 														& Toggle Live Play Mode \\
   \mi{Space}   					 														      & Toggle Playback \\
@@ -469,6 +470,7 @@ separately for files and for live input by the \textit{Quantization Threshold} p
 (see Section \textcolor{lcol}{\hyperref[subsec:quantize]{\ref{subsec:quantize}}}). Files with a single note track are split
 into two hands as described under \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}.
 During live input, pages fill from left to right and turn once full, and measures are laid out in 4/4 at a fixed tempo.
+An arrow above the staves follows the current position.
 
 This feature is still in development, so dense or unusual passages may still be notated awkwardly.
 
@@ -847,7 +849,9 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x1E-0x20}                  & Measure Line Color (since version \mi{1d}) \\
   \mi{0x21-0x23}                  & Sheet Music Color (since version \mi{1d}) \\
   \mi{0x24-0x27}                  & \textit{Now}-Line Position (float, fraction of width, since version \mi{1d}) \\
-  \mi{0x28-0x2F}                  & \mi{[reserved]} \\
+  \mi{0x28[7:7]}                  & Note Glow (since version \mi{1e}) \\
+  \mi{0x28[6:6]}                  & Edge Smoothing (since version \mi{1e}) \\
+  \mi{0x29-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
 \rcend
@@ -866,6 +870,15 @@ To switch pages, click the boxes at the top or press \mi{1}, \mi{2} or \mi{3}.
 
 This option adds embers to sounding notes. Each note starts with a burst and keeps glowing while held; louder notes emit more
 embers. Embers drift along with the notes, and push and carry each other.
+
+\subsection{Note Glow}
+
+This option surrounds sounding notes with light in their own color. The light is brightest at the start of a note and for
+louder notes. On dark backgrounds, light from neighboring notes adds up; on light backgrounds, it tints the background.
+
+\subsection{Edge Smoothing}
+
+This option smooths the edges of lines and rings.
 
 \subsection{Dynamic Label Coloring}
 

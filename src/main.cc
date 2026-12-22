@@ -1092,7 +1092,16 @@ int main(int argc, char* argv[]) {
       ctr.gfx.end_scissor();
     }
 
-    double rtOffset = ctr.getWidth() - 4;
+    // fullscreen button
+    const rect fullscreen_box = {ctr.getWidth() - ctr.menuHeight, 0, ctr.menuHeight, ctr.menuHeight};
+    const bool fullscreen_shown = !ctr.video.is_recording();
+    const bool on_fullscreen = fullscreen_shown && pointInBox(getMousePosition(), fullscreen_box) &&
+                               !ctr.menu.mouseOnMenu();
+    if (fullscreen_shown) {
+      draw_fullscreen_icon(fullscreen_box, ctr.window.is_fullscreen(), on_fullscreen);
+    }
+
+    double rtOffset = ctr.getWidth() - 4 - (fullscreen_shown ? ctr.menuHeight : 0);
 
     const bool fps_shown = showFPS && !ctr.video.is_recording();
     if (fps_shown) {
@@ -1234,6 +1243,9 @@ int main(int argc, char* argv[]) {
                            EDIT_MENU_SHEET_MUSIC);
         ctr.renderSheet = !ctr.renderSheet;
         ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
+        break;
+      case ACTION::FULLSCREEN:
+        ctr.window.set_fullscreen(!ctr.window.is_fullscreen());
         break;
       case ACTION::PREFERENCES:
         ctr.dialog.clear_invert_status(DIALOG::PREFERENCES);
@@ -1410,6 +1422,9 @@ int main(int argc, char* argv[]) {
 
     // mouse button handling
     if (ctr.window.is_button_pressed(SDL_BUTTON_LEFT)) {
+      if (on_fullscreen) {
+        action = ACTION::FULLSCREEN;
+      }
       switch (fileMenu.getActiveElement()) {
         case MENU_INACTIVE:
           fileMenu.render = false;
@@ -2039,7 +2054,7 @@ int main(int argc, char* argv[]) {
         (nowMove || (hoverType.contains(HOVER_NOW) && !colorSelect.render && !ctr.image.movable()))) {
       cursor = SDL_SYSTEM_CURSOR_EW_RESIZE;
     }
-    else if (ctr.menu.on_item() || ctr.dialog.on_control()) {
+    else if (ctr.menu.on_item() || ctr.dialog.on_control() || on_fullscreen) {
       cursor = SDL_SYSTEM_CURSOR_POINTER;
     }
     ctr.window.set_cursor(cursor);

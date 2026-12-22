@@ -23,6 +23,9 @@ class window_controller {
   int get_width() const { return width; }
   int get_height() const { return height; }
   void set_size(int w, int h);
+  // borderless, at the size of the display the window is on
+  void set_fullscreen(bool state);
+  bool is_fullscreen() const;
   void set_icon(int w, int h, unsigned char* pixels);
   void set_title(const string& title);
   // waits until it is dismissed
