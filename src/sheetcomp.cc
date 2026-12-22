@@ -347,7 +347,19 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         }
         present = true;
         const int units = note_len(n);
-        if (n->tie_out || n->tuplet >= 0 || pos + units == next || pos + units > next + legato_units) {
+        const bool held_over = two_voice[stave] && pos + units > next + legato_units;
+        if (n->tie_out || pos + units == next || held_over) {
+          continue;
+        }
+        if (n->tuplet >= 0) {
+          // one in a tuplet is only cut short
+          const tuplet& t = measure->tuplets[n->tuplet];
+          const note_value value = find_exact_value(t.to_written(next - pos));
+          if (pos + units > next && next <= t.end() && value.type != NOTE_NONE) {
+            n->display_type = value.type;
+            n->dots = value.dots;
+            n->units = next - pos;
+          }
           continue;
         }
         const int room = next - pos;
