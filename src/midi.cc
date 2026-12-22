@@ -347,12 +347,30 @@ bool midi::keeps_own_time() const {
 
 void midi::place_on_beat() {
   vector<double> all;
+  for (const note& n : notes) {
+    all.push_back(static_cast<double>(n.tick) / tpq);
+  }
+  // take out what all tracks share first
+  if (const vector<lag_mark> drift = follow_lag(all); !drift.empty()) {
+    const auto move = [&](int tick) {
+      return static_cast<int>(
+          std::lround(tick - find_mark_lag(drift, static_cast<double>(tick) / tpq) * tpq));
+    };
+    for (note& n : notes) {
+      const int last = move(n.tick + n.tickDuration);
+      n.tick = max(0, move(n.tick));
+      n.tickDuration = max(1, last - n.tick);
+    }
+    all.clear();
+    for (const note& n : notes) {
+      all.push_back(static_cast<double>(n.tick) / tpq);
+    }
+  }
+
   vector<vector<double>> begins(trackCount);
   vector<vector<double>> ends(trackCount);
   for (const note& n : notes) {
-    const double beat = static_cast<double>(n.tick) / tpq;
-    all.push_back(beat);
-    begins[n.track].push_back(beat);
+    begins[n.track].push_back(static_cast<double>(n.tick) / tpq);
     ends[n.track].push_back(static_cast<double>(n.tick + n.tickDuration) / tpq);
   }
   const double lag = find_lag(all);

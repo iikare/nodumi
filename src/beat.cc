@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 
 namespace {
@@ -17,6 +18,51 @@ double square(double x) { return x * x; }
 int find_next(int pos, int step) {
   // the next multiple of a step
   return pos + step - (pos % step + step) % step;
+}
+
+constexpr size_t least_lag_notes = 30;
+constexpr int lag_parts = 256;         // of a beat
+constexpr int most_lag = 25;           // parts
+constexpr double most_written = 0.25;  // share of notes exactly in their place in a performance
+
+int find_part(double beat) {
+  return static_cast<int>(std::lround((beat - std::floor(beat)) * lag_parts)) % lag_parts;
+}
+
+// how well a note fits each part of a beat
+std::array<double, lag_parts> find_part_fits() {
+  constexpr double spread = 0.0375;  // beats notes fall around their place
+  constexpr double chance = 0.01;
+  constexpr std::array<std::pair<double, double>, 6> places = {
+      {{0, 0.35}, {0.5, 0.25}, {0.25, 0.1}, {0.75, 0.1}, {1 / 3.0, 0.07}, {2 / 3.0, 0.07}}};
+  std::array<double, lag_parts> fit = {};
+  for (int i = 0; i < lag_parts; ++i) {
+    double sum = chance;
+    for (const auto& [place, weight] : places) {
+      const double off = std::remainder(static_cast<double>(i) / lag_parts - place, 1.0) / spread;
+      sum += weight * std::exp(-off * off / 2);
+    }
+    fit[i] = std::log(sum);
+  }
+  return fit;
+}
+
+// notes struck together count once
+void drop_repeats(vector<double>& beats) {
+  std::ranges::sort(beats);
+  const auto same = std::ranges::unique(beats);
+  beats.erase(same.begin(), same.end());
+}
+
+// share of notes written on the beat or halfway to the next
+double find_written(const std::array<int, lag_parts>& played, int lag, size_t count) {
+  constexpr double exact = 0.01;  // beats from its place a written note may be
+  int written = 0;
+  for (int i = 0; i < lag_parts; ++i) {
+    const double off = std::remainder(static_cast<double>(i - lag) / lag_parts, 0.5);
+    written += std::abs(off) < exact ? played[i] : 0;
+  }
+  return static_cast<double>(written) / count;
 }
 }  // namespace
 
@@ -39,51 +85,30 @@ double find_mark_beat(const vector<beat_mark>& marks, double time) {
 }
 
 double find_lag(vector<double> beats, double usual) {
-  constexpr size_t least_notes = 30;
-  constexpr int parts = 256;  // of a beat
-  constexpr int thirty_second = parts / 8;
+  constexpr int thirty_second = lag_parts / 8;
   constexpr int least_change = 3;  // parts
-  constexpr int most = 25;
-  constexpr double spread = 0.0375;  // beats notes fall around their place
   constexpr double least_gain = 0.05;
   constexpr double least_far_gain = 0.25;
-  constexpr double chance = 0.01;
-  constexpr double exact = 0.01;         // beats from its place a written note may be
-  constexpr double most_written = 0.25;  // share of such notes in a performance
   constexpr double least_written = 0.05;
-  constexpr std::array<std::pair<double, double>, 6> places = {
-      {{0, 0.35}, {0.5, 0.25}, {0.25, 0.1}, {0.75, 0.1}, {1 / 3.0, 0.07}, {2 / 3.0, 0.07}}};
 
-  // notes struck together count once
-  std::ranges::sort(beats);
-  const auto same = std::ranges::unique(beats);
-  beats.erase(same.begin(), same.end());
-  if (beats.size() < least_notes) {
+  drop_repeats(beats);
+  if (beats.size() < least_lag_notes) {
     return usual;
   }
-
-  std::array<double, parts> fit = {};
-  for (int i = 0; i < parts; ++i) {
-    double sum = chance;
-    for (const auto& [place, weight] : places) {
-      const double off = std::remainder(static_cast<double>(i) / parts - place, 1.0) / spread;
-      sum += weight * std::exp(-off * off / 2);
-    }
-    fit[i] = std::log(sum);
-  }
-  std::array<int, parts> played = {};
+  const std::array<double, lag_parts> fit = find_part_fits();
+  std::array<int, lag_parts> played = {};
   for (double beat : beats) {
-    ++played[static_cast<int>(std::lround((beat - std::floor(beat)) * parts)) % parts];
+    ++played[find_part(beat)];
   }
   const auto find_fit = [&](int lag) {
     double sum = 0;
-    for (int i = 0; i < parts; ++i) {
-      sum += played[i] * fit[(i - lag + 2 * parts) % parts];
+    for (int i = 0; i < lag_parts; ++i) {
+      sum += played[i] * fit[(i - lag + 2 * lag_parts) % lag_parts];
     }
     return sum / beats.size();
   };
 
-  const int from = static_cast<int>(std::lround(usual * parts));
+  const int from = static_cast<int>(std::lround(usual * lag_parts));
   const auto find_best = [&](int reach) {
     int best = from;
     for (int lag = from - reach; lag <= from + reach; ++lag) {
@@ -91,24 +116,108 @@ double find_lag(vector<double> beats, double usual) {
     }
     return best;
   };
-  // share of notes written on the beat or halfway to the next
-  double written = 0;
-  for (int i = 0; i < parts; ++i) {
-    const double off = std::remainder(static_cast<double>(i - from) / parts, 0.5);
-    written += std::abs(off) < exact ? static_cast<double>(played[i]) / beats.size() : 0;
-  }
+  const double written = find_written(played, from, beats.size());
 
   // notes as good as never on the beat may be further from it
-  const int furthest = find_best(parts / 4);
+  const int furthest = find_best(lag_parts / 4);
   const int best = find_best(thirty_second);
-  if (written < least_written && find_fit(furthest) - find_fit(find_best(most)) > least_far_gain) {
-    return static_cast<double>(furthest) / parts;
+  if (written < least_written && find_fit(furthest) - find_fit(find_best(most_lag)) > least_far_gain) {
+    return static_cast<double>(furthest) / lag_parts;
   }
-  if (std::abs(best - from) <= least_change || std::abs(best - from) > most || written > most_written ||
+  if (std::abs(best - from) <= least_change || std::abs(best - from) > most_lag || written > most_written ||
       find_fit(best) - find_fit(from) <= least_gain) {
     return usual;
   }
-  return static_cast<double>(best) / parts;
+  return static_cast<double>(best) / lag_parts;
+}
+
+vector<lag_mark> follow_lag(vector<double> beats) {
+  constexpr int step = 4;  // parts
+  constexpr int lag_count = lag_parts / step;
+  constexpr int middle = lag_count / 2;
+  constexpr double change = 6;     // parts the lag usually changes by in a beat
+  constexpr double start = 20;     // and those it usually starts at
+  constexpr double most_wait = 8;  // beats without notes that let it change further
+  constexpr double least_gain = 0.1;
+
+  vector<lag_mark> marks;
+  drop_repeats(beats);
+  if (beats.size() < least_lag_notes) {
+    return marks;
+  }
+  const std::array<double, lag_parts> fit = find_part_fits();
+  std::array<int, lag_parts> played = {};
+  for (double beat : beats) {
+    ++played[find_part(beat)];
+  }
+  double steady = std::numeric_limits<double>::lowest();
+  for (int lag = -most_lag; lag <= most_lag; ++lag) {
+    double sum = 0;
+    for (int i = 0; i < lag_parts; ++i) {
+      sum += played[i] * fit[(i - lag + lag_parts) % lag_parts];
+    }
+    steady = std::max(steady, sum);
+  }
+  if (find_written(played, 0, beats.size()) > most_written) {
+    return marks;
+  }
+
+  // the most likely lag at each beat with notes, given those before
+  std::array<double, lag_count> cost = {};
+  for (int i = 0; i < lag_count; ++i) {
+    cost[i] = square((i - middle) * step / start) / 2;
+  }
+  vector<std::array<uint8_t, lag_count>> from;
+  for (size_t first = 0; first < beats.size();) {
+    const double beat = std::floor(beats[first]);
+    size_t last = first;
+    while (last < beats.size() && beats[last] < beat + 1) {
+      ++last;
+    }
+    std::array<uint8_t, lag_count>& origin = from.emplace_back();
+    if (!marks.empty()) {
+      const double scale = square(step / change) / 2 / std::min(most_wait, beat + 0.5 - marks.back().beat);
+      std::array<double, lag_count> next = {};
+      for (int i = 0; i < lag_count; ++i) {
+        next[i] = std::numeric_limits<double>::max();
+        for (int j = 0; j < lag_count; ++j) {
+          const double total = cost[j] + square(i - j) * scale;
+          if (total < next[i]) {
+            next[i] = total;
+            origin[i] = j;
+          }
+        }
+      }
+      cost = next;
+    }
+    for (size_t k = first; k < last; ++k) {
+      const int part = find_part(beats[k]);
+      for (int i = 0; i < lag_count; ++i) {
+        cost[i] -= fit[(part - (i - middle) * step + lag_parts) % lag_parts];
+      }
+    }
+    marks.push_back({beat + 0.5, 0});
+    first = last;
+  }
+
+  int best = std::ranges::min_element(cost) - cost.begin();
+  if (-cost[best] - steady <= least_gain * beats.size()) {
+    return {};
+  }
+  for (size_t i = marks.size(); i-- > 0;) {
+    marks[i].lag = static_cast<double>((best - middle) * step) / lag_parts;
+    best = from[i][best];
+  }
+  return marks;
+}
+
+double find_mark_lag(const vector<lag_mark>& marks, double beat) {
+  const auto next = std::ranges::lower_bound(marks, beat, {}, &lag_mark::beat);
+  if (next == marks.begin() || next == marks.end()) {
+    return marks.empty() ? 0 : next == marks.begin() ? marks.front().lag : marks.back().lag;
+  }
+  const lag_mark& last = *(next - 1);
+  return last.lag + (beat - last.beat) / (next->beat - last.beat) * (next->lag - last.lag);
 }
 
 vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end) {
