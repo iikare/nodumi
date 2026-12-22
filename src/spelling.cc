@@ -133,34 +133,48 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
 
   // two pitches struck together on one line are named a step apart when neither needs a double accidental for
   // it
+  constexpr int pitch_count = 128;
+  constexpr int no_name = max_fifth + 1;
+  std::array<int, pitch_count> names;
+  names.fill(no_name);
   const auto is_simple = [](int fifth) { return std::abs(find_alteration(fifth)) <= 1; };
   for (int begin = first; begin < count;) {
     int end = begin + 1;
     while (end < count && notes[order[end]].x - notes[order[begin]].x <= chord_time) {
       ++end;
     }
+    // notes of one pitch share a name
+    vector<int> pitches;
     for (int i = begin; i < end; ++i) {
-      for (int j = begin; j < end; ++j) {
-        const int low = notes[order[i]].y;
-        const int high = notes[order[j]].y;
-        if (high != low + 1 || find_sheet_y(low, fifths[i]) != find_sheet_y(high, fifths[j])) {
-          continue;
-        }
-        const auto is_free = [&](int key, int fifth) {
-          return is_simple(fifth) &&
-                 std::none_of(order.begin() + begin, order.begin() + end, [&](const int& o) {
-                   const int m = &o - order.data();
-                   return notes[o].y != key &&
-                          find_sheet_y(notes[o].y, fifths[m]) == find_sheet_y(key, fifth);
-                 });
-        };
-        if (is_free(high, fifths[j] - TONIC_COUNT)) {
-          fifths[j] -= TONIC_COUNT;
-        }
-        else if (is_free(low, fifths[i] + TONIC_COUNT)) {
-          fifths[i] += TONIC_COUNT;
-        }
+      const int pitch = notes[order[i]].y;
+      if (names[pitch] == no_name) {
+        names[pitch] = fifths[i];
+        pitches.push_back(pitch);
       }
+    }
+    for (const int low : pitches) {
+      const int high = low + 1;
+      if (high >= pitch_count || names[high] == no_name ||
+          find_sheet_y(low, names[low]) != find_sheet_y(high, names[high])) {
+        continue;
+      }
+      const auto is_free = [&](int pitch, int fifth) {
+        return is_simple(fifth) && std::ranges::none_of(pitches, [&](int other) {
+                 return other != pitch && find_sheet_y(other, names[other]) == find_sheet_y(pitch, fifth);
+               });
+      };
+      if (is_free(high, names[high] - TONIC_COUNT)) {
+        names[high] -= TONIC_COUNT;
+      }
+      else if (is_free(low, names[low] + TONIC_COUNT)) {
+        names[low] += TONIC_COUNT;
+      }
+    }
+    for (int i = begin; i < end; ++i) {
+      fifths[i] = names[notes[order[i]].y];
+    }
+    for (const int pitch : pitches) {
+      names[pitch] = no_name;
     }
     begin = end;
   }

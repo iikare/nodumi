@@ -174,7 +174,9 @@ void sheetMeasure::find_voices(int len) {
     }
     std::sort(heads.begin(), heads.end());
     heads.erase(std::unique(heads.begin(), heads.end()), heads.end());
-    const bool crowded = static_cast<int>(heads.size()) * note_units[NOTE_QUARTER] > voice_max_density * len;
+    const int most = max(heads.size(), members.size());
+    const bool crowded =
+        most * static_cast<int64_t>(note_units[NOTE_QUARTER]) > voice_max_density * static_cast<int64_t>(len);
     const bool split = !one_voice[stave] && !crowded && split_voices(members);
 
     two_voice[stave] = split;
