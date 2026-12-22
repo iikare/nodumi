@@ -396,14 +396,16 @@ void midi::load(MidiFile& midifile) {
   }
 
   tpq = midifile.getTicksPerQuarterNote() > 0 ? midifile.getTicksPerQuarterNote() : DEFAULT_TPQ;
-  lastTime = midifile.getFileDurationInSeconds() * UNIT_TPS;
-  lastTick = midifile.getFileDurationInTicks();
 
   buildTickSet();
 
   vector<pair<double, int>> trackInfo;
 
   for (int i = 0; i < trackCount; i++) {
+    if (midifile.getEventCount(i) > 0) {
+      lastTime = max(lastTime, midifile[i].back().seconds * UNIT_TPS);
+      lastTick = max(lastTick, midifile[i].back().tick);
+    }
     bool once = true;
     for (int j = 0; j < midifile.getEventCount(i); j++) {
       if (midifile[i][j].isNoteOn()) {
@@ -503,7 +505,7 @@ void midi::load(MidiFile& midifile) {
   // buildMessageMap(midifile);
 
   for (int i = 0; i < midifile.getEventCount(0); i++) {
-    if (midifile[0][i].isTempo() && marks.empty()) {
+    if (midifile[0][i].isTempo() && midifile[0][i].getTempoMicroseconds() > 0 && marks.empty()) {
       tempoMap.push_back(make_pair(midifile[0][i].seconds * UNIT_TPS, midifile[0][i].getTempoBPM()));
     }
     if (midifile[0][i].isTimeSignature() && marks.empty()) {

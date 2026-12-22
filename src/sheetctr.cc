@@ -2523,7 +2523,7 @@ void sheetController::draw_layer() {
   // bg
   drawRectangle(0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight, ctr.bgSheet);
 
-  const bool has_page = findSheetPageLimit(ctr.getCurrentMeasure()).first > 0 &&
+  const bool has_page = !displayMeasure.empty() && findSheetPageLimit(ctr.getCurrentMeasure()).first > 0 &&
                         (!ctr.getLiveState() || stream.measureMap.size() == getDisplayMeasureCount());
   drawSymbol(SYM_STAFF_BRACE, 480, 17.0f, float(ctr.menuHeight + ctr.barMargin) - 120, ctr.bgSheetNote);
 
