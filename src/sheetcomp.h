@@ -21,7 +21,7 @@ inline constexpr int note_units[NOTE_NONE] = {
     4 * unit_64th,   2 * unit_64th,  1 * unit_64th,
 };
 
-// shorter silences are left without a rest so performances stay readable
+// a note is held through a shorter silence when that makes one value
 inline constexpr int rest_min_units = 4 * unit_64th;
 
 // overlaps up to this long (or half the shorter note) are legato playing, not a second voice

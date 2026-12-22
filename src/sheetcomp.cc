@@ -410,7 +410,7 @@ void sheetMeasure::find_rests(int len, bool open) {
     std::ranges::sort(inside, {}, [&](int t) { return measure->tuplets[t].begin; });
 
     auto fill_plain = [&](int begin, int end, bool edge) {
-      if (end - begin >= rest_min_units) {
+      if (end - begin >= note_units[NOTE_32]) {
         split_rest(begin, end, dotted_beat, [&](int pos, int type) {
           found[part].push_back({pos, type, note_units[type], -1, edge, gap_count});
         });
@@ -744,7 +744,7 @@ void sheetMeasure::build_beams(int len) {
       const bool through = plain && through_span > 0 && run_end > pos - pos % quarter &&
                            run_pos / through_span == pos / through_span &&
                            min(run_units, g.units) >= note_units[NOTE_8];
-      const bool gap = plain ? pos >= run_end + rest_min_units : pos >= run_end + unit_64th;
+      const bool gap = pos >= run_end + (plain ? note_units[NOTE_32] : unit_64th);
       const int octaves = chords[ch].second[g.first]->octaves;
       if (!run.empty() && ((window != run_window && !through) || gap || octaves != run_octaves)) {
         flush();
