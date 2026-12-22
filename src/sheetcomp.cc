@@ -458,10 +458,10 @@ void sheetMeasure::find_rests(int len, bool open) {
     }
   }
 
-  // while the other voice plays, a voice leaves out short silences, and the sparser voice also those before
-  // it joins or after it leaves
+  // while the other voice plays, a voice leaves out short silences unless it has more notes, and the sparser
+  // voice also those before it joins or after it leaves
   for (int part = 0; part < part_count; ++part) {
-    if (!two_voice[part_stave(part)]) {
+    if (!two_voice[part_stave(part)] || onsets[part] > onsets[part ^ 1]) {
       continue;
     }
     const auto& other = sounding[part ^ 1];
