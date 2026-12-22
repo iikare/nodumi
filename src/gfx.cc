@@ -307,8 +307,7 @@ void gfx_controller::present(const render_target& target, int width, int height)
   current_target = nullptr;
   glBindFramebuffer(GL_READ_FRAMEBUFFER, target.id);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-  glBlitFramebuffer(0, 0, target.tex.width, target.tex.height, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
-                    GL_NEAREST);
+  glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
 void gfx_controller::draw_light() {

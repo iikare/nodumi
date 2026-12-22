@@ -286,6 +286,8 @@ class controller {
 
   void update_video();
   void stop_video();
+  // fits everything drawn into to the size of the window
+  void resize_view();
   void update_idle();
 
   render_target framebuffer;

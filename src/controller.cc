@@ -408,7 +408,7 @@ void controller::beginFrame() { pushTextureMode("FB_BASE", &framebuffer); }
 
 void controller::endFrame() {
   popTextureMode();
-  gfx.present(framebuffer, getWidth(), getHeight());
+  gfx.present(framebuffer, getWidth(), getHeight() - window.get_hidden_rows());
   window.end_frame();
 }
 
@@ -515,11 +515,17 @@ void controller::update_idle() {
 }
 
 bool controller::start_video(const string& path) {
+  // in fullscreen, the menu bar moves off the screen so the video has the size of the display
+  const bool hide_bar = window.is_fullscreen();
   // frames are read from the bottom up, which leaves out the menu bar
-  const int video_height = framebuffer.tex.height - menuHeight;
+  const int video_height = hide_bar ? getHeight() : getHeight() - menuHeight;
   if (livePlayState || getFileType() == FILE_NONE || getLastTime() <= 0 ||
-      !video.start(path, framebuffer.tex.width, video_height)) {
+      !video.start(path, getWidth(), video_height)) {
     return false;
+  }
+  if (hide_bar) {
+    window.set_hidden_rows(menuHeight);
+    resize_view();
   }
   menu.hide();
   dialog.clear_status();
@@ -554,6 +560,10 @@ void controller::update_video() {
 
 void controller::stop_video() {
   run = false;
+  if (window.get_hidden_rows() != 0) {
+    window.set_hidden_rows(0);
+    resize_view();
+  }
   window.lock_input(false);
   window.set_fixed_step(0);
   window.limit_fps(option.get(OPTION::LIMIT_FPS));
@@ -566,10 +576,14 @@ void controller::updateKeyState() {
   }
 }
 
+void controller::resize_view() {
+  updateResolution();
+  updateFrameBuffer();
+}
+
 void controller::updateDimension(double& nowLineX) {
   if (window.is_resized()) {
-    updateResolution();
-    updateFrameBuffer();
+    resize_view();
 
     // keep the now line at the same fraction of the width, if both widths are known
     if (lastWidth > 0 && getWidth() > 0) {

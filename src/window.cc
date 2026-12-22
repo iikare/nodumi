@@ -155,6 +155,11 @@ void window_controller::resize_to(int w, int h) {
   resized = true;
 }
 
+void window_controller::set_hidden_rows(int rows) {
+  height += rows - hidden_rows;
+  hidden_rows = rows;
+}
+
 void window_controller::lock_input(bool state) {
   input_locked = state;
   if (input_locked) {

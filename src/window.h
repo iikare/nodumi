@@ -44,6 +44,9 @@ class window_controller {
   void set_fixed_step(double seconds) { fixed_step = seconds; }
   // ignores input except Esc and closing, and holds the size the program sees
   void lock_input(bool state);
+  // adds rows above the window to the size the program sees, while input is locked
+  void set_hidden_rows(int rows);
+  int get_hidden_rows() const { return hidden_rows; }
   void set_cursor(SDL_SystemCursor shape);
 
   // how much one notch zooms the notes
@@ -93,6 +96,7 @@ class window_controller {
 
   int width = 0;
   int height = 0;
+  int hidden_rows = 0;
   bool resized = false;
   bool mouse_inside = false;
   bool close_requested = false;

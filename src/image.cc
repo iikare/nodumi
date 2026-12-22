@@ -100,9 +100,15 @@ void imageController::unloadData() {
 
 void imageController::render() {
   if (isLoaded) {
+    // grows with the notes when rows are hidden above the window, from the top center of the note area
+    const double note_height = ctr.getHeight() - ctr.barHeight;
+    const double growth = note_height / (note_height - ctr.window.get_hidden_rows());
+    const double middle = ctr.getWidth() / 2.0;
+    const vec2 corner = {static_cast<float>(middle + (position.x + offset.x - middle) * growth),
+                         static_cast<float>(ctr.barHeight + (position.y + offset.y - ctr.barHeight) * growth)};
+
     ctr.beginShaderMode("SH_LEVEL");
-    drawTextureEx(imageTex, vec2{(float)position.x + (float)offset.x, (float)position.y + (float)offset.y},
-                  scale);
+    drawTextureEx(imageTex, corner, scale * growth);
     ctr.endShaderMode();
   }
 }

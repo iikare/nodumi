@@ -104,6 +104,7 @@ class gfx_controller {
   void bind_read(const render_target& target);
   void restore_target() { bind_target(); }
   // copies a target to the window
+  // shows the lower left part of the target that fits the window
   void present(const render_target& target, int width, int height);
 
   // shapes drawn while level is above 0 are also kept as light, scaled by it
