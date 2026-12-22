@@ -34,6 +34,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::QUANTIZE_MIDI)] = 2;
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
   opts[static_cast<int>(OPTION::GLOW)] = false;
+  opts[static_cast<int>(OPTION::GPU_ENCODER)] = false;
 }
 
 void optionController::invert(OPTION opt) {
@@ -55,6 +56,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::USE_LEVEL_CONTROL:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
+    case OPTION::GPU_ENCODER:
       set(opt, !get(opt));
       break;
     default:
@@ -129,6 +131,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::QUANTIZE_MIDI:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
+    case OPTION::GPU_ENCODER:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();

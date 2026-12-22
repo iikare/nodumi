@@ -21,7 +21,8 @@ class video_export {
   static constexpr int fps = 60;
 
   // frames are the bottom left part of a target, at this size
-  bool start(const string& path, int w, int h);
+  // use_gpu falls back to the CPU
+  bool start(const string& path, int w, int h, bool use_gpu);
   // waits only when ffmpeg is several frames behind
   void add_frame(const render_target& target);
   // ends the video; file is completed in the background

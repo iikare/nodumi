@@ -242,6 +242,7 @@ enum class OPTION {
   QUANTIZE_MIDI,
   SMOOTH_EDGES,
   GLOW,
+  GPU_ENCODER,
   NONE
 };
 

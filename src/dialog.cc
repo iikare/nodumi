@@ -65,6 +65,8 @@ void dialogController::init() {
                    ctr.text.getStringSet("PREF_QUANTIZE_LIVE"), {"64", "32", "16", "8"}, {1, 2, 4, 8}));
   dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::LIMIT_FPS, ctr.text.getStringSet("PREF_LIMIT_FPS")));
+  dia_opts.find(PREF::P1)->second.push_back(
+      dialogOption(DIA_OPT::CHECK_ONLY, OPTION::GPU_ENCODER, ctr.text.getStringSet("PREF_GPU_ENCODER")));
 
   dia_opts.find(PREF::P2)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::PARTICLE, ctr.text.getStringSet("PREF_PARTICLE")));

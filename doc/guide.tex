@@ -743,7 +743,8 @@ This feature is accessible via
 \label{sec:video}
 
 To save the whole song as a 60 FPS video, use the \mi{Ctrl-E} keyboard shortcut, which corresponds to
-\mi{File} $\rightarrow$ \mi{Export Video}. Requires \mi{ffmpeg} with \mi{libx264}. The video is saved as MP4 or MKV,
+\mi{File} $\rightarrow$ \mi{Export Video}. Requires \mi{ffmpeg} with \mi{libx264}. To encode on an NVIDIA GPU, enable
+\textcolor{lcol}{\hyperref[subsec:gpuvideo]{Export Video with GPU}}. The video is saved as MP4 or MKV,
 depending on the file extension; default is MP4.
 
 The video shows window contents below the menu bar, with no typed keys, dialogs, or sound. In fullscreen, the menu bar is hidden during export and the video has the size of the display. Input is ignored during export, aside from \mi{Esc}, which ends the video early.
@@ -858,6 +859,7 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x24-0x27}                  & \textit{Now}-Line Position (float, fraction of width, since version \mi{1d}) \\
   \mi{0x28[7:7]}                  & Note Glow (since version \mi{1e}) \\
   \mi{0x28[6:6]}                  & Edge Smoothing (since version \mi{1e}) \\
+  \mi{0x28[5:5]}                  & Export Video with GPU (since version \mi{1e}) \\
   \mi{0x29-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
@@ -974,6 +976,13 @@ This feature is accessible via
 
 By default, the framerate is limited to the refresh rate of the monitor the window is on. Disabling this option removes the
 limit, which is mainly useful for measuring performance.
+
+\subsection{Export Video with GPU}
+\label{subsec:gpuvideo}
+
+This option encodes \textcolor{lcol}{\hyperref[sec:video]{exported videos}} on an NVIDIA GPU, which is faster and leaves
+more of the CPU free. Files are about twice as large at similar quality. Requires \mi{ffmpeg} with
+\mi{h264_nvenc}; without it, videos are encoded on the CPU.
 
 \subsection{Velocity Scaling}
 

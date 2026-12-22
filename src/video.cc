@@ -37,9 +37,24 @@ bool write_all(SDL_IOStream* stream, const vector<unsigned char>& data) {
   return true;
 }
 
+// tries the encoder on one frame of this size
+bool has_gpu_encoder(int w, int h) {
+  const string source = "color=size=" + std::to_string(w) + "x" + std::to_string(h);
+  const char* args[] = {"ffmpeg", "-loglevel", "quiet",      "-f", "lavfi", "-i", source.c_str(), "-frames:v",
+                        "1",      "-c:v",      "h264_nvenc", "-f", "null",  "-",  nullptr};
+  SDL_Process* probe = SDL_CreateProcess(args, false);
+  if (probe == nullptr) {
+    return false;
+  }
+  int exit_code = -1;
+  SDL_WaitProcess(probe, true, &exit_code);
+  SDL_DestroyProcess(probe);
+  return exit_code == 0;
+}
+
 }  // namespace
 
-bool video_export::start(const string& path, int w, int h) {
+bool video_export::start(const string& path, int w, int h, bool use_gpu) {
   if (is_active()) {
     logW(LL_WARN, "previous video is still being written:", this->path);
     return false;
@@ -50,17 +65,30 @@ bool video_export::start(const string& path, int w, int h) {
   // rows arrive bottom up, and yuv420p needs even sizes
   const string filter =
       "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
+  if (use_gpu && !has_gpu_encoder(w / 2 * 2, h / 2 * 2)) {
+    logW(LL_WARN, "unable to encode video with the GPU, using the CPU");
+    use_gpu = false;
+  }
   // clang-format off
-  const char* args[] = {
+  vector<const char*> args = {
       "ffmpeg", "-y", "-loglevel", "error",
       "-f", "rawvideo", "-pixel_format", "rgb0", "-video_size", size.c_str(), "-framerate", rate.c_str(), "-i", "pipe:0",
-      "-vf", filter.c_str(), "-c:v", "libx264", "-crf", "18",
+      "-vf", filter.c_str()};
+  const vector<const char*> cpu_args = {"-c:v", "libx264", "-crf", "18"};
+  // quality similar to cpu_args
+  const vector<const char*> gpu_args = {
+      "-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0",
+      "-spatial-aq", "1", "-bf", "3"};
+  const vector<const char*> output_args = {
       "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
       "-movflags", "+faststart", path.c_str(), nullptr};
   // clang-format on
+  args.insert(args.end(), use_gpu ? gpu_args.begin() : cpu_args.begin(),
+              use_gpu ? gpu_args.end() : cpu_args.end());
+  args.insert(args.end(), output_args.begin(), output_args.end());
 
   const SDL_PropertiesID props = SDL_CreateProperties();
-  SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args);
+  SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, args.data());
   SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);
   process = SDL_CreateProcessWithProperties(props);
   SDL_DestroyProperties(props);
