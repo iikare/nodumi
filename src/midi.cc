@@ -287,6 +287,43 @@ bool read_midi(const string& bytes, MidiFile& result) {
   return true;
 }
 
+static vector<int> find_note_ends(const MidiFile& midifile, int track) {
+  // the event that ends each note, which can also be one that ends all notes of a channel
+  constexpr int channels = 16;
+  constexpr int all_sound_off = 120;
+  constexpr int all_notes_off = 123;
+  const auto& events = midifile[track];
+  vector<int> ends(events.size(), -1);
+  vector<int> held[channels];
+  for (int i = 0; i < events.size(); ++i) {
+    const auto& event = events[i];
+    if (event.isNoteOn()) {
+      held[event.getChannel()].push_back(i);
+    }
+    else if (event.isNoteOff()) {
+      const auto ended = [&](int j) { return events[j].getLinkedEvent() == &event; };
+      auto& notes = held[event.getChannel()];
+      if (const auto it = std::ranges::find_if(notes, ended); it != notes.end()) {
+        ends[*it] = i;
+        notes.erase(it);
+      }
+    }
+    else if (event.isController() &&
+             (event.getControllerNumber() == all_sound_off || event.getControllerNumber() >= all_notes_off)) {
+      for (int j : held[event.getChannel()]) {
+        ends[j] = i;
+      }
+      held[event.getChannel()].clear();
+    }
+  }
+  for (const auto& notes : held) {
+    for (int j : notes) {
+      ends[j] = events.size() - 1;
+    }
+  }
+  return ends;
+}
+
 void midi::load(MidiFile& midifile) {
   clear();
 
@@ -336,13 +373,14 @@ void midi::load(MidiFile& midifile) {
 
   for (unsigned int track = 0; track < trackInfo.size(); track++) {
     int i = trackInfo[track].second;
+    const vector<int> ends = find_note_ends(midifile, i);
     for (int j = 0; j < midifile.getEventCount(i); j++) {
       if (midifile[i][j].isNoteOn()) {
         notes[idx].number = idx;
         notes[idx].tick = midifile[i][j].tick;
-        notes[idx].tickDuration = midifile[i][j].getTickDuration();
+        notes[idx].tickDuration = midifile[i][ends[j]].tick - midifile[i][j].tick;
         notes[idx].track = track;
-        notes[idx].duration = midifile[i][j].getDurationInSeconds() * UNIT_TPS;
+        notes[idx].duration = (midifile[i][ends[j]].seconds - midifile[i][j].seconds) * UNIT_TPS;
         notes[idx].x = midifile[i][j].seconds * UNIT_TPS;
         notes[idx].y = midifile[i][j].getKeyNumber();
         notes[idx].velocity = midifile[i][j][2];
