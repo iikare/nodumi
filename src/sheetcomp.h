@@ -174,7 +174,7 @@ class sheetMeasure {
 
   void buildChordMap(deque<sheetNote>& vecNote);
   void find_voices(int len);
-  void cut_ties();
+  void cut_ties(int len);
   void close_gaps(int len, bool open, bool played);
   void find_rests(int len, bool open);
   void build_stem_groups(int len);
@@ -184,6 +184,7 @@ class sheetMeasure {
   void place_heads();
 
   void setParent(measureController& m) { measure = &m; }
+  bool has_cut(int note) const { return std::ranges::find(cut_notes, note) != cut_notes.end(); }
 
   vector<sheetChordData> s_chordData;
   vector<pair<int, vector<sheetNote*>>> chords;
@@ -198,6 +199,7 @@ class sheetMeasure {
   bool one_voice[2] = {false, false};  // a stave kept to one voice because two ran into the other stave
   float voice_gap[2] = {0, 0};         // mean pitch distance between the voices, so how far one voice would stretch
   int octave_out[2] = {0, 0};          // octaves of the line of a stave that runs on into the next measure
+  vector<int> cut_notes;               // notes that sound into the next measure but are not written there
 
  private:
   vector<int> find_beam_groups(int part, int len) const;

@@ -1490,7 +1490,9 @@ void sheetController::build_display_notes(measureController& measure) {
     add_note(o, false);
   }
   for (int idx : measure.tie_in_notes) {
-    add_note({idx, 0}, true);
+    if (displayMeasure.empty() || !displayMeasure.back().has_cut(idx)) {
+      add_note({idx, 0}, true);
+    }
   }
 
   // a lone grace note is an eighth and a group are sixteenths, all placed where their note begins
@@ -1844,6 +1846,11 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   // a stave far from its lines moves an octave nearer under an 8va or 8vb line, and notes still too far away get
   // markers instead, though they keep their stave for rests
   const sheetMeasure* prev = displayMeasure.empty() ? nullptr : &displayMeasure.back();
+  for (int idx : measure.tie_out_notes) {
+    if (prev && prev->has_cut(idx)) {
+      dm.cut_notes.push_back(idx);
+    }
+  }
   vector<int> octave[2];
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
     find_octaves(dm, stave, prev ? prev->octave_out[stave] : 0, octave[stave]);
@@ -1930,7 +1937,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   }
 
   const bool open = ctr.getLiveState() && &measure == &stream.measureMap.back();
-  dm.cut_ties();
+  dm.cut_ties(len);
   dm.close_gaps(len, open, is_played());
   dm.find_rests(len, open);
 

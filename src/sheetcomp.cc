@@ -210,9 +210,8 @@ void sheetMeasure::find_voices(int len) {
   }
 }
 
-void sheetMeasure::cut_ties() {
-  // a tied note stops at the next note of its part when that starts inside one of its pieces, unless it goes
-  // on after the measure
+void sheetMeasure::cut_ties(int len) {
+  // a tied note stops at the next note of its part when that starts inside one of its pieces
   const auto find_chord = [&](int pos) {
     return std::ranges::lower_bound(chords, pos, {}, [](const auto& c) { return c.first; });
   };
@@ -232,7 +231,7 @@ void sheetMeasure::cut_ties() {
       }
       vector<sheetNote*> rest;
       const sheetNote* last = n;
-      while (last != nullptr && last->tie_out) {
+      while (last != nullptr && last->tie_out && last->displayBegin + note_len(last) < len) {
         const auto at = find_chord(last->displayBegin + note_len(last));
         last = nullptr;
         if (at != chords.end()) {
@@ -245,6 +244,9 @@ void sheetMeasure::cut_ties() {
       }
       if (last == nullptr) {
         continue;
+      }
+      if (last->tie_out) {
+        cut_notes.push_back(n->oriNote);
       }
       n->tie_out = false;
       for (sheetNote* piece : rest) {
