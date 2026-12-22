@@ -226,6 +226,8 @@ class sheetController {
   void place_onsets(measureController& measure, vector<note_onset>& onsets) const;
   int fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
               int end, double real_end) const;
+  int round_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
+                int end, double real_end) const;
   void write_note(measureController& measure, const written_note& w) const;
   int find_note_begin(const midi& stream, const measureController& measure, const note& n) const;
   int find_note_end(const midi& stream, const note& n) const;

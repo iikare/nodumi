@@ -1232,6 +1232,29 @@ void sheetController::write_note(measureController& measure, const written_note&
   write_plain(pos, w.end);
 }
 
+int sheetController::round_end(const measureController& measure, const vector<note_onset>& onsets, int hand,
+                               int begin, int end, double real_end) const {
+  // a note let go at no particular time ends on the nearest eighth, unless the hand plays again before
+  constexpr int step = note_units[NOTE_8];
+  const bool brief = begin % step != 0 && end - begin < note_units[NOTE_QUARTER];
+  if (end % step == 0 || brief || std::ranges::any_of(measure.tuplets, [&](const tuplet& t) {
+        return t.hand == hand && t.has_inside(end);
+      })) {
+    return end;
+  }
+  int rounded = static_cast<int>(std::lround(real_end / step)) * step;
+  if (rounded <= begin) {
+    rounded += step;
+  }
+  for (const note_onset& o : onsets) {
+    if (o.begin > begin && o.begin >= std::min(end, rounded) && o.begin <= rounded + step &&
+        find_hand(ctr.getStream().notes[o.note]) == hand) {
+      return end;
+    }
+  }
+  return rounded;
+}
+
 void sheetController::build_display_notes(measureController& measure) {
   const midi& stream = ctr.getStream();
   const int bar_begin = count_64ths(stream, measure.getTick());
@@ -1334,6 +1357,9 @@ void sheetController::build_display_notes(measureController& measure) {
       end = tie_in ? (find_note_end(stream, src) - bar_begin) * unit_64th
                    : begin + find_value_count(played) * unit_64th;
       end = std::min(len, fit_end(measure, onsets, hand, begin, end, real_end));
+      if (is_played()) {
+        end = std::min(len, round_end(measure, onsets, hand, begin, end, real_end));
+      }
     }
     // a key played again well before a note's rounded end cuts that note short, on the sixteenth grid if it can
     const int restrike = find_restrike(idx, begin);
