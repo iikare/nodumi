@@ -1900,7 +1900,33 @@ float sheetController::findMeasureWidth(int measureNum, bool includeSig, float s
 }
 
 void sheetController::drawSheet() {
-  midi& stream = ctr.getStream();
+  if (ctr.getLiveState()) {
+    draw_layer();
+    draw_playhead();
+    return;
+  }
+
+  const int measure = std::max(1, ctr.getCurrentMeasure());
+  lay_out_page(ctr.getStream(), measure);
+  const page_view view = {findSheetPageLimit(measure), ctr.getWidth(), ctr.bgSheet, ctr.bgSheetNote};
+  if (view != drawn_page) {
+    ctr.pushTextureMode("FB_SHEET", &ctr.sheet_layer);
+    draw_layer();
+    ctr.popTextureMode();
+    drawn_page = view;
+  }
+
+  ctr.gfx.begin_replace_blend();
+  ctr.gfx.begin_scissor(0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight);
+  draw_target(ctr.sheet_layer, {0, 0});
+  ctr.gfx.end_scissor();
+  ctr.gfx.end_blend();
+  draw_playhead();
+}
+
+void sheetController::draw_layer() {
+  const midi& stream = ctr.getStream();
+  playhead_stops.clear();
 
   // bg
   drawRectangle(0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight, ctr.bgSheet);
@@ -1914,11 +1940,7 @@ void sheetController::drawSheet() {
   const float full_end = ctr.getWidth() - ctr.sheetSideMargin;
   staff_end = full_end;
   if (stream.measureMap.size() != 0) {
-    if (!ctr.getLiveState()) {
-      lay_out_page(stream, std::max(1, ctr.getCurrentMeasure()));
-      drawSheetPage();
-    }
-    else if (stream.measureMap.size() == getDisplayMeasureCount()) {
+    if (!ctr.getLiveState() || stream.measureMap.size() == getDisplayMeasureCount()) {
       drawSheetPage();
     }
   }
@@ -1947,6 +1969,7 @@ void sheetController::findSheetPages() {
 
   paged_measures = 0;
   last_page_width = 0;
+  drop_page();
 
   float pageWidth = 0;
   float measureWidth = 0;
@@ -2093,7 +2116,6 @@ void sheetController::drawSheetPage() {
   octave_spans.clear();
   add_obstacle(clef_x, clef_x + clef_width, findStaveY(4, STAVE_TREBLE) - clef_height, findStaveY(10, STAVE_TREBLE));
 
-  playhead_stops.clear();
   int barline_x = offset;
   int open_octave[2] = {-1, -1};
   for (int m = measureRange.first; m <= measureRange.second; ++m) {
@@ -2222,7 +2244,12 @@ void sheetController::drawSheetPage() {
 
   const bool last_page = next >= ctr.getMeasureCount();
   add_playhead_stop(last_page ? ctr.getLastTime() : displayMeasure[next].measure->getLocation(), system_end);
+}
 
+void sheetController::draw_playhead() {
+  if (playhead_stops.empty()) {
+    return;
+  }
   constexpr float arrow_size = 10;
   constexpr float arrow_side = 4;
   const float x = find_playhead_x();

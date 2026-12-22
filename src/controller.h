@@ -209,6 +209,9 @@ class controller {
   // the notes alone, for effects that need their outline
   render_target note_layer;
 
+  // the page of sheet music shown, which only changes with the page
+  render_target sheet_layer;
+
   // what is under the now line, for its overlay blend
   texture now_line_under;
 

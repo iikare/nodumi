@@ -25,7 +25,11 @@ class sheetController {
     sheetPageSeparator.clear();
     live_separator.clear();
     displayMeasure.clear();
+    playhead_stops.clear();
+    drop_page();
   }
+  // has the page drawn again, for when its layer or layout changes
+  void drop_page() { drawn_page = {}; }
 
   int getGlyphWidth(int codepoint, int size = fSize);
   unsigned int getDisplayMeasureCount() const { return displayMeasure.size(); }
@@ -40,7 +44,6 @@ class sheetController {
   bool is_laid_out(const midi& stream) const;
 
   void drawSheet();
-  void drawSheetPage();
 
   friend class midi;
   friend class sheetMeasure;
@@ -115,6 +118,22 @@ class sheetController {
   void lay_out_page(midi& stream, int measure);
   // adds measures laid out since the last call to the pages of a file
   void extend_pages();
+
+  // draws all of the sheet aside from the playhead
+  void draw_layer();
+  void drawSheetPage();
+  void draw_playhead();
+
+  // what the sheet layer shows
+  struct page_view {
+    pair<int, int> measures = {0, 0};
+    int width = 0;
+    colorRGB paper;
+    colorRGB ink;
+
+    bool operator==(const page_view& other) const = default;
+  };
+  page_view drawn_page;
 
   vector<int> sheetPageSeparator;
   int paged_measures = 0;

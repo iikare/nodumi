@@ -226,6 +226,7 @@ void controller::unloadData() {
   voronoi.unloadData();
   glow.unload();
   gfx.unload_target(note_layer);
+  gfx.unload_target(sheet_layer);
   gfx.unload_target(framebuffer);
   gfx.unload_texture(now_line_under);
   gfx.unload();
@@ -417,6 +418,9 @@ void controller::updateFrameBuffer() {
   framebuffer = gfx.load_target(getWidth(), getHeight());
   gfx.unload_target(note_layer);
   note_layer = gfx.load_smooth_target(getWidth(), getHeight());
+  gfx.unload_target(sheet_layer);
+  sheet_layer = gfx.load_target(getWidth(), 2 * menuHeight + sheetHeight);
+  file.sheetData.drop_page();
   glow.update();
 }
 
