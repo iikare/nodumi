@@ -290,6 +290,13 @@ class controller {
 
   int lastWidth = 0;
 
+  // measures to move this frame while Shift and an arrow key are held
+  int count_measure_steps(bool left);
+  // seconds held, negative if not
+  double measure_hold = -1;
+  bool measure_hold_left = false;
+  double measure_carry = 0;
+
   // track colors of whichever of live play and the open file is off
   static constexpr int live_track_count = 2;
   vector<colorRGB> other_track_on;

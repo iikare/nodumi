@@ -233,6 +233,39 @@ void controller::unloadData() {
   window.close();
 }
 
+int controller::count_measure_steps(bool left) {
+  constexpr double hold_delay = 0.25;
+  // measures per second
+  constexpr double start_speed = 40;
+  constexpr double min_top_speed = 120;
+  // seconds held until top speed
+  constexpr double ramp_time = 1;
+  // seconds to cross a long song at top speed
+  constexpr double cross_time = 4;
+
+  if (measure_hold < 0 || left != measure_hold_left ||
+      isKeyPressed(left ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT)) {
+    measure_hold = 0;
+    measure_hold_left = left;
+    measure_carry = 0;
+    return 1;
+  }
+
+  // a long stall doesn't make for a long step
+  const double elapsed = std::min(window.get_frame_time(), 0.1);
+  measure_hold += elapsed;
+  if (measure_hold < hold_delay) {
+    return 0;
+  }
+  const double top_speed = std::max(min_top_speed, getMeasureCount() / cross_time);
+  const double ramp = std::min((measure_hold - hold_delay) / ramp_time, 1.0);
+  const double speed = start_speed + (top_speed - start_speed) * ramp;
+  measure_carry += speed * elapsed;
+  const int steps = static_cast<int>(measure_carry);
+  measure_carry -= steps;
+  return steps;
+}
+
 ACTION
 controller::process(ACTION action) {
   // if needed, clear buffer first
@@ -332,15 +365,21 @@ controller::process(ACTION action) {
   const bool left = isKeyDown(SDL_SCANCODE_LEFT);
   if ((left || isKeyDown(SDL_SCANCODE_RIGHT)) && !dialog.is_shown()) {
     if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
+      measure_hold = -1;
       return left ? ACTION::NAV_PREV_FAST : ACTION::NAV_NEXT_FAST;
     }
     if (!isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
+      measure_hold = -1;
       return left ? ACTION::NAV_PREV : ACTION::NAV_NEXT;
     }
-    // measures go by one at a time
-    if (window.is_key_typed(left ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT)) {
+    const int measures = count_measure_steps(left);
+    if (measures > 0) {
+      pendingActionValue = measures;
       return left ? ACTION::NAV_PREV_MEASURE : ACTION::NAV_NEXT_MEASURE;
     }
+  }
+  else {
+    measure_hold = -1;
   }
 
   if (isKeyPressed(SDL_SCANCODE_SPACE)) {

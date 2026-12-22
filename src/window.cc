@@ -180,7 +180,6 @@ void window_controller::count_frame() {
 
 void window_controller::read_events() {
   std::fill(std::begin(keys_pressed), std::end(keys_pressed), false);
-  std::fill(std::begin(keys_typed), std::end(keys_typed), false);
   buttons_pressed = 0;
   buttons_released = 0;
   wheel = 0;
@@ -211,7 +210,6 @@ void window_controller::read_events() {
 void window_controller::drop_input() {
   const bool escape = keys_pressed[SDL_SCANCODE_ESCAPE];
   std::fill(std::begin(keys_pressed), std::end(keys_pressed), false);
-  std::fill(std::begin(keys_typed), std::end(keys_typed), false);
   std::fill(std::begin(keys_down), std::end(keys_down), false);
   keys_pressed[SDL_SCANCODE_ESCAPE] = escape;
   buttons_pressed = 0;
@@ -240,7 +238,6 @@ void window_controller::handle_event(const SDL_Event& event) {
       update_refresh_rate();
       break;
     case SDL_EVENT_KEY_DOWN:
-      keys_typed[event.key.scancode] = true;
       if (event.key.repeat) {
         break;
       }
