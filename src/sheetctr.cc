@@ -423,15 +423,15 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       if (n->stave != stave) {
         continue;
       }
-      if (n->tie_in) {
-        int from = -1;
-        for (int e = ch - 1; e >= 0 && from < 0; --e) {
-          if (std::ranges::find(dm.chords[e].second, n->oriNote, &sheetNote::oriNote) != dm.chords[e].second.end()) {
-            from = e;
-          }
-        }
-        for (int k = from + 1; k <= ch; ++k) {
+      locked[ch] = locked[ch] || n->tie_in;
+      if (n->tie_out) {
+        // up to the next piece of the note, or the end of the measure
+        for (int k = ch + 1; k < count; ++k) {
           locked[k] = true;
+          if (std::ranges::find(dm.chords[k].second, n->oriNote, &sheetNote::oriNote) !=
+              dm.chords[k].second.end()) {
+            break;
+          }
         }
       }
 
