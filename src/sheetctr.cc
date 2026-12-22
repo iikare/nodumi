@@ -1071,30 +1071,46 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   opt.grid = grid;
   opt.exact = !is_played();
   opt.spread = is_played() ? std::clamp(strike_spread / time_64th, 0.5, 1.5) : 0.25;
-  const double together =
-      is_played() ? std::max(roll_min_step, std::min(chord_spread, 0.75 * grid * time_64th)) / time_64th
-                  : 0.25;
+  // a wide chord has no gap between its notes
+  const auto find_together = [&](double most) {
+    return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * grid * time_64th)) / time_64th : 0.25;
+  };
+  const double together = find_together(chord_spread);
+  const double together_far = find_together(chord_spread_wide);
+  const double gap = chord_step / time_64th;
 
   measure.tuplets.clear();
   vector<pair<double, int>> order;
-  vector<strike> strikes;
-  vector<int> strike_of;
-  for (int hand = 0; hand < 2; ++hand) {
+  const auto find_order = [&](int hand) {
     order.clear();
     for (unsigned int i = 0; i < onsets.size(); ++i) {
       const note& lead = stream.notes[onsets[i].lead >= 0 ? onsets[i].lead : onsets[i].note];
-      if (find_hand(stream.notes[onsets[i].note]) == hand) {
+      if (hand < 0 || find_hand(stream.notes[onsets[i].note]) == hand) {
         order.push_back(make_pair(to_64ths(stream, lead.tick - measure.getTick()), i));
       }
     }
     std::ranges::sort(order);
+  };
 
+  // where the run of close notes that each is in begins, counting both hands
+  vector<double> run_begin(onsets.size());
+  find_order(-1);
+  for (unsigned int k = 0; k < order.size(); ++k) {
+    const bool close = k > 0 && order[k].first - order[k - 1].first <= gap;
+    run_begin[order[k].second] = close ? run_begin[order[k - 1].second] : order[k].first;
+  }
+
+  vector<strike> strikes;
+  vector<int> strike_of;
+  for (int hand = 0; hand < 2; ++hand) {
+    find_order(hand);
     strikes.clear();
     strike_of.clear();
     double first = 0;
     int held = 0;
     for (const auto& [at, i] : order) {
-      if (strikes.empty() || at - first > together) {
+      const bool joins = at - first <= together || (at - first <= together_far && run_begin[i] <= first);
+      if (strikes.empty() || !joins) {
         strikes.push_back({at});
         first = at;
         held = 1;

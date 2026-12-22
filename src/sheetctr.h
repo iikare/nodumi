@@ -437,7 +437,10 @@ class sheetController {
   static constexpr double roll_hold = 0.1 * UNIT_TPS;    // least time they ring together after the last
   static constexpr double roll_min_spread = 0.06 * UNIT_TPS;  // least spread heard as a roll
   static constexpr double roll_min_step = 0.012 * UNIT_TPS;   // closer notes are struck together
-  static constexpr double chord_spread = 0.035 * UNIT_TPS;    // most spread of a chord that is only played loosely
+  static constexpr double chord_spread =
+      0.045 * UNIT_TPS;  // most spread of a chord that is only played loosely
+  static constexpr double chord_spread_wide = 0.065 * UNIT_TPS;  // or of one with many notes
+  static constexpr double chord_step = 0.03 * UNIT_TPS;          // and most between those
   static constexpr double chord_spread_far = 0.08 * UNIT_TPS;  // or of one landing within a 32nd
   static constexpr double grace_max_units = 1.75;     // longest grace note, in 64ths
   static constexpr double grace_max_time = 0.09 * UNIT_TPS;   // and in time
