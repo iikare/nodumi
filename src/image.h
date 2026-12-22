@@ -10,7 +10,8 @@
 #include "box.h"
 #include "build_target.h"
 #include "color.h"
-#include "colorgen.h"
+#include "enum.h"
+#include "palette.h"
 
 using std::ifstream;
 using std::max;
@@ -53,7 +54,7 @@ class imageController {
         defaultScale(1),
         meanV(0),
         numColors(0),
-        rawPixelData(),
+        colors(),
         format(IMAGE_NONE) {};
 
   // reads an image in the background, the current one stays until it is ready
@@ -76,9 +77,10 @@ class imageController {
   void fitWidth();
   void fitHeight();
 
-  vector<kMeansPoint> getRawData();
-  double getMeanValue();
-  int getNumColors();
+  // colors sampled evenly from the whole image
+  const vector<colorRGB>& get_colors() const { return colors; }
+  // what is behind the notes, with the image scaled by level and paper where it doesn't reach
+  vector<palette_background> find_background(const colorRGB& paper, const colorRGB& level) const;
 
   bool exists() const { return isLoaded; }
   bool movable() { return canMove; }
@@ -97,7 +99,7 @@ class imageController {
  private:
   // colors sampled from all over an image
   struct color_sample {
-    vector<kMeansPoint> points;
+    vector<colorRGB> points;
     double mean_value = 0;
     int unique_count = 0;
   };
@@ -145,7 +147,7 @@ class imageController {
   double meanV;
   int numColors;
 
-  vector<kMeansPoint> rawPixelData;
+  vector<colorRGB> colors;
 
   int format;
   // the image file, for saving

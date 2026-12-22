@@ -3,6 +3,7 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +18,19 @@
 
 using std::max;
 using std::min;
+
+namespace {
+
+// position of a color sample in the image, from 0 to 1
+pair<double, double> find_sample(int index) {
+  // steps of the R2 sequence, which spreads any number of points evenly
+  constexpr double step_x = 0.7548776662466927;
+  constexpr double step_y = 0.5698402909980532;
+  double whole = 0;
+  return {std::modf(0.5 + index * step_x, &whole), std::modf(0.5 + index * step_y, &whole)};
+}
+
+}  // namespace
 
 bool decode_image(const unsigned char* data, int size, image_data& result) {
   constexpr int channels = 4;
@@ -104,7 +118,7 @@ void imageController::show(load_job& job) {
   image = std::move(job.image);
   format = job.format;
   file_bytes = std::move(job.bytes);
-  rawPixelData = std::move(job.colors.points);
+  colors = std::move(job.colors.points);
   meanV = job.colors.mean_value;
   numColors = job.colors.unique_count;
 
@@ -147,7 +161,7 @@ void imageController::clear_image() {
     numColors = 0;
 
     isLoaded = false;
-    rawPixelData.clear();
+    colors.clear();
 
     format = IMAGE_NONE;
     file_bytes.clear();
@@ -242,12 +256,37 @@ void imageController::changeScale(double scaleOffset) {
   //}
 }
 
-vector<kMeansPoint> imageController::getRawData() { return rawPixelData; }
+vector<palette_background> imageController::find_background(const colorRGB& paper,
+                                                            const colorRGB& level) const {
+  vector<palette_background> result;
+  const double left = position.x + offset.x;
+  const double top = position.y + offset.y;
+  const double width = image.width * scale;
+  const double height = image.height * scale;
+  const double bottom = ctr.getHeight();
+  for (size_t i = 0; i < colors.size(); i++) {
+    const auto [ratio_x, ratio_y] = find_sample(i);
+    const double x = left + ratio_x * width;
+    const double y = top + ratio_y * height;
+    if (x >= 0 && x < ctr.getWidth() && y >= ctr.topHeight && y < bottom) {
+      const colorRGB& col = colors[i];
+      result.push_back({{col.r * level.r, col.g * level.g, col.b * level.b}, true});
+    }
+  }
+
+  // paper gets as many entries as its share of the screen
+  const double shown_width = max(0.0, min<double>(ctr.getWidth(), left + width) - max(0.0, left));
+  const double shown_height = max(0.0, min(bottom, top + height) - max<double>(ctr.topHeight, top));
+  const double area = max(1.0, ctr.getWidth() * (bottom - ctr.topHeight));
+  const double cover = min(1.0, shown_width * shown_height / area);
+  if (result.empty() || cover < 0.01) {
+    return {{paper, false}};
+  }
+  result.resize(result.size() / cover, {paper, false});
+  return result;
+}
 
 imageController::color_sample imageController::sample_colors(const image_data& data) {
-  // steps of the R2 sequence, which spreads any number of points evenly
-  constexpr double step_x = 0.7548776662466927;
-  constexpr double step_y = 0.5698402909980532;
   constexpr int sample_count = 4096;
 
   color_sample result;
@@ -255,24 +294,17 @@ imageController::color_sample imageController::sample_colors(const image_data& d
   std::unordered_set<int> seen;
   seen.reserve(sample_count);
 
-  double x = 0.5;
-  double y = 0.5;
   for (int i = 0; i < sample_count; i++) {
+    const auto [x, y] = find_sample(i);
     const int column = min(static_cast<int>(x * data.width), data.width - 1);
     const int row = min(static_cast<int>(y * data.height), data.height - 1);
     const unsigned char* pixel = data.pixels.get() + 4 * (static_cast<size_t>(row) * data.width + column);
-    x += step_x - (x + step_x >= 1);
-    y += step_y - (y + step_y >= 1);
 
     const colorRGB col = {(double)pixel[0], (double)pixel[1], (double)pixel[2]};
     result.mean_value += col.getHSV().v / sample_count;
-    result.points.push_back(kMeansPoint(col));
+    result.points.push_back(col);
     seen.insert(pixel[0] << 16 | pixel[1] << 8 | pixel[2]);
   }
   result.unique_count = seen.size();
   return result;
 }
-
-double imageController::getMeanValue() { return meanV; }
-
-int imageController::getNumColors() { return numColors; }

@@ -294,6 +294,7 @@ int main(int argc, char* argv[]) {
     switch (ctr.image.update()) {
       case IMAGE_LOAD::OPENED:
         showImage = true;
+        ctr.undo_image_darken();
         viewMenu.setContentLabel("VIEW_MENU_HIDE_BACKGROUND", VIEW_MENU_BACKGROUND);
         break;
       case IMAGE_LOAD::FAILED:
@@ -1823,16 +1824,16 @@ int main(int argc, char* argv[]) {
               getColorScheme(KEY_COUNT, ctr.setVelocityOn, ctr.setVelocityOff);
               getColorScheme(TONIC_COUNT, ctr.setTonicOn, ctr.setTonicOff);
               ctr.reset_track_colors();
+              ctr.undo_image_darken();
               break;
             case PALETTE_MENU_FROM_BACKGROUND:
               if (ctr.image.exists()) {
-                // prevent overflow on RT audio thread
-                ctr.criticalSection(true);
-                getColorSchemeImage(SCHEME_KEY, ctr.setVelocityOn, ctr.setVelocityOff);
-                getColorSchemeImage(SCHEME_TONIC, ctr.setTonicOn, ctr.setTonicOff);
-                getColorSchemeImage(SCHEME_TRACK, ctr.setTrackOn, ctr.setTrackOff,
-                                    ctr.getStream().trackHeightMap);
-                ctr.criticalSection(false);
+                if (displayMode == DISPLAY_VORONOI) {
+                  ctr.color_from_image(false, ctr.get_cell_color());
+                }
+                else {
+                  ctr.color_from_image(showImage, ctr.bgColor);
+                }
               }
               else {
                 logW(LL_WARN, "attempt to get color scheme from nonexistent image");

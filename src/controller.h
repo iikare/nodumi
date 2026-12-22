@@ -21,7 +21,6 @@
 #include "image.h"
 #include "input.h"
 #include "io.h"
-#include "kmeans.h"
 #include "menuctr.h"
 #include "midi.h"
 #include "misc.h"
@@ -91,6 +90,10 @@ class controller {
   // how many tracks the current mode needs colors for
   int count_track_colors();
   void reset_track_colors();
+  // makes every color set from the image, for notes drawn over it or over paper if it isn't shown
+  void color_from_image(bool image_shown, const colorRGB& paper);
+  // brings back an image that color_from_image darkened
+  void undo_image_darken();
   // redoes the split between hands of a file with a single track
   void divide_tracks();
 
@@ -307,6 +310,8 @@ class controller {
 
   // track colors of whichever of live play and the open file is off
   static constexpr int live_track_count = 2;
+  // darken level color_from_image chose, or -1
+  int image_darken = -1;
   vector<colorRGB> other_track_on;
   vector<colorRGB> other_track_off;
 

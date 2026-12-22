@@ -16,8 +16,10 @@
 #include "build_target.h"
 #include "define.h"
 #include "gl.h"
+#include "lerp.h"
 #include "log.h"
 #include "menuctr.h"
+#include "palette.h"
 #include "voronoi.h"
 #include "wrap.h"
 
@@ -676,6 +678,84 @@ void controller::reset_track_colors() {
   getColorScheme(count_track_colors(), setTrackOn, setTrackOff, getStream().trackHeightMap);
 }
 
+void controller::color_from_image(bool image_shown, const colorRGB& paper) {
+  if (!image.exists()) {
+    return;
+  }
+
+  // a level set by hand stays
+  const bool darkened = option.get(OPTION::SET_DARKEN_IMAGE);
+  const bool own_level = darkened && option.get(OPTION::DARKEN_IMAGE) != image_darken;
+  const bool can_darken = image_shown && !own_level;
+
+  colorRGB level(1, 1, 1);
+  if (own_level) {
+    const double darken = option.get(OPTION::DARKEN_IMAGE) / 255.0;
+    level = {darken, darken, darken};
+  }
+  if (option.get(OPTION::USE_LEVEL_CONTROL)) {
+    level.r *= option.get(OPTION::LEVEL_CONTROL_R) / 255.0;
+    level.g *= option.get(OPTION::LEVEL_CONTROL_G) / 255.0;
+    level.b *= option.get(OPTION::LEVEL_CONTROL_B) / 255.0;
+  }
+
+  vector<palette_background> background = {{paper, false}};
+  if (image_shown) {
+    background = image.find_background(paper, level);
+  }
+  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1);
+
+  vector<colorRGB> track_on;
+  vector<colorRGB> track_off;
+  palette.make_colors(count_track_colors(), track_on, track_off);
+  order_colors(track_on, getStream().trackHeightMap);
+  order_colors(track_off, getStream().trackHeightMap);
+
+  vector<colorRGB> tonic_on;
+  vector<colorRGB> tonic_off;
+  palette.make_colors(TONIC_COUNT, tonic_on, tonic_off);
+
+  // from the softest to the loudest
+  vector<colorRGB> end_on;
+  vector<colorRGB> end_off;
+  palette.make_colors(2, end_on, end_off);
+  vector<colorRGB> velocity_on;
+  vector<colorRGB> velocity_off;
+  for (int i = 0; i < KEY_COUNT; i++) {
+    const double ratio = static_cast<double>(i) / (KEY_COUNT - 1);
+    velocity_on.push_back(colorLERP(end_on[0], end_on[1], ratio));
+    velocity_off.push_back(colorLERP(end_off[0], end_off[1], ratio));
+  }
+
+  // the audio thread must not see a color set change size
+  criticalSection(true);
+  setTrackOn = track_on;
+  setTrackOff = track_off;
+  setTonicOn = tonic_on;
+  setTonicOff = tonic_off;
+  setVelocityOn = velocity_on;
+  setVelocityOff = velocity_off;
+  criticalSection(false);
+
+  if (!can_darken) {
+    return;
+  }
+  undo_image_darken();
+  if (palette.get_brightness() < 1) {
+    image_darken = lround(255 * palette.get_brightness());
+    option.set(OPTION::DARKEN_IMAGE, image_darken);
+    option.set(OPTION::SET_DARKEN_IMAGE, true);
+  }
+}
+
+void controller::undo_image_darken() {
+  if (option.get(OPTION::SET_DARKEN_IMAGE) && option.get(OPTION::DARKEN_IMAGE) == image_darken) {
+    option.load(OPTION::SET_DARKEN_IMAGE, false);
+    option.load(OPTION::DARKEN_IMAGE, 255);
+  }
+  image_darken = -1;
+}
+
 void controller::fill_track_colors() {
   const unsigned int count = count_track_colors();
   if (setTrackOn.size() >= count && setTrackOff.size() >= count) {
@@ -1172,6 +1252,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     ctr.option.load(OPTION::TRACK_DIVISION_MIDI, (byteBuf >> 6) & 0x1);
     ctr.option.load(OPTION::SET_HAND_RANGE, (byteBuf >> 5) & 0x1);
     ctr.option.load(OPTION::SET_DARKEN_IMAGE, (byteBuf >> 4) & 0x1);
+    image_darken = -1;
     ctr.option.load(OPTION::SET_CIE_FUNCTION, (byteBuf >> 3) & 0x1);
     ctr.option.load(OPTION::DYNAMIC_LABEL, (byteBuf >> 2) & 0x1);
     ctr.option.load(OPTION::PARTICLE, (byteBuf >> 1) & 0x1);

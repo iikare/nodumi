@@ -688,12 +688,15 @@ This feature is accessible via
 
 \subsubsection{From Background}
 
-The note color scheme is determined using the background image. This uses a randomized \textit{k-means} algorithm
-to pick the amount of colors. Note that the random nature of this process sometimes leads to unsatisfactory results.
-In that case, simply rerun the operation until the desired color palette has been generated. This operation will
-generate values for every \textit{Color By} option simultaneously. Using this operation on an image with less
-than $\max(\text{\# Tracks}, 12)$ colors is undefined behavior, and is therefore not supported. In this case,
-the program will emit a warning.
+Note colors are generated in the main hues of the background image, found with a randomized \textit{k-means} algorithm.
+Their lightness is chosen to be readable on the part of the image behind the notes, or on the background color if the
+image is hidden. In the Voronoi visualization, colors are chosen to be readable on the cells instead.
+
+If it makes notes easier to read, the image is darkened to 70\% brightness or more, using the
+\textcolor{lcol}{\hyperref[subsec:imageadjust]{Darken Background Image}} option. A darken level set manually is kept.
+Selecting the \mi{Default} color scheme or opening another image removes the darkening.
+
+Each use generates a different set of colors, for every \textit{Color By} option simultaneously.
 
 This feature is accessible via 
 \mi{Color} $\rightarrow$ \mi{Color Scheme:} $\rightarrow$ \mi{From Background}.
@@ -933,10 +936,11 @@ that file for this option to take effect.
 
 Sheet music snaps note timings and durations to a grid of $64^\text{th}$, $32^\text{nd}$, $16^\text{th}$ or $8^\text{th}$
 notes, so that small inaccuracies in a performance do not turn into unreadable rhythms. Nothing shorter than the grid is
-notated. There are separate options for MIDI/MKI files (default: $32^\text{nd}$ notes) and for live input
-(default: $16^\text{th}$ notes), and both can be disabled. Changing the option for files lays out the sheet music again.
+notated. The grid is set separately for MIDI/MKI files (default: $32^\text{nd}$ notes) and for live input
+(default: $16^\text{th}$ notes). Changing the grid for files lays out the sheet music again.
 
 \subsection{Image Adjustment}
+\label{subsec:imageadjust}
 
 If the user-supplied image is too bright, a darkening option has been provided. An additional RGB level control setting also exists for slightly more fine-tuned control over the background image. Note that full image
 manipulation is beyond the scope of this program, and so if the user has a problem that cannot be solved 
