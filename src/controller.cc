@@ -115,12 +115,12 @@ void controller::initData(const vector<asset>& assetSet) {
           }
 
           if (item.assetName == "ICON") {
-            window.set_icon(tmpImg.width, tmpImg.height, tmpImg.pixels.data());
+            window.set_icon(tmpImg.width, tmpImg.height, tmpImg.pixels.get());
           }
 
           // add to image map for future reference
           imageMap.insert(
-              make_pair(item.assetName, gfx.load_texture(tmpImg.width, tmpImg.height, tmpImg.pixels.data())));
+              make_pair(item.assetName, gfx.load_texture(tmpImg.width, tmpImg.height, tmpImg.pixels.get())));
         }
       } break;
 
@@ -510,11 +510,13 @@ void controller::update_idle() {
   constexpr double settle_s = 1;
   const bool bars_shown = fft.take_shown();
   const bool effects = bars_shown || (option.get(OPTION::PARTICLE) && particle.has_particles());
-  window.set_idle(!run && !livePlayState && !video.is_recording() && option.get(OPTION::LIMIT_FPS) &&
+  window.set_idle(!run && !livePlayState && !video.is_recording() && !image.is_loading() && option.get(OPTION::LIMIT_FPS) &&
                   !effects && pauseTime > settle_s && window.get_time_since_input() > settle_s);
 }
 
 bool controller::start_video(const string& path) {
+  image.finish_load();
+
   // in fullscreen, the menu bar moves off the screen so the video has the size of the display
   const bool hide_bar = window.is_fullscreen();
   // frames are read from the bottom up, which leaves out the menu bar
@@ -1434,14 +1436,10 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
       string imageData(imageSize, 0);
       input.read(imageData.data(), imageSize);
 
-      //  finally load the image
-      if (image.load(imageData, imageFormat)) {
-        // set the image parameters after loading, except for those found from its colors
-        image.position.x = i_posx;
-        image.position.y = i_posy;
-        image.scale = i_scale;
-        image.defaultScale = i_def_scale;
-      }
+      const image_placement placement = {{static_cast<float>(i_posx), static_cast<float>(i_posy)},
+                                         i_scale,
+                                         i_def_scale};
+      image.start_load(std::move(imageData), imageFormat, placement);
     }
 
     // update background-dependent values
@@ -1471,6 +1469,8 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
                       int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX) {
+  image.finish_load();
+
   std::error_code error;
   // a link keeps pointing at the saved file
   std::filesystem::path target = std::filesystem::canonical(path, error);
@@ -1771,18 +1771,12 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
     // logQ("WRITE IMGFORMAT", image.format);
 
     // get size of image data
-    // image.buf.seekg(0, std::ios::end);
-    // uint32_t imageSize = image.buf.tellg();
-    // image.buf.seekg(0, std::ios::beg);
-    uint32_t imageSize = image.buf.str().size();
+    uint32_t imageSize = image.file_bytes.size();
 
     // logQ("saved image length is", imageSize, "bytes");
     output.write(reinterpret_cast<const char*>(&imageSize), sizeof(imageSize));
     // logQ(imageSize);
-    // streaming rdbuf() would leave the read position at the end, and a second save would write no image
-    output.write(image.buf.str().c_str(), imageSize);
-
-    // logQ(image.buf.str());
+    output.write(image.file_bytes.data(), imageSize);
   }
 
   output.close();

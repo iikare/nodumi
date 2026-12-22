@@ -288,14 +288,19 @@ int main(int argc, char* argv[]) {
     }
 
     if (ctr.open_image.pending()) {
-      if (ctr.image.load(ctr.open_image.getPath())) {
+      ctr.image.start_load(ctr.open_image.getPath());
+      ctr.open_image.reset();
+    }
+    switch (ctr.image.update()) {
+      case IMAGE_LOAD::OPENED:
         showImage = true;
         viewMenu.setContentLabel("VIEW_MENU_HIDE_BACKGROUND", VIEW_MENU_BACKGROUND);
-      }
-      else {
-        ctr.show_error("unable to open " + ctr.open_image.getPath());
-      }
-      ctr.open_image.reset();
+        break;
+      case IMAGE_LOAD::FAILED:
+        ctr.show_error("unable to open " + ctr.image.get_load_path());
+        break;
+      default:
+        break;
     }
 
     if (ctr.getLiveState()) {

@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <unordered_set>
+#include <utility>
 
 #include "define.h"
 #include "enum.h"
@@ -16,66 +20,119 @@ using std::min;
 
 bool decode_image(const unsigned char* data, int size, image_data& result) {
   constexpr int channels = 4;
-  unsigned char* pixels = stbi_load_from_memory(data, size, &result.width, &result.height, nullptr, channels);
-  if (pixels == nullptr) {
+  result.pixels.reset(stbi_load_from_memory(data, size, &result.width, &result.height, nullptr, channels));
+  if (result.pixels == nullptr) {
     logW(LL_WARN, "unable to read image:", stbi_failure_reason());
     return false;
   }
-  result.pixels.assign(pixels, pixels + result.width * result.height * channels);
-  stbi_image_free(pixels);
   return true;
 }
 
-bool imageController::load(const string& path) {
+void imageController::start_load(const string& path) {
+  cancel_load();
   logW(LL_INFO, "load image:", path);
+  load_path = path;
 
-  if (!isValidPath(path, PATH_IMAGE)) {
-    logW(LL_WARN, "invalid path:", path);
-    return false;
-  }
-
-  ifstream file(std::filesystem::path(path), std::ios::binary);
-  stringstream bytes;
-  bytes << file.rdbuf();
-  return load(bytes.str(), getExtension(path) == "png" ? IMAGE_PNG : IMAGE_JPG);
+  pending = std::make_unique<load_job>();
+  pending->from_path = true;
+  pending->format = getExtension(path) == "png" ? IMAGE_PNG : IMAGE_JPG;
+  pending->worker = std::thread([&job = *pending, path] {
+    if (isValidPath(path, PATH_IMAGE)) {
+      ifstream file(std::filesystem::path(path), std::ios::binary);
+      job.bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+      decode(job);
+    }
+    job.done = true;
+  });
 }
 
-bool imageController::load(const string& bytes, int fmt) {
+void imageController::start_load(string bytes, int fmt, const image_placement& placement) {
+  cancel_load();
   if (!any_of(fmt, IMAGE_PNG, IMAGE_JPG)) {
     logW(LL_WARN, "wrong image format:", fmt);
-    return false;
+    return;
   }
 
-  // the current image stays if the new one can't be read
-  image_data loaded;
-  if (!decode_image(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), loaded)) {
-    return false;
+  pending = std::make_unique<load_job>();
+  pending->bytes = std::move(bytes);
+  pending->format = fmt;
+  pending->placement = placement;
+  pending->worker = std::thread([&job = *pending] {
+    decode(job);
+    job.done = true;
+  });
+}
+
+void imageController::decode(load_job& job) {
+  job.readable =
+      decode_image(reinterpret_cast<const unsigned char*>(job.bytes.data()), job.bytes.size(), job.image);
+  if (job.readable) {
+    job.colors = sample_colors(job.image);
   }
-  unloadData();
-  image = std::move(loaded);
-  format = fmt;
-  buf.str(bytes);
+}
+
+IMAGE_LOAD imageController::update() {
+  if (pending != nullptr && pending->done) {
+    finish_load();
+  }
+  return std::exchange(outcome, IMAGE_LOAD::NONE);
+}
+
+void imageController::finish_load() {
+  if (pending == nullptr) {
+    return;
+  }
+  pending->worker.join();
+  const std::unique_ptr<load_job> job = std::move(pending);
+  if (job->readable) {
+    show(*job);
+  }
+  if (job->from_path) {
+    outcome = job->readable ? IMAGE_LOAD::OPENED : IMAGE_LOAD::FAILED;
+  }
+}
+
+void imageController::cancel_load() {
+  if (pending != nullptr) {
+    pending->worker.join();
+    pending.reset();
+  }
+}
+
+void imageController::show(load_job& job) {
+  clear_image();
+  image = std::move(job.image);
+  format = job.format;
+  file_bytes = std::move(job.bytes);
+  rawPixelData = std::move(job.colors.points);
+  meanV = job.colors.mean_value;
+  numColors = job.colors.unique_count;
+
+  imageTex = ctr.gfx.load_texture(image.width, image.height, image.pixels.get());
+  image.pixels.reset();
+  isLoaded = true;
+
+  if (!job.from_path) {
+    position = job.placement.position;
+    scale = job.placement.scale;
+    defaultScale = job.placement.default_scale;
+    return;
+  }
 
   // find default scale
   if (image.width > ctr.getWidth() || image.height > ctr.getHeight()) {
     scale = 1.0 / max((double)image.width / ctr.getWidth(), (double)image.height / ctr.getHeight());
     defaultScale = scale;
   }
-
-  meanV = 0;
-  numColors = 0;
-
   ctr.renderSheet ? position = {0, static_cast<float>(ctr.topHeight)} : position = {0, 0};
-
-  imageTex = ctr.gfx.load_texture(image.width, image.height, image.pixels.data());
-
-  isLoaded = true;
-
-  createRawData();
-  return true;
 }
 
 void imageController::unloadData() {
+  cancel_load();
+  clear_image();
+}
+
+void imageController::clear_image() {
   if (isLoaded) {
     image = {};
     ctr.gfx.unload_texture(imageTex);
@@ -93,8 +150,7 @@ void imageController::unloadData() {
     rawPixelData.clear();
 
     format = IMAGE_NONE;
-    buf.str("");
-    buf.clear();
+    file_bytes.clear();
   }
 }
 
@@ -188,52 +244,33 @@ void imageController::changeScale(double scaleOffset) {
 
 vector<kMeansPoint> imageController::getRawData() { return rawPixelData; }
 
-void imageController::createRawData() {
-  rawPixelData.clear();
+imageController::color_sample imageController::sample_colors(const image_data& data) {
+  // steps of the R2 sequence, which spreads any number of points evenly
+  constexpr double step_x = 0.7548776662466927;
+  constexpr double step_y = 0.5698402909980532;
+  constexpr int sample_count = 4096;
 
-  // a small copy of nearest pixels is enough for the colors
-  constexpr int baseWidth = 100;
-  constexpr double max_height = 400;
-  const int copy_height =
-      std::clamp(static_cast<double>(baseWidth) * image.width / image.height, 1.0, max_height);
-  const auto nearest = [](int pos, int size, int copy_size) {
-    const int64_t step = (static_cast<int64_t>(size) << 16) / copy_size + 1;
-    return min(static_cast<int>(pos * step >> 16), size - 1);
-  };
+  color_sample result;
+  result.points.reserve(sample_count);
+  std::unordered_set<int> seen;
+  seen.reserve(sample_count);
 
-  vector<colorRGB> uniqueColors;
+  double x = 0.5;
+  double y = 0.5;
+  for (int i = 0; i < sample_count; i++) {
+    const int column = min(static_cast<int>(x * data.width), data.width - 1);
+    const int row = min(static_cast<int>(y * data.height), data.height - 1);
+    const unsigned char* pixel = data.pixels.get() + 4 * (static_cast<size_t>(row) * data.width + column);
+    x += step_x - (x + step_x >= 1);
+    y += step_y - (y + step_y >= 1);
 
-  auto exitCond = [&] {
-    meanV /= (baseWidth * copy_height);
-    numColors = uniqueColors.size();
-    // logQ("numC", numColors);
-  };
-
-  if (isLoaded) {
-    // use original image values to prevent effects from scaling
-    for (int x = 0; x < baseWidth; ++x) {
-      for (int y = 0; y < copy_height; ++y) {
-        if (uniqueColors.size() >= MAX_UNIQUE_COLORS) {
-          exitCond();
-          return;
-        }
-        const int source_x = nearest(x, image.width, baseWidth);
-        const int source_y = nearest(y, image.height, copy_height);
-        const unsigned char* pixel =
-            &image.pixels[4 * (static_cast<size_t>(source_y) * image.width + source_x)];
-        const colorRGB tmpColor = {(double)pixel[0], (double)pixel[1], (double)pixel[2]};
-        meanV += tmpColor.getHSV().v;
-        rawPixelData.push_back(kMeansPoint(tmpColor));
-
-        if (uniqueColors.size() < MAX_UNIQUE_COLORS &&
-            find(uniqueColors.begin(), uniqueColors.end(), tmpColor) == uniqueColors.end()) {
-          uniqueColors.push_back(tmpColor);
-        }
-      }
-    }
+    const colorRGB col = {(double)pixel[0], (double)pixel[1], (double)pixel[2]};
+    result.mean_value += col.getHSV().v / sample_count;
+    result.points.push_back(kMeansPoint(col));
+    seen.insert(pixel[0] << 16 | pixel[1] << 8 | pixel[2]);
   }
-
-  exitCond();
+  result.unique_count = seen.size();
+  return result;
 }
 
 double imageController::getMeanValue() { return meanV; }
