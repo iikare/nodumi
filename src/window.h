@@ -26,6 +26,11 @@ class window_controller {
   // borderless, at the size of the display the window is on
   void set_fullscreen(bool state);
   bool is_fullscreen() const;
+  // some window managers end fullscreen when a dialog opens, so call these before and after one
+  void hold_fullscreen();
+  void restore_fullscreen();
+  // whether the window is on its way back to fullscreen, for two seconds at most
+  bool is_restoring() const { return restore_end != 0; }
   void set_icon(int w, int h, unsigned char* pixels);
   void set_title(const string& title);
   // waits until it is dismissed
@@ -79,6 +84,7 @@ class window_controller {
   void count_frame();
   void drop_input();
   void resize_to(int w, int h);
+  void update_restore();
 
   SDL_Window* window = nullptr;
   SDL_GLContext context = nullptr;
@@ -94,6 +100,10 @@ class window_controller {
   bool fps_limited = true;
   bool idle = false;
   bool input_locked = false;
+  bool fullscreen_held = false;
+  bool restore_requested = false;
+  // 0 when not restoring
+  Uint64 restore_end = 0;
   double fixed_step = 0;
   Uint64 last_input = 0;
   Uint64 frame_ns = 0;

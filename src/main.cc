@@ -258,7 +258,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (ctr.save_video.pending()) {
+    // video frames keep the size the window starts with
+    if (ctr.save_video.pending() && !ctr.window.is_restoring()) {
       string video_path = ctr.save_video.getPath();
       ctr.save_video.reset();
       if (!any_of(getExtension(video_path), "mp4", "mkv")) {

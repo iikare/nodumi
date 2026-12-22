@@ -84,6 +84,34 @@ bool window_controller::is_fullscreen() const {
   return (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
+void window_controller::hold_fullscreen() { fullscreen_held = is_fullscreen() || is_restoring(); }
+
+void window_controller::restore_fullscreen() {
+  if (!fullscreen_held) {
+    return;
+  }
+  constexpr Uint64 max_wait = 2 * SDL_NS_PER_SECOND;
+  fullscreen_held = false;
+  restore_requested = false;
+  restore_end = SDL_GetTicksNS() + max_wait;
+}
+
+void window_controller::update_restore() {
+  if (restore_end == 0) {
+    return;
+  }
+  SDL_Rect bounds = {};
+  SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &bounds);
+  const bool restored = is_fullscreen() && width == bounds.w && height == bounds.h;
+  if (restored || SDL_GetTicksNS() > restore_end) {
+    restore_end = 0;
+  }
+  else if (!is_fullscreen() && !restore_requested) {
+    restore_requested = true;
+    set_fullscreen(true);
+  }
+}
+
 void window_controller::set_icon(int w, int h, unsigned char* pixels) {
   SDL_Surface* icon = SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels, w * 4);
   SDL_SetWindowIcon(window, icon);
@@ -99,9 +127,11 @@ void window_controller::wake() {
 void window_controller::set_title(const string& title) { SDL_SetWindowTitle(window, title.c_str()); }
 
 void window_controller::show_error(const string& message) {
+  hold_fullscreen();
   if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, SDL_GetWindowTitle(window), message.c_str(), window)) {
     logW(LL_WARN, "unable to show message box:", SDL_GetError());
   }
+  restore_fullscreen();
 }
 
 void window_controller::set_cursor(SDL_SystemCursor shape) {
@@ -205,6 +235,7 @@ void window_controller::read_events() {
     last_input = SDL_GetTicksNS();
     handle_event(event);
   }
+  update_restore();
 
   const bool* key_state = SDL_GetKeyboardState(nullptr);
   std::copy_n(key_state, static_cast<int>(SDL_SCANCODE_COUNT), keys_down);

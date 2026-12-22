@@ -7,6 +7,7 @@ void ioController::dialog(const string& file_name) {
     return;
   }
   dialog_open = true;
+  ctr.window.hold_fullscreen();
 
   if (working_dir.empty()) {
     char* cwd = SDL_GetCurrentDirectory();
@@ -41,6 +42,7 @@ void ioController::update() {
   }
   answered = false;
   dialog_open = false;
+  ctr.window.restore_fullscreen();
 
   if (!error.empty()) {
     logW(LL_WARN, "unable to open file dialog:", error);
