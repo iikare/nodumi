@@ -45,7 +45,9 @@ int main(int argc, char* argv[]) {
   // program-wide variables
 
   // scaling settings, zoom in pixels per time unit
-  double zoomLevel = 0.125 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+  double note_zoom = 0.125 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+  // cells are harder to follow than notes
+  double voronoi_zoom = note_zoom / 2;
   // song time passed per second an arrow key is held
   constexpr double nav_speed = 1.8 * UNIT_TPS;
   constexpr double nav_speed_fast = 18 * UNIT_TPS;
@@ -68,6 +70,9 @@ int main(int argc, char* argv[]) {
   int songTimeType = SONGTIME_ABSOLUTE;
   int tonicOffset = 0;
   int displayMode = DISPLAY_BAR;
+  const auto find_zoom = [&]() -> double& {
+    return displayMode == DISPLAY_VORONOI ? voronoi_zoom : note_zoom;
+  };
 
   double nowLineX = ctr.getWidth() / 2.0f;
 
@@ -97,13 +102,13 @@ int main(int argc, char* argv[]) {
     return (ctr.is_playing() || ctr.getLiveState()) && ctr.option.get(OPTION::SMOOTH_EDGES);
   };
   const auto find_scroll = [&]() {
-    const double scroll = ctr.timeOffset * zoomLevel;
+    const double scroll = ctr.timeOffset * find_zoom();
     return is_scroll_smooth() ? scroll : round(scroll);
   };
-  const auto convertSSX = [&](double value) { return nowLineX + value * zoomLevel - find_scroll(); };
+  const auto convertSSX = [&](double value) { return nowLineX + value * find_zoom() - find_scroll(); };
   // for what falls on the same pixel, which has to stay the same while scrolling
   const auto find_column = [&](double value) {
-    return static_cast<int>(lround(nowLineX + value * zoomLevel - round(ctr.timeOffset * zoomLevel)));
+    return static_cast<int>(lround(nowLineX + value * find_zoom() - round(ctr.timeOffset * find_zoom())));
   };
 
   const auto convertSSY = [&](int value) {
@@ -112,10 +117,10 @@ int main(int argc, char* argv[]) {
   };
 
   // zoom as shown, in pixels per 1 / ZOOM_TPS seconds
-  const auto shown_zoom = [&]() { return zoomLevel * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
+  const auto shown_zoom = [&]() { return find_zoom() * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
 
   // inverse of convertSSX
-  const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / zoomLevel; };
+  const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / find_zoom(); };
 
   // index ranges of notes within some pixels of the screen, live notes are all included
   const auto find_near_notes = [&](double margin) {
@@ -207,7 +212,8 @@ int main(int argc, char* argv[]) {
       if (ctr.open_file.pending()) {
         const fileType loaded =
             ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
+                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
+                     nowLineX);
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
@@ -262,7 +268,8 @@ int main(int argc, char* argv[]) {
       }
       else {
         ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                 colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
+                 colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
+                 nowLineX);
       }
     }
 
@@ -393,7 +400,7 @@ int main(int argc, char* argv[]) {
               continue;
             }
             const float cY = convertSSY(notes[i].y) + cH / 2;
-            const float cW = notes[i].duration * zoomLevel < 1 ? 1 : notes[i].duration * zoomLevel;
+            const float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
             const bool sounding = is_sounding(i);
             bool on = sounding;
 
@@ -445,7 +452,7 @@ int main(int argc, char* argv[]) {
       const int maxMeasureSpacing = 5 * line_width;
       // the widest number or a hover box can reach the screen from just outside it
       const double measure_left = -measureSpacing - 8;
-      const auto& numbered = stream.find_numbered_measures(zoomLevel, measureSpacing + 10);
+      const auto& numbered = stream.find_numbered_measures(find_zoom(), measureSpacing + 10);
       for (unsigned int i = stream.find_first_measure(inverse_ssx(measure_left)); i < stream.measureMap.size();
            i++) {
         float measureLineOpacityRatio = 0.5;
@@ -570,7 +577,7 @@ int main(int argc, char* argv[]) {
     // drawn behind the notes, from emitters they added last frame
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
-      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0,
+      ctr.particle.update(moving, moving ? find_zoom() * UNIT_TPS : 0,
                           displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
       ctr.particle.render();
     }
@@ -628,7 +635,7 @@ int main(int argc, char* argv[]) {
 
         float cX = convertSSX(notes[i].x);
         float cY = convertSSY(notes[i].y);
-        float cW = notes[i].duration * zoomLevel < 1 ? 1 : notes[i].duration * zoomLevel;
+        float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
         float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
 
         switch (displayMode) {
@@ -887,7 +894,7 @@ int main(int argc, char* argv[]) {
               // logQ(ctr.timeOffset, (linePositions[j+1], linePositions[j+2]));
               if (ringDist <= ringLimit && ringDist > 0.008 * UNIT_TPS) {
                 unsigned int noteLen =
-                    notes[lp[j].idx].duration * zoomLevel < 1 ? 1 : notes[lp[j].idx].duration * zoomLevel;
+                    notes[lp[j].idx].duration * find_zoom() < 1 ? 1 : notes[lp[j].idx].duration * find_zoom();
                 noteLen = noteLen ? 32 - countl_zero(noteLen) : 0;
                 double ringRad = floatLERP(6, 5 * noteLen, ringRatio, INT_ILINEAR);
 
@@ -1273,7 +1280,8 @@ int main(int argc, char* argv[]) {
         }
         if (ctr.getFileType() == FILE_MKI) {
           ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                   measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
+                   measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
+                   nowLineX);
           break;
         }
         [[fallthrough]];
@@ -1318,10 +1326,12 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::LIVEPLAY:
         if (midiMenu.isContentLabel("MIDI_MENU_ENABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          zoomLevel *= 3;
+          note_zoom *= 3;
+          voronoi_zoom *= 3;
         }
         else if (midiMenu.isContentLabel("MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          zoomLevel *= 1.0 / 3.0;
+          note_zoom /= 3;
+          voronoi_zoom /= 3;
         }
         midiMenu.swapLabel("MIDI_MENU_ENABLE_LIVE_PLAY", "MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY);
         ctr.toggleLivePlay();
@@ -1374,18 +1384,18 @@ int main(int argc, char* argv[]) {
         const float wheel = ctr.window.get_wheel();
         // same limits as with the keys
         if (wheel > 0 ? shown_zoom() < 1.2 : shown_zoom() > 0.00001) {
-          zoomLevel *= pow(notch, wheel);
+          find_zoom() *= pow(notch, wheel);
         }
         break;
       }
       case ACTION::NAV_ZOOM_IN:
         if (shown_zoom() > 0.00001) {
-          zoomLevel *= (ctr.pendingActionValue ? 0.9 : 0.75);
+          find_zoom() *= (ctr.pendingActionValue ? 0.9 : 0.75);
         }
         break;
       case ACTION::NAV_ZOOM_OUT:
         if (shown_zoom() < 1.2) {
-          zoomLevel *= 1.0 / (ctr.pendingActionValue ? 0.9 : 0.75);
+          find_zoom() *= 1.0 / (ctr.pendingActionValue ? 0.9 : 0.75);
         }
         break;
       case ACTION::NAV_HOME:

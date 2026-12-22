@@ -445,7 +445,8 @@ origin of a Voronoi cell, colored after its note, and marked with a smooth dot s
 within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
 Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
 shown, and zooming far out remains smooth. Measure lines and numbers are drawn inverted over the cells, so they stay
-visible on any cell color. Image backgrounds cannot be seen when using this visualization.
+visible on any cell color. Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
+display modes, and slower by default.
 This is an \textsc{Other} display mode.
 
 \subsubsection{Loop}
@@ -795,7 +796,8 @@ The MKI format is defined as follows:
   \mi{0x0B[3:0]}                  & Tonic Offset \\
   \mi{0x0C-0x0F}			            & \mi{[reserved]} \\
   \mi{0x10-0x2F}			            & User Preferences (see below) \\
-  \mi{0x30-0x3F}			            & \mi{[reserved]} \\
+  \mi{0x30-0x33}			            & Voronoi Zoom (float, zero in older files) \\
+  \mi{0x34-0x3F}			            & \mi{[reserved]} \\
   \mi{0x40-0x43}                  & Zoom (float) \\
   \mi{0x44-0x57}                  & Image Metadata (zero if no image) \\
   \mi{0x58-0x9F}                  & Tonic Color Data \\

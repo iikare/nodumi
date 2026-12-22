@@ -1017,8 +1017,8 @@ bool find_mki_midi(const string& bytes, string& midi_bytes) {
 
 fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage, bool& showKey,
                           bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
-                          int& displayMode, int& songTimeType, int& tonicOffset, double& zoomLevel,
-                          double& nowLineX) {
+                          int& displayMode, int& songTimeType, int& tonicOffset, double& note_zoom,
+                          double& voronoi_zoom, double& nowLineX) {
   auto start = std::chrono::high_resolution_clock::now();
   const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
 
@@ -1254,25 +1254,32 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     // 0x29-0x2F - reserved
     readUntil(0x2F);
 
-    // 0x30-0x3F - reserved
+    const auto read_zoom = [&](double& zoom) {
+      char zoom_bytes[sizeof(float)] = {0};
+      for (char& zoom_byte : zoom_bytes) {
+        readByte();
+        zoom_byte = byteBuf;
+      }
+      float saved_zoom = 0;
+      std::memcpy(&saved_zoom, zoom_bytes, sizeof(saved_zoom));
+      constexpr float max_zoom = 1000;
+      if (saved_zoom > 0 && saved_zoom < max_zoom) {
+        zoom = saved_zoom * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+        return true;
+      }
+      return false;
+    };
+
+    // 0x30-0x33 - DISPLAY_VORONOI zoom level (4 byte float), 0 in older files
+    const bool has_voronoi_zoom = read_zoom(voronoi_zoom);
+
+    // 0x34-0x3F - reserved
     readUntil(0x3F);
 
     // 0x40-0x43 - zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds
-    char zoomBuf[4] = {0};
-    for (int i = 0; i < 4; ++i) {
-      readByte();
-      // debugByte();
-      zoomBuf[i] = byteBuf;
+    if (read_zoom(note_zoom) && !has_voronoi_zoom && displayMode == DISPLAY_VORONOI) {
+      voronoi_zoom = note_zoom;
     }
-
-    const float saved_zoom = *(reinterpret_cast<float*>(zoomBuf));
-    constexpr float max_zoom = 1000;
-    if (saved_zoom > 0 && saved_zoom < max_zoom) {
-      zoomLevel = saved_zoom * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
-    }
-    // logQ("READ ZOOMLEVEL", zoomLevel);
-
-    // logQ(zoomLevel);
 
     // position need not exceed 16 bits
     // 0x44-0x45 - image position (x)
@@ -1463,7 +1470,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
 bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
-                      int tonicOffset, double zoomLevel, double nowLineX) {
+                      int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX) {
   std::error_code error;
   // a link keeps pointing at the saved file
   std::filesystem::path target = std::filesystem::canonical(path, error);
@@ -1658,13 +1665,15 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x29-0x2F - reserved
   writeUntil(0x2F);
 
-  // 0x30-0x3F - reserved
+  constexpr double zoom_scale = UNIT_TPS / static_cast<double>(ZOOM_TPS);
+  // 0x30-0x33 - DISPLAY_VORONOI zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds
+  writeByte(static_cast<float>(voronoi_zoom * zoom_scale));
+
+  // 0x34-0x3F - reserved
   writeUntil(0x3F);
 
   // 0x40-0x43 - zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds
-  float zlf = static_cast<float>(zoomLevel * (UNIT_TPS / static_cast<double>(ZOOM_TPS)));
-  // logQ(static_cast<float>(zoomLevel));
-  writeByte(zlf);
+  writeByte(static_cast<float>(note_zoom * zoom_scale));
 
   // position need not exceed 16 bits
   // 0x44-0x45 - image position (x)
