@@ -1793,7 +1793,25 @@ void sheetController::place_rests(sheetMeasure& dm) {
     for (int part = 0; part < part_count; ++part) {
       const int stave = part_stave(part);
       const int type = cd.rests[part];
-      if (type < 0 || !dm.two_voice[stave] || cd.rest_shared[stave]) {
+      if (type < 0) {
+        continue;
+      }
+      if (!dm.two_voice[stave] || cd.rest_shared[stave]) {
+        // a stave's only rest moves outwards past notes of the other stave
+        const bool treble = stave == STAVE_TREBLE;
+        const stem_group& near = cd.groups[find_part(find_other_stave(stave), treble ? 0 : 1)];
+        const stem_group& far = cd.groups[find_part(find_other_stave(stave), treble ? 1 : 0)];
+        const stem_group& other = near.empty() ? far : near;
+        for (int step = 0; !other.empty() && step < rest_shift_max; ++step) {
+          const float y = find_rest_y(type, stave, cd.rest_shift[part]);
+          const bool clear =
+              treble ? y + find_rest_extent(type, true) <= findStaveY(other.hi, STAVE_BASS) - head_half
+                     : y - find_rest_extent(type, false) >= findStaveY(other.lo, STAVE_TREBLE) + head_half;
+          if (clear) {
+            break;
+          }
+          cd.rest_shift[part] += treble ? 2 : -2;
+        }
         continue;
       }
 
@@ -1814,6 +1832,13 @@ void sheetController::place_rests(sheetMeasure& dm) {
 
       // a rest with no room, or only room out in the gap between the staves, is left out
       const float y = find_rest_y(type, stave, shift);
+      for (int voice = 0; voice < 2; ++voice) {
+        const int near = find_other_stave(stave);
+        const stem_group& g = cd.groups[find_part(near, voice)];
+        clear =
+            clear && (g.empty() || y + find_rest_extent(type, true) <= findStaveY(g.hi, near) - head_half ||
+                      y - find_rest_extent(type, false) >= findStaveY(g.lo, near) + head_half);
+      }
       const bool in_gap = stave == STAVE_TREBLE ? !upper && y + find_rest_extent(type, true) > findStaveY(-3, stave)
                                                 : upper && y - find_rest_extent(type, false) < findStaveY(3, stave);
       if (!clear || in_gap) {
@@ -2372,6 +2397,35 @@ int sheetController::place_accidentals(vector<sheetNote*>& marked) {
   return width;
 }
 
+int sheetController::step_past_accidentals(vector<sheetNote*> (&marked)[2], const int (&marks_left)[2]) {
+  // those of the bass stave move left together until they clear those of the treble stave between the staves
+  int step = 0;
+  for (bool moved = true; moved;) {
+    moved = false;
+    for (const sheetNote* a : marked[STAVE_TREBLE]) {
+      for (const sheetNote* b : marked[STAVE_BASS]) {
+        const int symbol_a = getAccType(a->displayAcc);
+        const int symbol_b = getAccType(b->displayAcc);
+        const int y_a = findStaveY(a->sheet_y, STAVE_TREBLE);
+        const int y_b = findStaveY(b->sheet_y, STAVE_BASS);
+        const int x_a = marks_left[STAVE_TREBLE] + a->acc_x;
+        const int x_b = marks_left[STAVE_BASS] + b->acc_x + step;
+        const int end_a = x_a + getSymbolWidth(symbol_a) + acc_gap;
+        const bool apart = y_a + find_acc_depth(symbol_a) <= y_b - find_acc_height(symbol_b) ||
+                           y_b + find_acc_depth(symbol_b) <= y_a - find_acc_height(symbol_a);
+        if (!apart && x_b < end_a && x_b + getSymbolWidth(symbol_b) + acc_gap > x_a) {
+          step += end_a - x_b;
+          moved = true;
+        }
+      }
+    }
+  }
+  for (sheetNote* b : marked[STAVE_BASS]) {
+    b->acc_x += step;
+  }
+  return step;
+}
+
 void sheetController::find_chord_widths(sheetMeasure& dm) {
   const int head = getSymbolWidth(SYM_HEAD_STD);
 
@@ -2381,6 +2435,21 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
 
     int left = 0;
     int right = 0;
+
+    // notes of the bass stave step right of those of the treble stave on the same height
+    vector<sheetNote*> marked[2];
+    int marks_left[2] = {0, 0};
+    int cross_shift = 0;
+    for (const sheetNote* n : c) {
+      for (const sheetNote* m : c) {
+        const bool drawn = n->visible && m->visible && !n->out_of_bounds && !m->out_of_bounds;
+        if (drawn && n->stave == STAVE_TREBLE && m->stave == STAVE_BASS &&
+            std::abs(findStaveY(n->sheet_y, STAVE_TREBLE) - findStaveY(m->sheet_y, STAVE_BASS)) <
+                ctr.barWidth - 1) {
+          cross_shift = head;
+        }
+      }
+    }
 
     for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
       stem_group& upper = cd.groups[find_part(stave, 0)];
@@ -2400,6 +2469,7 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
       }
 
       // a lower voice reaching the upper one steps right, so their stems line up between the heads
+      upper.shift = stave == STAVE_BASS ? cross_shift : 0;
       lower.shift = 0;
       if (!upper.empty() && !lower.empty() && upper.lo - lower.hi <= 1) {
         const int upper_right = upper.flipped && upper.dir != FLAG_DOWN ? head + upper.head_width : upper.head_width;
@@ -2410,22 +2480,26 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
           lower.shift += voice_cross_gap;
         }
       }
+      lower.shift += upper.shift;
 
       // accidentals of both voices go leftwards from the outer notes inwards, each as close as the others
       // allow
-      vector<sheetNote*> marked;
       for (unsigned int i = 0; i < c.size(); ++i) {
         if (c[i]->visible && !c[i]->out_of_bounds && c[i]->stave == stave && has_acc(c[i])) {
-          marked.push_back(c[i]);
+          marked[stave].push_back(c[i]);
         }
       }
-      const int acc_width = place_accidentals(marked);
+      int acc_width = place_accidentals(marked[stave]);
 
       int stave_left = 0;
       for (const stem_group* g : {&upper, &lower}) {
         if (!g->empty() && g->flipped && g->dir == FLAG_DOWN) {
           stave_left = std::max(stave_left, head - g->shift);
         }
+      }
+      marks_left[stave] = stave_left;
+      if (stave == STAVE_BASS && acc_width > 0) {
+        acc_width += step_past_accidentals(marked, marks_left);
       }
       if (acc_width > 0) {
         left = std::max(left, stave_left + accSpacing + acc_width);
@@ -2449,8 +2523,8 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
         if (g.dots > 0) {
           g.dot_x = g_right + dotSpacing;
           // the upper voice's dots also step past a lower voice moved in beside them
-          if (part_voice(part) == 0 && lower.shift > 0) {
-            g.dot_x = std::max(g.dot_x, lower.shift + lower.head_width + dotSpacing);
+          if (part_voice(part) == 0 && lower.shift > upper.shift) {
+            g.dot_x = std::max(g.dot_x, lower.shift - upper.shift + lower.head_width + dotSpacing);
           }
           g_right = g.dot_x + find_dots_width(g.dots);
         }
@@ -3396,9 +3470,9 @@ int sheetController::find_dot_x(const sheetMeasure& dm, int ch, int part, const 
   }
   if (part_voice(part) == 0) {
     const stem_group& lower = dm.s_chordData[ch].groups[part + 1];
-    for (int i = lower.first; lower.shift > 0 && i <= lower.last; ++i) {
+    for (int i = lower.first; lower.shift > g.shift && i <= lower.last; ++i) {
       if (in_part(c[i], part + 1) && near_row(c[i])) {
-        right = std::max(right, lower.shift + lower.head_width);
+        right = std::max(right, lower.shift - g.shift + lower.head_width);
       }
     }
   }
@@ -3628,12 +3702,14 @@ void sheetController::draw_group_glyphs(const sheetMeasure& dm, int ch, int part
     }
   }
   if (g.staccato && g.has_stem()) {
-    draw_staccato(g, stave, anchor);
+    draw_staccato(dm, ch, part);
   }
 }
 
-void sheetController::draw_staccato(const stem_group& g, int stave, int anchor) {
-  // on the side of the noteheads, in the middle of a space
+void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
+  // on the side of the noteheads, in the middle of a space, unless notes of another part are there
+  const stem_group& g = dm.s_chordData[ch].groups[part];
+  const int stave = part_stave(part);
   const bool above = g.dir == FLAG_DOWN;
   const int sheet_y = above ? g.hi : g.lo;
   const int steps = sheet_y % 2 == 0 && find_ledger_count(sheet_y, stave) == 0 ? 3 : 2;
@@ -3642,7 +3718,12 @@ void sheetController::draw_staccato(const stem_group& g, int stave, int anchor) 
   if (y - size < find_sheet_top() || y + size > find_sheet_bottom()) {
     return;
   }
-  const float x = anchor + (g.head_width - size) / 2;
+  for (const sheetNote* n : dm.chords[ch].second) {
+    if (n->visible && !n->out_of_bounds && std::abs(findStaveY(n->sheet_y, n->stave) - y) < ctr.barWidth) {
+      return;
+    }
+  }
+  const float x = chord_x[ch] + g.shift + (g.head_width - size) / 2;
   drawSymbol(SYM_DOT, fSize, x, y - glyph_baseline, ctr.bgSheetNote);
   add_obstacle(x, x + size, y - size / 2, y + size / 2);
 }
@@ -3857,6 +3938,21 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
   };
   const float edge_top = find_sheet_top() + half;
   const float edge_bottom = find_sheet_bottom() - half;
+  const auto meets_other_stave = [&](float x, float y) {
+    for (int ch = mark.first; ch <= mark.last; ++ch) {
+      for (int voice = 0; voice < 2; ++voice) {
+        const int part = find_part(find_other_stave(stave), voice);
+        const reach& ink = part_reach[ch][part];
+        const bool beside =
+            std::abs(chord_x[ch] + head_width_exact / 2 - x) < (head_width_exact + text_w) / 2;
+        if (beside && !dm.s_chordData[ch].groups[part].empty() && ink.top < y + half &&
+            ink.bottom > y - half) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
 
   if (mark.beam >= 0) {
     const beam_group& beam = dm.beams[mark.beam];
@@ -3867,9 +3963,11 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
     const float out = tuplet_pad + half + std::abs(line.slope) * text_w / 2;
     const float beam_y = line.y0 + line.slope * (x - line.x0);
     const float y = std::clamp(mark.up ? beam_y - out : beam_y + out, edge_top, edge_bottom);
-    draw_number(x, y);
-    claim(y - half, y + half);
-    return;
+    if (!meets_other_stave(x, y)) {
+      draw_number(x, y);
+      claim(y - half, y + half);
+      return;
+    }
   }
 
   // the bracket follows its outer notes, moved out until it clears those between
@@ -3914,7 +4012,7 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
     return bracket{y0, slope, up ? std::min(y0, y1) - half : std::max(y0, y1) + half};
   };
 
-  bool up = mark.up;
+  bool up = mark.beam >= 0 ? !mark.up : mark.up;
   bracket line = place(up);
   // a mark that leaves the sheet or meets the other stave goes to the other side when there is room
   const auto fits = [&](const bracket& b, bool above) {

@@ -257,6 +257,7 @@ class sheetController {
   float find_sheet_top() const;
   float find_sheet_bottom() const;
   int place_accidentals(vector<sheetNote*>& marked);
+  int step_past_accidentals(vector<sheetNote*> (&marked)[2], const int (&marks_left)[2]);
   void find_chord_widths(sheetMeasure& dm);
   void find_spacing(sheetMeasure& dm);
   int find_measure_fixed(int measureNum, bool includeSig);
@@ -274,7 +275,7 @@ class sheetController {
   int find_acc_height(const int symbol);
   int find_acc_depth(const int symbol);
   void draw_group_shapes(const sheetMeasure& dm, int ch, int part, int measure_x);
-  void draw_staccato(const stem_group& g, int stave, int anchor);
+  void draw_staccato(const sheetMeasure& dm, int ch, int part);
   void draw_group_glyphs(const sheetMeasure& dm, int ch, int part);
   int find_head_x(const stem_group& g, const sheetNote* n, int anchor);
   int find_flag_y(const stem_group& g, int stave, float top, float bottom);

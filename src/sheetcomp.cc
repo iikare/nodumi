@@ -351,8 +351,18 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
           continue;
         }
         const int room = next - pos;
-        const int held = units > room || played ? find_held(units, room) : find_written(pos, units, room);
-        const note_value value = find_exact_value(held);
+        int held = units > room || played ? find_held(units, room) : find_written(pos, units, room);
+        note_value value = find_exact_value(held);
+        // or as long as one value can be
+        for (const note_value& v : note_values) {
+          if (value.type == NOTE_NONE && held > units && v.dots <= 1 && v.count * unit_64th < held) {
+            value = v;
+          }
+        }
+        if (value.count * unit_64th < min(units, held)) {
+          continue;
+        }
+        held = value.count * unit_64th;
         if (held != units && value.type != NOTE_NONE) {
           n->staccato = !played && !n->tie_in && held == note_units[NOTE_8] && 2 * units <= held;
           n->display_type = value.type;
@@ -815,7 +825,33 @@ void sheetMeasure::find_tuplet_marks() {
       mark.up = one_beam                      ? beams[mark.beam].dir == FLAG_UP
                 : two_voice[part_stave(part)] ? part_voice(part) == 0
                                               : ups > 0 || (ups == 0 && top_stave);
+      // marks of one voice over the same notes become one
+      const auto same = std::ranges::find_if(tuplet_marks, [&](const tuplet_mark& m) {
+        return m.part == part && m.number == mark.number && m.beam < 0 && mark.beam < 0 &&
+               m.last > mark.first && m.first < mark.last;
+      });
+      if (same != tuplet_marks.end()) {
+        same->first = std::min(same->first, mark.first);
+        same->last = std::max(same->last, mark.last);
+        continue;
+      }
       tuplet_marks.push_back(mark);
+    }
+  }
+
+  // only one of two marks at once goes between the staves
+  for (tuplet_mark& a : tuplet_marks) {
+    for (tuplet_mark& b : tuplet_marks) {
+      if (part_stave(a.part) != STAVE_TREBLE || part_stave(b.part) != STAVE_BASS || a.up || !b.up ||
+          a.first > b.last || b.first > a.last) {
+        continue;
+      }
+      if (b.beam < 0 && !two_voice[STAVE_BASS]) {
+        b.up = false;
+      }
+      else if (a.beam < 0 && !two_voice[STAVE_TREBLE]) {
+        a.up = true;
+      }
     }
   }
 }
