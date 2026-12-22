@@ -417,17 +417,23 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    int lastMeasureNum = 0;
     double measureSpacing = measureTextEx(to_string(stream.measureMap.size() - 1)).x;
     int last_line_column = std::numeric_limits<int>::min();
 
     if (measureLine || measureNumber) {
       constexpr int maxMeasureSpacing = 5;
-      for (unsigned int i = 0; i < stream.measureMap.size(); i++) {
+      // the widest number or a hover box can reach the screen from just outside it
+      const double measure_left = -measureSpacing - 8;
+      const auto& numbered = stream.find_numbered_measures(zoomLevel, measureSpacing + 10);
+      for (unsigned int i = stream.find_first_measure(inverse_ssx(measure_left)); i < stream.measureMap.size();
+           i++) {
         float measureLineWidth = 1;
         float measureLineOpacityRatio = 0.5;
         int measureLineY = ctr.menuHeight + (ctr.renderSheet ? ctr.barHeight : 0);
         double measureLineX = convertSSX(stream.measureMap[i].getLocation());
+        if (measureLineX >= ctr.getWidth() + 4) {
+          break;
+        }
         double line_ratio = 1.0;
         if (i && i + 1 < stream.measureMap.size()) {
           double m_space = convertSSX(stream.measureMap[i + 1].getLocation()) - measureLineX;
@@ -436,10 +442,7 @@ int main(int argc, char* argv[]) {
           }
         }
 
-        // the widest number or a hover box can reach the screen from just outside it
-        bool measure_visible = measureLineX > -measureSpacing - 8 && measureLineX < ctr.getWidth() + 4;
-
-        if (measureLine && measure_visible) {
+        if (measureLine) {
           if (pointInBox(getMousePosition(),
                          {int(measureLineX - 3), measureLineY, 6, ctr.getHeight() - measureLineY}) &&
               !hoverType.containsLastFrame(HOVER_MENU) && !hoverType.contains(HOVER_DIALOG, HOVER_MEASURE)) {
@@ -463,14 +466,7 @@ int main(int argc, char* argv[]) {
         }
 
         if (measureNumber) {
-          double lastMeasureLocation = convertSSX(stream.measureMap[lastMeasureNum].getLocation());
-          if (!i || lastMeasureLocation + measureSpacing + 10 < measureLineX) {
-            // which numbers fit depends on every one before, so off-screen ones still count here
-            lastMeasureNum = i;
-            if (!measure_visible) {
-              continue;
-            }
-
+          if (std::binary_search(numbered.begin(), numbered.end(), i)) {
             // measure number / song time + key sig collision detection
             vec2 songInfoSize = {0, 0};
             switch (songTimeType) {

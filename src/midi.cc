@@ -79,17 +79,34 @@ int midi::findMeasure(double offset) const {
     // logQ("bad offset", offset);
     return 0;
   }
-  if (measureMap[measureMap.size() - 1].getLocation() < offset) {
-    return measureMap.size();
+  const auto next =
+      std::upper_bound(measureMap.begin(), measureMap.end(), offset,
+                       [](double value, const measureController& m) { return value < m.getLocation(); });
+  return std::distance(measureMap.begin(), next);
+}
+
+unsigned int midi::find_first_measure(double left) const {
+  const auto first =
+      std::lower_bound(measureMap.begin(), measureMap.end(), left,
+                       [](const measureController& m, double value) { return m.getLocation() < value; });
+  return std::distance(measureMap.begin(), first);
+}
+
+const vector<unsigned int>& midi::find_numbered_measures(double zoom, double spacing) {
+  if (zoom != number_zoom || spacing != number_spacing || measureMap.size() < number_checked) {
+    numbered_measures.clear();
+    number_checked = 0;
+    number_zoom = zoom;
+    number_spacing = spacing;
   }
-  // requires a built measure map
-  for (unsigned int i = 0; i < measureMap.size() - 1; i++) {
-    if (measureMap[i].getLocation() <= offset && measureMap[i + 1].getLocation() > offset) {
-      return i + 1;
+  for (; number_checked < measureMap.size(); ++number_checked) {
+    if (numbered_measures.empty() ||
+        measureMap[numbered_measures.back()].getLocation() * zoom + spacing <
+            measureMap[number_checked].getLocation() * zoom) {
+      numbered_measures.push_back(number_checked);
     }
   }
-  // logW(LL_WARN, "invalid current measure at offset", offset);
-  return measureMap.size();
+  return numbered_measures;
 }
 
 void midi::addTimeSignature(double position, const timeSig& timeSignature) {
@@ -230,6 +247,8 @@ void midi::clear() {
   tracks.clear();
   trackHeightMap.clear();
   measureMap.clear();
+  numbered_measures.clear();
+  number_checked = 0;
   timeSignatureMap.clear();
   keySignatureMap.clear();
 

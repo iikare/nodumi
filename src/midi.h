@@ -70,6 +70,10 @@ class midi {
 
   const vector<lineData>& getLines() { return lines; }
   int findMeasure(double offset) const;
+  // index of the first measure at or after an offset
+  unsigned int find_first_measure(double left) const;
+  // indices of the measures whose numbers fit when they need some pixels between them
+  const vector<unsigned int>& find_numbered_measures(double zoom, double spacing);
 
   // index ranges of the notes near a span of time, only for loaded files
   vector<pair<int, int>> find_notes(double left, double right) const { return note_times.find(left, right); }
@@ -130,6 +134,12 @@ class midi {
 
   time_index note_times;
   time_index line_times;
+
+  // kept between frames, and extended as live measures arrive
+  vector<unsigned int> numbered_measures;
+  size_t number_checked = 0;
+  double number_zoom = 0;
+  double number_spacing = 0;
 
   int trackCount;
   bool single_track = false;
