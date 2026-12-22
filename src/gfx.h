@@ -81,12 +81,16 @@ class gfx_controller {
   void end_shader();
   // inverts what is under by the drawn color, and keeps the target's alpha
   void begin_invert_blend();
+  // colors already multiplied by their alpha, where less alpha adds light
+  void begin_premultiplied_blend();
   void end_blend();
   void begin_scissor(int x, int y, int width, int height);
   void end_scissor();
 
   void clear(const rgba& col);
   void flush();
+  // binds the vertex state again after drawing without the batch
+  void restore_state();
   // draws what is batched with a shader about to change
   void flush_shader(const shader_program& prog);
 

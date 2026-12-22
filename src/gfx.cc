@@ -13,6 +13,7 @@ namespace {
 
 constexpr blend_mode blend_alpha = {GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA,
                                     GL_ONE_MINUS_SRC_ALPHA};
+constexpr blend_mode blend_premultiplied = {GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA};
 constexpr blend_mode blend_invert = {GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE};
 
 }  // namespace
@@ -207,6 +208,8 @@ void gfx_controller::set_blend(const blend_mode& mode) {
 
 void gfx_controller::begin_invert_blend() { set_blend(blend_invert); }
 
+void gfx_controller::begin_premultiplied_blend() { set_blend(blend_premultiplied); }
+
 void gfx_controller::end_blend() { set_blend(blend_alpha); }
 
 void gfx_controller::begin_scissor(int x, int y, int width, int height) {
@@ -228,6 +231,11 @@ void gfx_controller::clear(const rgba& col) {
   vertex_count = 0;
   glClearColor(col.r / 255.0f, col.g / 255.0f, col.b / 255.0f, col.a / 255.0f);
   glClear(GL_COLOR_BUFFER_BIT);
+}
+
+void gfx_controller::restore_state() {
+  glBindVertexArray(vao);
+  glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
 }
 
 void gfx_controller::flush() {

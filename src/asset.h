@@ -19,18 +19,22 @@ class asset {
     this->data = data;
     this->dataLen = dataLen;
   }
-  asset(ASSET a, string b, unsigned char* data1, unsigned char* data2, vector<uniform> uniforms) {
+  // sources are empty for stages the shader doesn't have
+  asset(ASSET a, string b, const char* vertex, const char* fragment, const char* compute,
+        vector<uniform> uniforms) {
     assetType = a;
     assetName = b;
-    dataVS = data1;
-    dataFS = data2;
+    dataVS = vertex;
+    dataFS = fragment;
+    dataCS = compute;
     shaderUniforms = uniforms;
   }
 
   ASSET assetType;
   string assetName;
-  unsigned char* dataVS;
-  unsigned char* dataFS;
+  const char* dataVS = "";
+  const char* dataFS = "";
+  const char* dataCS = "";
   unsigned char* data;
   unsigned int dataLen;
   vector<uniform> shaderUniforms = {};

@@ -277,6 +277,11 @@ int main(int argc, char* argv[]) {
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
     const vector<note>& notes = ctr.getNotes();
+    // isOn is only set by live input
+    const auto is_sounding = [&](int i) {
+      return notes[i].isOn ||
+             (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration);
+    };
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
 
@@ -359,9 +364,8 @@ int main(int argc, char* argv[]) {
             }
             const float cY = convertSSY(notes[i].y) + cH / 2;
             const float cW = notes[i].duration * zoomLevel < 1 ? 1 : notes[i].duration * zoomLevel;
-            const bool sounding =
-                ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration;
-            bool on = notes[i].isOn || sounding;
+            const bool sounding = is_sounding(i);
+            bool on = sounding;
 
             // hovering a note flips its colors and selects it, as updateClickIndex does in the note loop
             const float radius = 1 + log2(cW + 1);
@@ -598,7 +602,7 @@ int main(int argc, char* argv[]) {
             const auto& col = cSet[colorID];
             const auto& col_inv = cSetInv[colorID];
 
-            if (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration) {
+            if (is_sounding(i)) {
               ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
             }
 
@@ -652,7 +656,7 @@ int main(int argc, char* argv[]) {
                 }
               }
 
-              if (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration) {
+              if (is_sounding(i)) {
                 ctr.particle.add_emitter(i, {nowLineX, ballY, 0, 0, col, col_inv});
               }
 
@@ -722,8 +726,7 @@ int main(int argc, char* argv[]) {
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              if (ctr.timeOffset >= notes[lp[j].idx].x &&
-                  ctr.timeOffset < notes[lp[j].idx].x + notes[lp[j].idx].duration) {
+              if (is_sounding(lp[j].idx)) {
                 ctr.particle.add_emitter(lp[j].idx, {convSS[0], convSS[1], 0, 0, col, col_inv});
               }
 
@@ -779,8 +782,7 @@ int main(int argc, char* argv[]) {
                             : convSS[2],
                     nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
                     3, col);
-                if (ctr.timeOffset >= notes[lp[j].idx].x &&
-                    ctr.timeOffset < notes[lp[j].idx].x + notes[lp[j].idx].duration) {
+                if (is_sounding(lp[j].idx)) {
                   ctr.particle.add_emitter(
                       lp[j].idx,
                       {nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
@@ -889,8 +891,7 @@ int main(int argc, char* argv[]) {
                     3, col);
               }
 
-              if (ctr.timeOffset >= notes[lp[j].idx].x &&
-                  ctr.timeOffset < notes[lp[j].idx].x + notes[lp[j].idx].duration) {
+              if (is_sounding(lp[j].idx)) {
                 ctr.particle.add_emitter(
                     lp[j].idx,
                     {noteOn ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
@@ -929,7 +930,7 @@ int main(int argc, char* argv[]) {
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              if (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration) {
+              if (is_sounding(i)) {
                 ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
               }
 
@@ -993,15 +994,9 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    // particle handling
     if (ctr.option.get(OPTION::PARTICLE)) {
-      if (!ctr.is_playing()) {
-        ctr.particle.end_emission();
-      }
-      else {
-        ctr.particle.process();
-      }
-      ctr.particle.render();
+      const bool moving = ctr.is_playing() || ctr.getLiveState();
+      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0);
     }
 
     switch (displayMode) {
@@ -1020,6 +1015,10 @@ int main(int argc, char* argv[]) {
 
           draw_target(ctr.shadow.buffer, {0, 0});
         }
+    }
+
+    if (ctr.option.get(OPTION::PARTICLE)) {
+      ctr.particle.render();
     }
 
     // menu bar rendering
@@ -2049,7 +2048,7 @@ int main(int argc, char* argv[]) {
     }
     ctr.window.set_cursor(cursor);
 
-    ctr.update(zoomLevel, nowLineX);
+    ctr.update(nowLineX);
   }
 
   ctr.unloadData();

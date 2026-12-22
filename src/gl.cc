@@ -6,7 +6,14 @@
 
 #define GL_DEFINE(type, name) type name = nullptr;
 GL_FUNCS(GL_DEFINE)
+GL_COMPUTE_FUNCS(GL_DEFINE)
 #undef GL_DEFINE
+
+namespace {
+
+bool has_compute = false;
+
+}  // namespace
 
 bool gl_load() {
   bool loaded = true;
@@ -18,7 +25,21 @@ bool gl_load() {
     loaded = false;                                            \
   }
   GL_FUNCS(GL_LOAD)
+  if (!loaded) {
+    return false;
+  }
+
+  int major = 0;
+  int minor = 0;
+  glGetIntegerv(GL_MAJOR_VERSION, &major);
+  glGetIntegerv(GL_MINOR_VERSION, &minor);
+  has_compute = major > 4 || (major == 4 && minor >= 3);
+  if (has_compute) {
+    GL_COMPUTE_FUNCS(GL_LOAD)
+  }
 #undef GL_LOAD
 
   return loaded;
 }
+
+bool gl_has_compute() { return has_compute; }

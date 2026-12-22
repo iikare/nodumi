@@ -169,7 +169,7 @@ You will also need the ALSA and JACK libraries (\mi{-lasound -ljack}). File dial
 For Windows systems, all dependencies are bundled into the executable. A reasonably modern OS is required (testing has
 only been done on Windows 10, but theoretically earlier Windows versions should be compatible).
 
-A GPU supporting OpenGL 3.3 or higher is required. A relatively modern CPU is desirable, but not necessary.
+A GPU supporting OpenGL 3.3 or higher is required. Particle effects require OpenGL 4.3. A relatively modern CPU is desirable, but not necessary.
 The performance demands of this application are low unless you wish to visualize very large MIDI files.
 The Voronoi rendering mode is the most demanding, but even integrated GPUs keep a high framerate in it.
 
@@ -271,6 +271,7 @@ A set of shortcuts (mostly) conforming to conventional norms are defined via the
   \mi{Ctrl-F}       					 														& Open File Info \\
   \mi{Ctrl-I}       					 														& Open Program Info \\
   \mi{F7}       					     														& Exit \\
+  \mi{Esc}   					 														& Close Menus and Dialogs, Clear Typed Keys \\
   \mi{Ctrl-Space}   					 														& Toggle Live Play Mode \\
   \mi{Space}   					 														      & Toggle Playback \\
   \mi{Tab}   					 														          & Open Preferences \\
@@ -858,10 +859,8 @@ To switch pages, click the boxes at the top or press \mi{1}, \mi{2} or \mi{3}.
 
 \subsection{Particle Emission}
 
-This option controls the particle system. Depending on the selected display mode, particles will be emitted from a 
-predefined location on a note-on event. In all cases, the location of the particle emission is related to the location of the
-displayed note. A pictorial example is provided in the 
-\textcolor{lcol}{\hyperref[sec:intro]{introduction}}.
+This option adds embers to sounding notes. Each note starts with a burst and keeps glowing while held; louder notes emit more
+embers. Embers drift along with the notes, and push and carry each other.
 
 \subsection{Dynamic Label Coloring}
 

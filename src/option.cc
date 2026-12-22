@@ -4,6 +4,7 @@
 #include "data.h"
 #include "define.h"
 #include "enum.h"
+#include "gl.h"
 
 optionController::optionController() {
   opts.resize(static_cast<int>(OPTION::NONE), 0);
@@ -66,6 +67,7 @@ void optionController::invert(OPTION opt) {
       ctr.rebuild_sheet();
       return;
     case OPTION::PARTICLE:
+      ctr.particle.clear();
       break;
     case OPTION::SCALE_VELOCITY:
       break;
@@ -108,6 +110,8 @@ bool optionController::invalid(OPTION opt) {
       return !get(OPTION::SHADOW);
     case OPTION::SHADOW_ANGLE:
       return !get(OPTION::SHADOW);
+    case OPTION::PARTICLE:
+      return !gl_has_compute();
     case OPTION::LEVEL_CONTROL_R:
       [[fallthrough]];
     case OPTION::LEVEL_CONTROL_G:

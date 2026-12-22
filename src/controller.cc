@@ -11,6 +11,7 @@
 
 #include "build_target.h"
 #include "define.h"
+#include "gl.h"
 #include "log.h"
 #include "menuctr.h"
 #include "voronoi.h"
@@ -78,6 +79,7 @@ bool controller::init(vector<asset>& assetSet) {
 
   updateResolution();
   shadow.init();
+  particle.init();
 
   // a resize before the first frame scales the now line from this width
   lastWidth = getWidth();
@@ -90,7 +92,7 @@ void controller::initData(const vector<asset>& assetSet) {
   const char* default_vs = "";
   for (const auto& item : assetSet) {
     if (item.assetType == ASSET::SHADER && item.assetName == DEFAULT_SHADER) {
-      default_vs = reinterpret_cast<const char*>(item.dataVS);
+      default_vs = item.dataVS;
     }
   }
 
@@ -125,6 +127,9 @@ void controller::initData(const vector<asset>& assetSet) {
         if (it == shaderMap.end()) {
           // asset not already loaded, so we should load it
 
+          if (item.dataCS[0] != '\0' && !gl_has_compute()) {
+            break;
+          }
           shaderData tmpShaderData(item, default_vs);
 
           // add to shader map for future reference
@@ -205,6 +210,7 @@ shaderData& controller::getShaderData(const string& shaderIdentifier) {
 
 void controller::unloadData() {
   video.close();
+  particle.unload();
   atlas.unload();
   for (auto& image : imageMap) {
     gfx.unload_texture(image.second);
@@ -229,6 +235,8 @@ controller::process(ACTION action) {
   pendingActionValue = -1;
   if (isKeyPressed(SDL_SCANCODE_ESCAPE)) {
     buffer.clear();
+    dialog.close();
+    menu.hide();
   }
 
   // do not overwrite pending event
@@ -414,7 +422,7 @@ void controller::popTextureMode() {
   }
 }
 
-void controller::update(double zoom, double& nowLineX) {
+void controller::update(double& nowLineX) {
   if (!programState) {
     return;
   }
@@ -438,8 +446,6 @@ void controller::update(double zoom, double& nowLineX) {
   updateKeyState();
   updateDimension(nowLineX);
   curMeasure = findCurrentMeasure(timeOffset);
-
-  particle.update(zoom);
 
   if (is_playing()) {
     runTime += window.get_frame_time();
@@ -483,6 +489,7 @@ bool controller::start_video(const string& path) {
     timeOffset = 0;
   }
   video_start = timeOffset;
+  particle.clear();
   run = true;
   window.set_fixed_step(1.0 / video_export::fps);
   return true;
@@ -1284,7 +1291,7 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
   fPath = path;
   fileOutput.load(file.message);
   fft.reset();
-  particle.end_emission();
+  particle.clear();
 
   debug_time(start, "load");
 }

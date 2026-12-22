@@ -423,6 +423,11 @@ void dialogController::invert_status(DIALOG d) {
 
 void dialogController::clear_status() { fill(dialog_status.begin(), dialog_status.end(), false); }
 
+void dialogController::close() {
+  end_process();
+  clear_status();
+}
+
 void dialogController::clear_invert_status(DIALOG d) {
   bool d_o = get_status(d);
   clear_status();

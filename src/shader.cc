@@ -20,16 +20,28 @@ unsigned int compile_stage(const string& name, unsigned int stage, const char* s
   glGetShaderiv(id, GL_INFO_LOG_LENGTH, &length);
   string message(length, '\0');
   glGetShaderInfoLog(id, length, nullptr, message.data());
-  logW(LL_WARN, name, stage == GL_VERTEX_SHADER ? "vertex" : "fragment",
-       "shader failed to compile:", message);
+  const char* stage_name = stage == GL_VERTEX_SHADER     ? "vertex"
+                           : stage == GL_FRAGMENT_SHADER ? "fragment"
+                                                         : "compute";
+  logW(LL_WARN, name, stage_name, "shader failed to compile:", message);
   glDeleteShader(id);
   return 0;
 }
 
-unsigned int link_program(const string& name, unsigned int vs, unsigned int fs) {
+// deletes the stages, returns 0 if one didn't compile
+unsigned int link_program(const string& name, const vector<unsigned int>& stages) {
+  if (std::find(stages.begin(), stages.end(), 0) != stages.end()) {
+    for (const unsigned int stage : stages) {
+      glDeleteShader(stage);
+    }
+    return 0;
+  }
   const unsigned int id = glCreateProgram();
-  glAttachShader(id, vs);
-  glAttachShader(id, fs);
+  for (const unsigned int stage : stages) {
+    glAttachShader(id, stage);
+    // freed along with the program
+    glDeleteShader(stage);
+  }
   glLinkProgram(id);
 
   int linked = GL_FALSE;
@@ -54,15 +66,14 @@ shaderData::shaderData(const asset& item, const char* default_vs) : name(item.as
     return;
   }
 
-  const char* own_vs = reinterpret_cast<const char*>(item.dataVS);
-  const char* own_fs = reinterpret_cast<const char*>(item.dataFS);
-  const unsigned int vs = compile_stage(name, GL_VERTEX_SHADER, own_vs[0] != '\0' ? own_vs : default_vs);
-  const unsigned int fs = compile_stage(name, GL_FRAGMENT_SHADER, own_fs);
-  if (vs != 0 && fs != 0) {
-    program.id = link_program(name, vs, fs);
+  if (item.dataCS[0] != '\0') {
+    program.id = link_program(name, {compile_stage(name, GL_COMPUTE_SHADER, item.dataCS)});
   }
-  glDeleteShader(vs);
-  glDeleteShader(fs);
+  else {
+    const char* vertex_source = item.dataVS[0] != '\0' ? item.dataVS : default_vs;
+    program.id = link_program(name, {compile_stage(name, GL_VERTEX_SHADER, vertex_source),
+                                     compile_stage(name, GL_FRAGMENT_SHADER, item.dataFS)});
+  }
 
   // values set on a shader that failed to compile are ignored
   const auto find_location = [&](const char* uf) {

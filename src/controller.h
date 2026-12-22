@@ -68,6 +68,7 @@ class controller {
   void pushTextureMode(string rtex_id, render_target* rtex_ptr);
   void popTextureMode();
 
+  shaderData& getShaderData(const string& shaderIdentifier);
   template <class T>
   void setShaderValue(const string& shader, const string& uf, const T& val) {
     shaderData& data = getShaderData(shader);
@@ -87,7 +88,7 @@ class controller {
   void toggleLivePlay();
   void criticalSection(bool enter);
 
-  void update(double zoom, double& nowLineX);
+  void update(double& nowLineX);
   void updateFiles(const string& path);
   ACTION process(ACTION action);
 
@@ -258,7 +259,6 @@ class controller {
   void updateDimension(double& nowLineX);
   void updateDroppedFiles();
 
-  shaderData& getShaderData(const string& shaderIdentifier);
 
   void updateResolution();
 

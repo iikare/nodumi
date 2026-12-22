@@ -1,6 +1,5 @@
 build/
 tests/
-frame/
 util/
 bin/
 dpd/SDL-win/

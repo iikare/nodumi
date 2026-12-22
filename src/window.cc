@@ -18,8 +18,6 @@ bool window_controller::init(const string& title, int w, int h) {
     return false;
   }
 
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 
@@ -30,7 +28,15 @@ bool window_controller::init(const string& title, int w, int h) {
   }
   SDL_SetWindowMinimumSize(window, w, h);
 
-  context = SDL_GL_CreateContext(window);
+  // 4.3 has compute shaders, which particles need
+  for (const int major : {4, 3}) {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    context = SDL_GL_CreateContext(window);
+    if (context != nullptr) {
+      break;
+    }
+  }
   if (context == nullptr) {
     logW(LL_CRIT, "unable to create gl 3.3 context:", SDL_GetError());
     return false;

@@ -80,8 +80,8 @@
                         {"INFO_BOX_VER",                        "Ver."}, \
                         {"INFO_BOX_LICENSE_GPL3",               "Licensed under GPLv3"}, \
                         {"DROP_LABEL",                          "Drop to open"}, \
-                        {"DROP_FILE",                           "MIDI or MKI file"}, \
-                        {"DROP_IMAGE",                          "Background image"}, \
+                        {"DROP_FILE",                           "MIDI/MKI"}, \
+                        {"DROP_IMAGE",                          "Image"}, \
                         {"PREF_LABEL",                          "Preferences"}, \
                         {"PREF_P1",                             "Display"}, \
                         {"PREF_P2",                             "Effects"}, \

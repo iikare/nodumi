@@ -35,6 +35,7 @@
   X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                 \
   X(PFNGLGENTEXTURESPROC, glGenTextures)                         \
   X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays)                 \
+  X(PFNGLGETINTEGERVPROC, glGetIntegerv)                         \
   X(PFNGLGETPROGRAMINFOLOGPROC, glGetProgramInfoLog)             \
   X(PFNGLGETPROGRAMIVPROC, glGetProgramiv)                       \
   X(PFNGLGETSHADERINFOLOGPROC, glGetShaderInfoLog)               \
@@ -61,9 +62,22 @@
   X(PFNGLVERTEXATTRIBPOINTERPROC, glVertexAttribPointer)         \
   X(PFNGLVIEWPORTPROC, glViewport)
 
+// only looked up when the context has them, see gl_has_compute
+#define GL_COMPUTE_FUNCS(X)                                                      \
+  X(PFNGLBINDBUFFERBASEPROC, glBindBufferBase)                                   \
+  X(PFNGLBUFFERSUBDATAPROC, glBufferSubData)                                     \
+  X(PFNGLCLEARBUFFERDATAPROC, glClearBufferData)                                 \
+  X(PFNGLDISPATCHCOMPUTEPROC, glDispatchCompute)                                 \
+  X(PFNGLDRAWARRAYSINSTANCEDBASEINSTANCEPROC, glDrawArraysInstancedBaseInstance) \
+  X(PFNGLMEMORYBARRIERPROC, glMemoryBarrier)                                     \
+  X(PFNGLVERTEXATTRIBDIVISORPROC, glVertexAttribDivisor)
+
 #define GL_DECLARE(type, name) extern type name;
 GL_FUNCS(GL_DECLARE)
+GL_COMPUTE_FUNCS(GL_DECLARE)
 #undef GL_DECLARE
 
 // needs a current context, returns false if an entry point is missing
 bool gl_load();
+// whether the context is gl 4.3 or newer
+bool gl_has_compute();
