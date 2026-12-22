@@ -316,6 +316,7 @@ class sheetController {
   void draw_small_clef(int clef, int stave, int x);
   // the measure after this one when a stave changes clef between them
   const measureController* find_clef_change(int measure) const;
+  std::array<int, 2> find_end_clefs(const sheetMeasure& dm) const;
 
   int getKeyWidth(const keySig& key);
   int getTimeWidth(const timeSig& time);

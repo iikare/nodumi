@@ -1438,6 +1438,11 @@ void sheetController::build_display_notes(measureController& measure) {
     }
   }
 
+  for (int hand = STAVE_TREBLE; hand <= STAVE_BASS; ++hand) {
+    if (measure.clefs[hand] != measure.last_clefs[hand]) {
+      measure.clef_turns[hand] = clef_begin[hand];
+    }
+  }
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
     const note& src = stream.notes[idx];
@@ -2861,7 +2866,7 @@ int sheetController::draw_signatures(const measureController& measure, int x, bo
 const measureController* sheetController::find_clef_change(int measure) const {
   const auto& measures = ctr.getStream().measureMap;
   if (measure + 1 >= static_cast<int>(measures.size()) ||
-      measures[measure].last_clefs == measures[measure + 1].clefs) {
+      find_end_clefs(displayMeasure[measure]) == measures[measure + 1].clefs) {
     return nullptr;
   }
   return &measures[measure + 1];
@@ -2869,6 +2874,19 @@ const measureController* sheetController::find_clef_change(int measure) const {
 
 bool sheetController::starts_clef(const sheetMeasure& dm, int stave, int ch) const {
   // the first notes of the stave after its clef changes
+std::array<int, 2> sheetController::find_end_clefs(const sheetMeasure& dm) const {
+  // a stave with no notes after its clef changes takes the new one at the barline
+  std::array<int, 2> clefs = dm.measure->clefs;
+  for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
+    for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+      if (starts_clef(dm, stave, ch)) {
+        clefs[stave] = dm.measure->last_clefs[stave];
+      }
+    }
+  }
+  return clefs;
+}
+
   const measureController& measure = *dm.measure;
   const int turn = measure.clef_turns[stave];
   const auto is_after = [&](int c) {
@@ -3241,6 +3259,7 @@ void sheetController::drawSheetPage() {
     if (const measureController* next_measure = find_clef_change(m - 1); next_measure != nullptr) {
       for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
         if (next_measure->clefs[stave] != dm.measure->last_clefs[stave]) {
+      const std::array<int, 2> clefs = find_end_clefs(dm);
           draw_small_clef(next_measure->clefs[stave], stave, offset);
         }
       }
