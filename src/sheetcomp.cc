@@ -309,19 +309,28 @@ void sheetMeasure::find_voices(int len) {
 }
 
 void sheetMeasure::close_gaps(int len, bool open, bool played) {
-  // a note stopping less than a rest short of the next one in its part is held until it, when that makes one
+  // a note stopping within a rest of the next one in its part is held until it, when that makes one
   // value, and a played one is written as an eighth or as half the way to the next one at least
   const auto find_held = [&](int units, int room) {
     if (room - units < rest_min_units) {
       return room;
     }
-    if (!played) {
-      return units;
-    }
     if (room <= note_units[NOTE_8] || (room <= note_units[NOTE_QUARTER] && 2 * units >= room)) {
       return room;
     }
     return max(units, note_units[NOTE_8]);
+  };
+  // one in a file ends where it would on paper, on the next half beat when it nearly lasts that long or is
+  // short
+  const auto find_written = [&](int pos, int units, int room) {
+    if (room - units < rest_min_units) {
+      return room;
+    }
+    constexpr int half_beat = note_units[NOTE_8];
+    const int full = min(room, (pos + units + half_beat - 1) / half_beat * half_beat - pos);
+    const bool nearly = full - units <= rest_min_units && 4 * units >= 3 * full;
+    const bool is_short = full <= half_beat && 4 * units >= full;
+    return nearly || is_short ? full : units;
   };
   for (int part = 0; part < part_count; ++part) {
     const int stave = part_stave(part);
@@ -338,12 +347,14 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         }
         present = true;
         const int units = note_len(n);
-        if (n->tie_out || n->tuplet >= 0 || pos + units >= next) {
+        if (n->tie_out || n->tuplet >= 0 || pos + units == next || pos + units > next + legato_units) {
           continue;
         }
-        const int held = find_held(units, next - pos);
+        const int room = next - pos;
+        const int held = units > room || played ? find_held(units, room) : find_written(pos, units, room);
         const note_value value = find_exact_value(held);
-        if (held > units && value.type != NOTE_NONE) {
+        if (held != units && value.type != NOTE_NONE) {
+          n->staccato = !n->tie_in && held == note_units[NOTE_8] && 2 * units <= held;
           n->display_type = value.type;
           n->dots = value.dots;
           n->units = held;
@@ -551,6 +562,7 @@ void sheetMeasure::build_stem_groups(int len) {
         g.tuplet = n->tuplet;
       }
       g.dots = max(g.dots, n->dots);
+      g.staccato = n->staccato && (i == g.first || g.staccato);
     }
 
     for (auto& g : s_chordData[ch].groups) {

@@ -273,6 +273,7 @@ class sheetController {
   int find_acc_height(const int symbol);
   int find_acc_depth(const int symbol);
   void draw_group_shapes(const sheetMeasure& dm, int ch, int part, int measure_x);
+  void draw_staccato(const stem_group& g, int stave, int anchor);
   void draw_group_glyphs(const sheetMeasure& dm, int ch, int part);
   int find_head_x(const stem_group& g, const sheetNote* n, int anchor);
   int find_flag_y(const stem_group& g, int stave, float top, float bottom);

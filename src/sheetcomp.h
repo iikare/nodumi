@@ -109,6 +109,7 @@ struct stem_group {
   int beam = -1;
   bool flipped = false;  // a second pushed a notehead to the far side of the stem
   int dots = 0;  // most dots on any of its notes
+  bool staccato = false;
   int head_width = 0;
   int acc_x = 0;  // distance left of the anchor to the first accidental column
   int dot_x = 0;  // distance right of the anchor to the dots

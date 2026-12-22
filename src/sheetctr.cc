@@ -3484,7 +3484,24 @@ void sheetController::draw_group_glyphs(const sheetMeasure& dm, int ch, int part
       drawSymbol(SYM_DOT, fSize, dot_x, dot_y - glyph_baseline, col);
     }
   }
+  if (g.staccato && g.has_stem()) {
+    draw_staccato(g, stave, anchor);
+  }
+}
 
+void sheetController::draw_staccato(const stem_group& g, int stave, int anchor) {
+  // on the side of the noteheads, in the middle of a space
+  const bool above = g.dir == FLAG_DOWN;
+  const int sheet_y = above ? g.hi : g.lo;
+  const int steps = sheet_y % 2 == 0 && find_ledger_count(sheet_y, stave) == 0 ? 3 : 2;
+  const float y = findStaveY(above ? sheet_y + steps : sheet_y - steps, stave);
+  const float size = getSymbolWidth(SYM_DOT);
+  if (y - size < find_sheet_top() || y + size > find_sheet_bottom()) {
+    return;
+  }
+  const float x = anchor + (g.head_width - size) / 2;
+  drawSymbol(SYM_DOT, fSize, x, y - glyph_baseline, ctr.bgSheetNote);
+  add_obstacle(x, x + size, y - size / 2, y + size / 2);
 }
 
 void sheetController::draw_flags(float x, float tip, int count, bool down, float scale) {

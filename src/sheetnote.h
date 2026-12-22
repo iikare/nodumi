@@ -25,4 +25,5 @@ struct sheetNote {
   int grace_of;  // the note this grace note leads into, drawn small before it, or -1 for a note taking time
   int units;     // how long this piece lasts, in parts of a 64th
   int tuplet;    // the tuplet of the measure it is written in, or -1
+  bool staccato;  // written longer than it sounds
 };
