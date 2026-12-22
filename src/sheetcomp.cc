@@ -225,10 +225,9 @@ void sheetMeasure::cut_ties(int len) {
       const auto follows = [&](const sheetNote* m) {
         return !m->tie_in && m->stave == n->stave && m->voice == n->voice;
       };
-      const auto plays_before = [&](int pos) {
-        return std::any_of(chord + 1, find_chord(pos),
-                           [&](const auto& c) { return std::ranges::any_of(c.second, follows); });
-      };
+      const auto next = std::find_if(chord + 1, chords.end(),
+                                     [&](const auto& c) { return std::ranges::any_of(c.second, follows); });
+      const int next_begin = next != chords.end() ? next->first : INT_MAX;
       const int end = chord->first + note_len(n);
       int longest = end;
       for (const sheetNote* m : chord->second) {
@@ -236,7 +235,7 @@ void sheetMeasure::cut_ties(int len) {
           longest = max(longest, chord->first + note_len(m));
         }
       }
-      if (!plays_before(end) && (longest == end || plays_before(longest))) {
+      if (next_begin >= end && min(longest, next_begin) == end) {
         continue;
       }
       vector<sheetNote*> rest;
