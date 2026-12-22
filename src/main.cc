@@ -535,6 +535,13 @@ int main(int argc, char* argv[]) {
       // nowLineOpacityRatio);
     }
 
+    // drawn behind the notes, from emitters they added last frame
+    if (ctr.option.get(OPTION::PARTICLE)) {
+      const bool moving = ctr.is_playing() || ctr.getLiveState();
+      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0, displayMode == DISPLAY_VORONOI);
+      ctr.particle.render();
+    }
+
     switch (displayMode) {
       case DISPLAY_VORONOI:
         break;
@@ -994,11 +1001,6 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (ctr.option.get(OPTION::PARTICLE)) {
-      const bool moving = ctr.is_playing() || ctr.getLiveState();
-      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0);
-    }
-
     switch (displayMode) {
       case DISPLAY_VORONOI:
         break;
@@ -1015,10 +1017,6 @@ int main(int argc, char* argv[]) {
 
           draw_target(ctr.shadow.buffer, {0, 0});
         }
-    }
-
-    if (ctr.option.get(OPTION::PARTICLE)) {
-      ctr.particle.render();
     }
 
     // menu bar rendering
