@@ -317,13 +317,23 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
   return ends;
 }
 
-bool midi::keeps_own_time() const {
+vector<double> midi::find_beats() const {
+  vector<double> beats;
+  for (const note& n : notes) {
+    beats.push_back(static_cast<double>(n.tick) / tpq);
+  }
+  return beats;
+}
+
+bool midi::keeps_own_time(const lag_path& drift) const {
   // notes played to the beat of the file gather around its beats or halves, and others fall anywhere, though
   // steady notes can still happen to match some finer division
   constexpr int least_notes = 12;
   constexpr double least_gathered = 0.3;
   constexpr double least_on_beat = 0.1;
   constexpr double exact = 0.85;
+  constexpr double least_drift_fit = -1.9;  // of notes that drift against the beat but follow it
+  constexpr double most_drift = 0.2;
   if (noteCount < least_notes) {
     return false;
   }
@@ -342,28 +352,22 @@ bool midi::keeps_own_time() const {
   const double beats = max(find_gathered(1), find_gathered(2));
   const double finer = std::max({find_gathered(3), find_gathered(4), find_gathered(6), find_gathered(8)});
   const bool on_beat = beats >= max(least_gathered, chance);
+  if (finer < exact && drift.fit < least_drift_fit && drift.range > most_drift) {
+    return true;
+  }
   return !on_beat && finer < exact && (finer < least_gathered || beats < max(least_on_beat, chance));
 }
 
-void midi::place_on_beat() {
-  vector<double> all;
-  for (const note& n : notes) {
-    all.push_back(static_cast<double>(n.tick) / tpq);
-  }
+void midi::place_on_beat(const lag_path& drift) {
   // take out what all tracks share first
-  if (const vector<lag_mark> drift = follow_lag(all); !drift.empty()) {
+  if (!drift.marks.empty()) {
     const auto move = [&](int tick) {
-      return static_cast<int>(
-          std::lround(tick - find_mark_lag(drift, static_cast<double>(tick) / tpq) * tpq));
+      return static_cast<int>(std::lround(tick - drift.find_lag(static_cast<double>(tick) / tpq) * tpq));
     };
     for (note& n : notes) {
       const int last = move(n.tick + n.tickDuration);
       n.tick = max(0, move(n.tick));
       n.tickDuration = max(1, last - n.tick);
-    }
-    all.clear();
-    for (const note& n : notes) {
-      all.push_back(static_cast<double>(n.tick) / tpq);
     }
   }
 
@@ -373,7 +377,7 @@ void midi::place_on_beat() {
     begins[n.track].push_back(static_cast<double>(n.tick) / tpq);
     ends[n.track].push_back(static_cast<double>(n.tick + n.tickDuration) / tpq);
   }
-  const double lag = find_lag(all);
+  const double lag = find_lag(find_beats());
   vector<pair<int, int>> moves;
   for (int track = 0; track < trackCount; ++track) {
     const double begin = find_lag(begins[track], lag);
@@ -521,8 +525,9 @@ void midi::load(MidiFile& midifile) {
   vector<pair<double, int>> played;
   thread beat_thread;
   const bool follow = ctr.option.get(OPTION::FOLLOW_TEMPO_MIDI);
-  if (follow && !keeps_own_time()) {
-    place_on_beat();
+  const lag_path drift = follow ? follow_lag(find_beats()) : lag_path();
+  if (follow && !keeps_own_time(drift)) {
+    place_on_beat(drift);
   }
   else if (follow) {
     for (const note& n : notes) {

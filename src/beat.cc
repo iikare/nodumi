@@ -131,7 +131,7 @@ double find_lag(vector<double> beats, double usual) {
   return static_cast<double>(best) / lag_parts;
 }
 
-vector<lag_mark> follow_lag(vector<double> beats) {
+lag_path follow_lag(vector<double> beats) {
   constexpr int step = 4;  // parts
   constexpr int lag_count = lag_parts / step;
   constexpr int middle = lag_count / 2;
@@ -140,10 +140,9 @@ vector<lag_mark> follow_lag(vector<double> beats) {
   constexpr double most_wait = 8;  // beats without notes that let it change further
   constexpr double least_gain = 0.1;
 
-  vector<lag_mark> marks;
   drop_repeats(beats);
   if (beats.size() < least_lag_notes) {
-    return marks;
+    return {};
   }
   const std::array<double, lag_parts> fit = find_part_fits();
   std::array<int, lag_parts> played = {};
@@ -159,7 +158,7 @@ vector<lag_mark> follow_lag(vector<double> beats) {
     steady = std::max(steady, sum);
   }
   if (find_written(played, 0, beats.size()) > most_written) {
-    return marks;
+    return {};
   }
 
   // the most likely lag at each beat with notes, given those before
@@ -167,6 +166,7 @@ vector<lag_mark> follow_lag(vector<double> beats) {
   for (int i = 0; i < lag_count; ++i) {
     cost[i] = square((i - middle) * step / start) / 2;
   }
+  vector<lag_mark> marks;
   vector<std::array<uint8_t, lag_count>> from;
   for (size_t first = 0; first < beats.size();) {
     const double beat = std::floor(beats[first]);
@@ -201,17 +201,24 @@ vector<lag_mark> follow_lag(vector<double> beats) {
   }
 
   int best = std::ranges::min_element(cost) - cost.begin();
-  if (-cost[best] - steady <= least_gain * beats.size()) {
+  const double fit_sum = -cost[best];
+  if (fit_sum - steady <= least_gain * beats.size()) {
     return {};
   }
   for (size_t i = marks.size(); i-- > 0;) {
     marks[i].lag = static_cast<double>((best - middle) * step) / lag_parts;
     best = from[i][best];
   }
-  return marks;
+  vector<double> lags;
+  for (const lag_mark& mark : marks) {
+    lags.push_back(mark.lag);
+  }
+  std::ranges::sort(lags);
+  const size_t edge = lags.size() / 20;
+  return {marks, fit_sum / beats.size(), lags[lags.size() - 1 - edge] - lags[edge]};
 }
 
-double find_mark_lag(const vector<lag_mark>& marks, double beat) {
+double lag_path::find_lag(double beat) const {
   const auto next = std::ranges::lower_bound(marks, beat, {}, &lag_mark::beat);
   if (next == marks.begin() || next == marks.end()) {
     return marks.empty() ? 0 : next == marks.begin() ? marks.front().lag : marks.back().lag;

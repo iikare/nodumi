@@ -130,11 +130,13 @@ class midi {
   keySig eventToKeySignature(int keySigType, bool isMinor, int tick);
   void add_found_keys();
 
+  // where in the file each note is struck, in beats
+  vector<double> find_beats() const;
   // whether the notes ignore the beat of the file, as in a recording made without a click
-  bool keeps_own_time() const;
+  bool keeps_own_time(const lag_path& drift) const;
   void place_on_own_beat();
   // moves notes played ahead of or behind the beat of the file onto it
-  void place_on_beat();
+  void place_on_beat(const lag_path& drift);
   int to_own_tick(double seconds) const;
 
   void buildLineMap();

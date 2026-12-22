@@ -43,9 +43,16 @@ struct lag_mark {
   double lag;
 };
 
-// the lag along the way of notes that drift against the beat, or nothing if they keep to it
-vector<lag_mark> follow_lag(vector<double> beats);
-double find_mark_lag(const vector<lag_mark>& marks, double beat);
+// the lag along the way of notes that drift against the beat
+struct lag_path {
+  vector<lag_mark> marks;  // none if the notes keep to the beat
+  double fit = 0;          // how well a note fits its place without the lag, 0 at best
+  double range = 0;        // beats between the usual extremes of the lag
+
+  double find_lag(double beat) const;
+};
+
+lag_path follow_lag(vector<double> beats);
 
 // follows the beat of a whole recording, given the times and keys of its notes in order
 vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end);
