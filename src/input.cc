@@ -91,6 +91,10 @@ void midiInput::resetInput(bool keepPort) {
   open_measure = 0;
   open_note = 0;
   open_ties.clear();
+  live_bars.clear();
+  bar_tick = 0;
+  bar_note = 0;
+  bar_meter = measure_beats;
   measure_keys.clear();
   resting = false;
   noteCount = 0;
@@ -372,32 +376,60 @@ void midiInput::updatePosition() {
   }
 }
 
-double midiInput::find_tick(double x) const {
-  // only for times from the first open measure on
-  return noteStream.measureMap[open_measure].getTick() + tracker.find_position(x / UNIT_TPS) * LIVE_TPQ;
+int midiInput::find_open_tick() const {
+  // where the first open measure begins
+  if (open_measure == 0) {
+    return 0;
+  }
+  const measureController& last = noteStream.measureMap[open_measure - 1];
+  return last.getTick() + last.getTickLen();
 }
 
 void midiInput::add_measure(const vector<double>& beats) {
   auto& measures = noteStream.measureMap;
   const unsigned int index = measures.size();
+  const int count = beats.size() - 1;
   const int tick = index == 0 ? 0 : measures.back().getTick() + measures.back().getTickLen();
 
   // a measure keeps its key when it is set out again
   if (index >= measure_keys.size()) {
     measure_keys.push_back(find_next_key());
   }
-  keySig* last_key = index > 0 ? &measures.back().currentKey : nullptr;
+  measureController* last = index > 0 ? &measures.back() : nullptr;
   keySig key(measure_keys[index], false, tick);
-  measures.push_back(measureController(index + 1, beats.front(), tick, measure_beats * LIVE_TPQ,
-                                       timeSig(measure_beats, 4, tick), key));
-  measures.back().beats = beats;
-  if (index == 0) {
-    measures.back().timeSignatures.push_back(measures.back().currentTime);
+  const timeSig time(count, 4, tick);
+  measureController measure(index + 1, beats.front(), tick, count * LIVE_TPQ, time, key);
+  measure.beats = beats;
+  if (last == nullptr || !(last->currentTime == time)) {
+    measure.timeSignatures.push_back(time);
   }
-  if (last_key == nullptr || !(*last_key == key)) {
-    key.setPrev(last_key);
-    measures.back().keySignatures.push_back(key);
+  if (last == nullptr || !(last->currentKey == key)) {
+    key.setPrev(last != nullptr ? &last->currentKey : nullptr);
+    measure.keySignatures.push_back(key);
   }
+  measures.push_back(measure);
+}
+
+void midiInput::find_live_bars() {
+  // the notes since the last silence tell where bars begin, once they are clear enough about it
+  if (!tracker.is_following() || !notes_changed) {
+    return;
+  }
+  vector<beat_note> played;
+  for (int i = bar_note; i < noteCount; ++i) {
+    const note& n = noteStream.notes[i];
+    played.push_back({(n.tick - bar_tick) / static_cast<double>(LIVE_TPQ),
+                      n.tickDuration / static_cast<double>(LIVE_TPQ), n.y});
+  }
+  live_bars = find_bars(played, bar_meter);
+}
+
+void midiInput::start_bars() {
+  // counts on from the first open measure
+  bar_meter = live_bars.empty() ? bar_meter : live_bars.back().beats;
+  bar_tick = find_open_tick();
+  bar_note = open_note;
+  live_bars.clear();
 }
 
 void midiInput::add_measures(double until) {
@@ -406,24 +438,27 @@ void midiInput::add_measures(double until) {
   while (measures.size() > static_cast<unsigned int>(open_measure)) {
     measures.pop_back();
   }
-  vector<double> beats = tracker.find_beats(until / UNIT_TPS);
-  if (resting) {
-    // the last measure lasts until the next note
-    beats.resize(measure_beats + 1);
-    const double length = std::max(beats.back() - beats.front(), until / UNIT_TPS - beats.front());
-    for (int i = 0; i <= measure_beats; ++i) {
-      beats[i] = beats.front() + i * length / measure_beats;
+  const double end = until / UNIT_TPS;
+  for (int first = 0; first == 0 || measures.back().beats.back() <= until;) {
+    const int tick = measures.empty() ? 0 : measures.back().getTick() + measures.back().getTickLen();
+    const int count = live_bars.empty() ? bar_meter : find_bar_beats(live_bars, (tick - bar_tick) / LIVE_TPQ);
+    vector<double> beats = tracker.find_beats(end, first + count + 1);
+    beats = {beats.begin() + first, beats.begin() + first + count + 1};
+    if (resting && end > beats.back()) {
+      // the last measure lasts until the next note
+      const double length = end - beats.front();
+      for (int i = 1; i <= count; ++i) {
+        beats[i] = beats.front() + i * length / count;
+      }
     }
-  }
-  else {
-    const int count = (beats.size() - 2) / measure_beats + 1;
-    beats = tracker.find_beats(until / UNIT_TPS, count * measure_beats + 1);
-  }
-  for (double& beat : beats) {
-    beat *= UNIT_TPS;
-  }
-  for (size_t i = 0; i + measure_beats < beats.size(); i += measure_beats) {
-    add_measure({beats.begin() + i, beats.begin() + i + measure_beats + 1});
+    for (double& beat : beats) {
+      beat *= UNIT_TPS;
+    }
+    add_measure(beats);
+    first += count;
+    if (resting) {
+      break;
+    }
   }
 }
 
@@ -432,6 +467,7 @@ void midiInput::follow_tempo() {
   if (!ctr.option.get(OPTION::FOLLOW_TEMPO_LIVE) &&
       (tracker.is_following() || tracker.find_period() != fixed_period)) {
     tracker.start(tracker.find_beats(0).front(), fixed_period);
+    start_bars();
   }
 }
 
@@ -445,6 +481,7 @@ void midiInput::end_rest() {
     add_measures(event_time);
     sheet.disectMeasure(noteStream.measureMap.back());
     ++open_measure;
+    start_bars();
     tracker.start(event_time / UNIT_TPS, tracker.find_period());
     resting = false;
   }
@@ -457,29 +494,28 @@ void midiInput::set_out_measures() {
     sheet.popMeasure();
   }
 
-  // measures reach up to the present, and one further when a note is early for it
   const double now = ctr.livePlayOffset;
-  add_measures(now);
-  const auto place_notes = [&]() {
-    for (int i = open_note; i < noteCount; ++i) {
-      note& n = noteStream.notes[i];
-      n.tick = std::lround(find_tick(n.x));
-    }
+  const int open_tick = find_open_tick();
+  const auto find_tick = [&](double x) {
+    return open_tick + static_cast<int>(std::lround(tracker.find_position(x / UNIT_TPS) * LIVE_TPQ));
   };
-  place_notes();
-  if (noteCount > open_note && sheet.is_early(noteStream, measures.size() - 1, noteStream.notes.back())) {
-    add_measures(measures.back().beats.back());
-  }
-  const auto find_size = [&](int i) {
-    note& n = noteStream.notes[i];
-    n.tickDuration = std::max(1l, std::lround(find_tick(n.x + n.duration)) - n.tick);
+  const auto place_note = [&](note& n) {
+    n.tickDuration = std::max(1, find_tick(n.x + n.duration) - n.tick);
     n.findSize(noteStream.getTickSet());
   };
   for (int i = open_note; i < noteCount; ++i) {
-    find_size(i);
+    noteStream.notes[i].tick = find_tick(noteStream.notes[i].x);
+    place_note(noteStream.notes[i]);
   }
   for (int i : open_ties) {
-    find_size(i);
+    place_note(noteStream.notes[i]);
+  }
+
+  // measures reach up to the present, and one further when a note is early for it
+  find_live_bars();
+  add_measures(now);
+  if (noteCount > open_note && sheet.is_early(noteStream, measures.size() - 1, noteStream.notes.back())) {
+    add_measures(measures.back().beats.back());
   }
 
   measures[open_measure].tie_in_notes = open_ties;
@@ -489,15 +525,22 @@ void midiInput::set_out_measures() {
     sheet.disectMeasure(measures[m]);
   }
 
+  const auto count_beats = [&]() { return static_cast<int>(measures[open_measure].beats.size()) - 1; };
   const auto keep_measure = [&]() {
+    tracker.keep_beats(count_beats());
     open_note += measures[open_measure].notes.size();
     ++open_measure;
     open_ties = measures[open_measure].tie_in_notes;
-    tracker.keep_beats(measure_beats);
   };
   const auto is_last = [&]() { return open_measure + 1 >= static_cast<int>(measures.size()); };
-  while (!resting && !is_last() && tracker.is_settled(measure_beats, now / UNIT_TPS)) {
+  while (!resting && !is_last() && tracker.is_settled(count_beats(), now / UNIT_TPS)) {
     keep_measure();
+  }
+
+  // what was played long ago no longer matters
+  constexpr int longest_bars = 256 * LIVE_TPQ;
+  if (find_open_tick() - bar_tick > longest_bars && numOn == 0) {
+    start_bars();
   }
 
   // a whole measure of silence goes on until the next note

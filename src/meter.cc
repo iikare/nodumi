@@ -1,0 +1,241 @@
+#include "meter.h"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <limits>
+
+#include "data.h"
+
+namespace {
+constexpr int parts = 4;        // of a beat
+constexpr double early = 0.13;  // beats that a note can come ahead of its beat
+constexpr int none = std::numeric_limits<int>::max();
+
+// what is struck in each beat
+struct beat_info {
+  int low = none;      // lowest key on the beat itself
+  double longest = 0;  // and its longest note
+  int count = 0;
+  std::array<double, TONIC_COUNT> pitches = {};
+  std::array<unsigned int, 2> rhythm = {0, 0};  // of low and high notes
+};
+
+// how much each property of a beat speaks for it being the first of a bar, or the third of four
+struct beat_weights {
+  double bias;
+  double depth;
+  double harmony;
+  double rest;
+  double length;
+};
+constexpr beat_weights first_weights = {1.34, 0.3, 0.26, -0.11, 0.24};
+constexpr beat_weights middle_weights = {0.68, 0.04, -0.15, 0.06, -0.2};
+constexpr double same_weight = 0.26;
+
+constexpr double inside_cost = 3;   // starting inside a bar
+constexpr double three_cost = 1.5;  // starting in three
+constexpr double meter_cost = 5;    // changing the meter
+constexpr double cut_cost = 9;      // cutting a bar short
+constexpr double silence_cost = 1;  // either after a silence
+constexpr int silence = 3;          // beats without a note
+
+vector<beat_info> find_beat_info(const vector<beat_note>& notes, int count) {
+  vector<int> keys;
+  for (const beat_note& n : notes) {
+    keys.push_back(n.key);
+  }
+  std::ranges::nth_element(keys, keys.begin() + keys.size() / 2);
+  const int middle = keys[keys.size() / 2];
+
+  constexpr double longest = 4;
+  constexpr double longest_pitch = 2;
+  vector<beat_info> info(count);
+  for (const beat_note& n : notes) {
+    const int beat = std::clamp(static_cast<int>(std::floor(n.begin + early)), 0, count - 1);
+    const double after = n.begin - beat;
+    beat_info& b = info[beat];
+    if (after < early) {
+      b.low = std::min(b.low, n.key);
+      b.longest = std::max(b.longest, std::min(n.length, longest));
+    }
+    ++b.count;
+    b.pitches[n.key % TONIC_COUNT] += std::sqrt(std::min(n.length, longest_pitch));
+    b.rhythm[n.key >= middle] |= 1u << std::clamp(static_cast<int>(std::lround(after * parts)), 0, parts - 1);
+  }
+  return info;
+}
+
+double find_harmony_change(const vector<beat_info>& info, int beat) {
+  // between the two beats before and the two from there on
+  constexpr int reach = 2;
+  double both = 0;
+  double before = 0;
+  double after = 0;
+  for (int pitch = 0; pitch < TONIC_COUNT; ++pitch) {
+    double a = 0;
+    double b = 0;
+    for (int i = 0; i < reach; ++i) {
+      a += beat - 1 - i >= 0 ? info[beat - 1 - i].pitches[pitch] : 0;
+      b += beat + i < static_cast<int>(info.size()) ? info[beat + i].pitches[pitch] : 0;
+    }
+    both += a * b;
+    before += a * a;
+    after += b * b;
+  }
+  return before > 0 && after > 0 ? 1 - both / std::sqrt(before * after) : 0;
+}
+
+double find_depth(const vector<beat_info>& info, int beat) {
+  // how far the lowest note is under those of the beats around it, in octaves
+  constexpr int reach = 4;
+  constexpr double most = 1.5;
+  if (info[beat].low == none) {
+    return -0.5;
+  }
+  double sum = 0;
+  int count = 0;
+  for (int i = std::max(0, beat - reach); i <= std::min<int>(info.size() - 1, beat + reach); ++i) {
+    if (info[i].low != none) {
+      sum += info[i].low;
+      ++count;
+    }
+  }
+  return std::clamp((sum / count - info[beat].low) / TONIC_COUNT, -most, most);
+}
+
+double find_likeness(const vector<beat_info>& info, int beat, int other) {
+  // of the rhythm and bass of two beats
+  if (other >= static_cast<int>(info.size())) {
+    return 0.5;
+  }
+  const beat_info& a = info[beat];
+  const beat_info& b = info[other];
+  double like = 0;
+  for (int hand = 0; hand < 2; ++hand) {
+    const int all = std::popcount(a.rhythm[hand] | b.rhythm[hand]);
+    like += all > 0 ? std::popcount(a.rhythm[hand] & b.rhythm[hand]) / (2.0 * all) : 0.25;
+  }
+  const bool same_bass = a.low != none && b.low != none && std::abs(a.low - b.low) <= 2;
+  return like + (same_bass ? 0.3 : 0);
+}
+}  // namespace
+
+vector<bar> find_bars(const vector<beat_note>& notes, int last_meter) {
+  if (notes.empty()) {
+    return {};
+  }
+  double last = 0;
+  for (const beat_note& n : notes) {
+    last = std::max(last, n.begin);
+  }
+  const int count = static_cast<int>(std::floor(last + early)) + 1;
+  const vector<beat_info> info = find_beat_info(notes, count);
+
+  // the best way to reach each place in a bar of three or four at each beat
+  constexpr std::array<int, 2> meters = {3, 4};
+  constexpr int places = 4;
+  constexpr int states = 2 * places;
+  vector<std::array<int, states>> came(count);
+  std::array<double, states> best;
+  best.fill(-none);
+  int first = 0;
+  while (info[first].count == 0) {
+    ++first;
+  }
+  int silent = 0;
+  for (int beat = 0; beat < count; ++beat) {
+    const beat_info& b = info[beat];
+    const double depth = find_depth(info, beat);
+    const double harmony = find_harmony_change(info, beat);
+    const double rest = std::clamp((beat > 0 ? info[beat - 1].count : 0) - b.count, -3, 3) / 3.0;
+    const auto weigh = [&](const beat_weights& w) {
+      return w.bias + w.depth * depth + w.harmony * harmony + w.rest * rest + w.length * b.longest / 4;
+    };
+    const double first_score = weigh(first_weights);
+    const double middle_score = weigh(middle_weights);
+    const bool restarts = silent >= silence && b.count > 0;
+
+    std::array<double, states> next;
+    next.fill(-none);
+    for (int m = 0; m < 2; ++m) {
+      const double same = same_weight * find_likeness(info, beat, beat + meters[m]);
+      for (int place = 0; place < meters[m]; ++place) {
+        const int s = m * places + place;
+        const double score = same + (place == 0                     ? first_score
+                                     : meters[m] == 4 && place == 2 ? middle_score
+                                                                    : 0);
+        const auto try_from = [&](int from, double cost) {
+          if (best[from] - cost + score > next[s]) {
+            next[s] = best[from] - cost + score;
+            came[beat][s] = from;
+          }
+        };
+        if (beat == 0) {
+          double cost = 0;
+          if (last_meter > 0) {
+            cost = (place == 0 ? 0 : cut_cost) + (meters[m] == last_meter ? 0 : meter_cost);
+          }
+          else {
+            cost = ((place + first) % meters[m] == 0 ? 0 : inside_cost) + (meters[m] == 3 ? three_cost : 0);
+          }
+          next[s] = score - cost;
+          came[beat][s] = -1;
+          continue;
+        }
+        if (place > 0) {
+          try_from(s - 1, 0);
+          continue;
+        }
+        for (int from = 0; from < states; ++from) {
+          const int from_meter = from / places;
+          if (from % places >= meters[from_meter]) {
+            continue;
+          }
+          const bool whole = from % places == meters[from_meter] - 1;
+          const double cost = (whole ? 0 : cut_cost) + (from_meter == m ? 0 : meter_cost);
+          try_from(from, restarts ? std::min(cost, silence_cost) : cost);
+        }
+      }
+    }
+    best = next;
+    silent = b.count > 0 ? 0 : silent + 1;
+  }
+
+  int s = std::ranges::max_element(best) - best.begin();
+  vector<int> found(count);
+  for (int beat = count - 1; beat >= 0; --beat) {
+    found[beat] = s;
+    s = came[beat][s];
+  }
+
+  vector<bar> bars = {{-(found[0] % places), meters[found[0] / places], 0}};
+  for (int beat = 1; beat < count; ++beat) {
+    if (found[beat] % places != 0) {
+      continue;
+    }
+    bar& b = bars.back();
+    const int whole = b.beats;
+    b.beats = beat - b.begin;
+    const bool ends_silent =
+        beat >= silence && info[beat - 1].count + info[beat - 2].count + info[beat - 3].count == 0;
+    b.missing = ends_silent ? whole - b.beats : 0;
+    bars.push_back({beat, meters[found[beat] / places], 0});
+  }
+  return bars;
+}
+
+int find_bar_beats(const vector<bar>& bars, int begin) {
+  // a single beat joins the bar after it
+  constexpr int shortest = 2;
+  for (const bar& b : bars) {
+    if (b.begin + b.beats - begin >= shortest) {
+      return b.begin + b.beats - begin;
+    }
+  }
+  const int beats = bars.back().beats;
+  const int end = bars.back().begin + beats;
+  const int left = begin < end ? end - begin : beats - (begin - end) % beats;
+  return left >= shortest ? left : left + beats;
+}

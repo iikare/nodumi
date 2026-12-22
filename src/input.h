@@ -8,6 +8,7 @@
 #include "beat.h"
 #include "classifier.h"
 #include "log.h"
+#include "meter.h"
 #include "midi.h"
 #include "note.h"
 #include "track_split.h"
@@ -61,7 +62,9 @@ class midiInput {
   void follow_tempo();
   void end_rest();
   int find_next_key() const;
-  double find_tick(double x) const;
+  int find_open_tick() const;
+  void find_live_bars();
+  void start_bars();
   bool use_classifier();
   void assign_hands();
   void add_to_track(int idx, int hand);
@@ -84,6 +87,10 @@ class midiInput {
   vector<int> measure_keys;
   static constexpr int measure_beats = 4;
   beat_tracker tracker;
+  vector<bar> live_bars;  // found so far, in beats from a tick and a note on
+  int bar_tick = 0;
+  int bar_note = 0;
+  int bar_meter = measure_beats;  // beats in the measures before them
   bool resting = false;  // whether the last measure lasts until the next note
   bool notes_changed = false;
   string port_name;

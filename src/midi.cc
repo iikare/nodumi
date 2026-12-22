@@ -12,6 +12,7 @@
 #include "data.h"
 #include "define.h"
 #include "enum.h"
+#include "meter.h"
 #include "misc.h"
 #include "sheetctr.h"
 #include "spelling.h"
@@ -357,13 +358,36 @@ bool midi::keeps_own_time() const {
 }
 
 void midi::place_on_own_beat() {
-  // whole measures lead up to the first note
-  constexpr int measure_beats = 4;
+  vector<beat_note> played;
+  for (const note& n : notes) {
+    const double begin = find_mark_beat(marks, n.x / UNIT_TPS);
+    played.push_back({begin, find_mark_beat(marks, (n.x + n.duration) / UNIT_TPS) - begin, n.y});
+  }
+  vector<bar> bars = find_bars(played);
+
+  // a bar cut short in silence lasts until it is whole
+  int added = 0;
+  for (size_t i = 0, m = 0; i < bars.size(); ++i) {
+    const int end = bars[i].begin + bars[i].beats;
+    for (; m < marks.size() && marks[m].beat < end; ++m) {
+      marks[m].beat += added;
+    }
+    bars[i].begin += added;
+    bars[i].beats += bars[i].missing;
+    added += bars[i].missing;
+    for (size_t k = m; i + 1 == bars.size() && k < marks.size(); ++k) {
+      marks[k].beat += added;
+    }
+  }
+
+  // whole bars lead up to the first
+  const int first_beats = bars.front().beats;
+  const double first_beat = marks.front().beat;
   const double period =
-      std::max(0.1, find_mark_time(marks, marks.front().beat + measure_beats) - marks.front().time) /
-      measure_beats;
-  const double before = std::max(0.0, marks.front().time / period - marks.front().beat);
-  const double shift = std::ceil(before / measure_beats - 0.01) * measure_beats;
+      max(0.1, (find_mark_time(marks, first_beat + first_beats) - marks.front().time) / first_beats);
+  const double before = marks.front().time / period - (first_beat - bars.front().begin);
+  const int shift =
+      max(0, static_cast<int>(std::ceil(before / first_beats - 0.01))) * first_beats - bars.front().begin;
   for (beat_mark& m : marks) {
     m.beat += shift;
   }
@@ -375,10 +399,16 @@ void midi::place_on_own_beat() {
   for (note& n : notes) {
     const int end = to_own_tick((n.x + n.duration) / UNIT_TPS);
     n.tick = to_own_tick(n.x / UNIT_TPS);
-    n.tickDuration = std::max(1, end - n.tick);
+    n.tickDuration = max(1, end - n.tick);
     n.findSize(tickSet);
   }
   lastTick = to_own_tick(lastTime / UNIT_TPS);
+
+  bars.front().begin = -shift;
+  for (const bar& b : bars) {
+    const int beat = b.begin + shift;
+    addTimeSignature(find_mark_time(marks, beat) * UNIT_TPS, {b.beats, 4, beat * tpq});
+  }
 }
 
 int midi::to_own_tick(double seconds) const { return std::lround(find_mark_beat(marks, seconds) * tpq); }
