@@ -2046,8 +2046,7 @@ void sheetController::drawSheetPage() {
   octave_spans.clear();
   add_obstacle(clef_x, clef_x + clef_width, findStaveY(4, STAVE_TREBLE) - clef_height, findStaveY(10, STAVE_TREBLE));
 
-  double tick_delta = -std::numeric_limits<double>::infinity();
-  int tick_offset = offset;
+  playhead_stops.clear();
   int barline_x = offset;
   int open_octave[2] = {-1, -1};
   for (int m = measureRange.first; m <= measureRange.second; ++m) {
@@ -2056,12 +2055,6 @@ void sheetController::drawSheetPage() {
     // beginning of measure spacing (not first measure)
     if (m != measureRange.first) {
       offset += sigSpacing;
-    }
-
-    double tick_diff = dm.measure->getLocation() - ctr.timeOffset;
-    if (tick_diff > tick_delta && tick_diff < 0) {
-      tick_delta = tick_diff;
-      tick_offset = offset;
     }
 
     if (m == measureRange.first && dm.measure->keySignatures.empty()) {
@@ -2093,6 +2086,7 @@ void sheetController::drawSheetPage() {
       draw_rest(NOTE_WHOLE, STAVE_TREBLE, cursor + (space - head_width_exact) / 2);
       draw_rest(NOTE_WHOLE, STAVE_BASS, cursor + (space - head_width_exact) / 2);
       cursor += space;
+      add_playhead_stop(dm.measure->getLocation(), offset + lead_pad + head_width_exact / 2);
     }
     else {
       cursor += dm.s_chordData.front().leftWidth;
@@ -2101,15 +2095,18 @@ void sheetController::drawSheetPage() {
     chord_x.resize(dm.chords.size());
     for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
       chord_x[ch] = std::lround(cursor);
+      bool has_begin = false;
+      double begin = dm.measure->getLocation();
       for (const sheetNote* n : dm.chords[ch].second) {
-        if (n->tie_in) {
-          continue;
+        if (!n->tie_in) {
+          const double note_begin = stream.notes[n->oriNote].x;
+          begin = has_begin ? std::min(begin, note_begin) : note_begin;
+          has_begin = true;
         }
-        double note_diff = stream.notes[n->oriNote].x - ctr.timeOffset;
-        if (note_diff > tick_delta && note_diff < 0) {
-          tick_delta = note_diff;
-          tick_offset = chord_x[ch] - dm.s_chordData[ch].leftWidth;
-        }
+      }
+      // a measure can start with only tied notes
+      if (has_begin || ch == 0) {
+        add_playhead_stop(begin, chord_x[ch] + head_width_exact / 2);
       }
       cursor += std::max(dm.s_chordData[ch].ideal * scale, static_cast<float>(dm.s_chordData[ch].min_space));
     }
@@ -2176,17 +2173,46 @@ void sheetController::drawSheetPage() {
 
   place_measure_labels();
 
-  // arrow at current measure
-  vec2 m_text_pos = {(float)tick_offset + sigSpacing / 20.f,
-                     ctr.menuHeight + ctr.barMargin - ctr.barWidth * 1.75};
+  const bool last_page = next >= static_cast<int>(displayMeasure.size());
+  add_playhead_stop(last_page ? ctr.getLastTime() : displayMeasure[next].measure->getLocation(), system_end);
 
   constexpr float arrow_size = 10;
-  constexpr float arrow_size2 = 4;
-  drawLineEx(m_text_pos.x, ctr.menuHeight, m_text_pos.x, ctr.menuHeight + arrow_size + 1, 1, ctr.bgNow);
-  drawLineEx(m_text_pos.x - arrow_size2, ctr.menuHeight + arrow_size - arrow_size2, m_text_pos.x,
-             ctr.menuHeight + arrow_size, 1, ctr.bgNow);
-  drawLineEx(m_text_pos.x + arrow_size2 + 1, ctr.menuHeight + arrow_size - arrow_size2, m_text_pos.x + 1,
-             ctr.menuHeight + arrow_size, 1, ctr.bgNow);
+  constexpr float arrow_side = 4;
+  const float x = find_playhead_x();
+  const float tip = ctr.menuHeight + arrow_size;
+  draw_line_smooth(x, ctr.menuHeight, x, tip, 1, ctr.bgNow);
+  draw_line_smooth(x - arrow_side, tip - arrow_side, x, tip, 1, ctr.bgNow);
+  draw_line_smooth(x + arrow_side, tip - arrow_side, x, tip, 1, ctr.bgNow);
+}
+
+void sheetController::add_playhead_stop(double time, float x) {
+  if (playhead_stops.empty() || (time > playhead_stops.back().time && x > playhead_stops.back().x)) {
+    playhead_stops.push_back({time, x});
+  }
+}
+
+float sheetController::find_playhead_x() {
+  const auto after = std::upper_bound(playhead_stops.begin(), playhead_stops.end(), ctr.timeOffset,
+                                      [](double time, const playhead_stop& stop) { return time < stop.time; });
+  if (after == playhead_stops.begin()) {
+    return after->x;
+  }
+  const playhead_stop& last = *(after - 1);
+
+  if (ctr.getLiveState()) {
+    // the next stop isn't known in live play
+    constexpr double ease_s = 0.06;
+    if (live_playhead < 0 || last.x < live_playhead) {
+      live_playhead = last.x;
+    }
+    live_playhead += (last.x - live_playhead) * (1 - std::exp(-ctr.window.get_frame_time() / ease_s));
+    return live_playhead;
+  }
+
+  if (after == playhead_stops.end()) {
+    return last.x;
+  }
+  return last.x + (after->x - last.x) * (ctr.timeOffset - last.time) / (after->time - last.time);
 }
 
 bool sheetController::is_moved(const sheetNote* n) const {

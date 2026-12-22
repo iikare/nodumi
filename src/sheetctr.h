@@ -124,6 +124,18 @@ class sheetController {
   vector<octave_span> octave_spans;
   float staff_end = 0;
 
+  struct playhead_stop {
+    double time;
+    float x;
+  };
+  vector<playhead_stop> playhead_stops;
+  // eased in live play, negative without an earlier position
+  float live_playhead = -1;
+
+  // only keeps stops after the last one
+  void add_playhead_stop(double time, float x);
+  float find_playhead_x();
+
   int to_units(const midi& stream, int ticks) const;
   bool is_quantized() const;
   int find_grid(const midi& stream) const;
