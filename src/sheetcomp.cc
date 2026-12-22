@@ -214,7 +214,7 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
   // a note stopping within a rest of the next one in its part is held until it, when that makes one
   // value, and a played one is written as an eighth or as half the way to the next one at least
   const auto find_held = [&](int units, int room) {
-    if (room - units < rest_min_units || 4 * units >= 3 * room) {
+    if (room - units < rest_min_units || units >= room - room / 4) {
       return room;
     }
     if (room <= note_units[NOTE_8] || (room <= note_units[NOTE_QUARTER] && 2 * units >= room)) {
@@ -230,7 +230,7 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
     }
     constexpr int half_beat = note_units[NOTE_8];
     const int full = min(room, (pos + units + half_beat - 1) / half_beat * half_beat - pos);
-    const bool nearly = full - units <= rest_min_units && 4 * units >= 3 * full;
+    const bool nearly = full - units <= rest_min_units && units >= full - full / 4;
     const bool is_short = full <= half_beat && 4 * units >= full;
     return nearly || is_short ? full : units;
   };
