@@ -111,7 +111,11 @@ const vector<unsigned int>& midi::find_numbered_measures(double zoom, double spa
 }
 
 void midi::addTimeSignature(double position, const timeSig& timeSignature) {
-  if (timeSignatureMap.size() != 0 && timeSignatureMap[timeSignatureMap.size() - 1].second == timeSignature) {
+  // the last of several at one time counts
+  if (!timeSignatureMap.empty() && timeSignatureMap.back().second.getTick() == timeSignature.getTick()) {
+    timeSignatureMap.pop_back();
+  }
+  if (!timeSignatureMap.empty() && timeSignatureMap.back().second == timeSignature) {
     return;
   }
   timeSignatureMap.push_back(make_pair(position, timeSignature));
@@ -465,7 +469,6 @@ void midi::load(MidiFile& midifile) {
   timeSig cTimeSig = timeSignatureMap[0].second;
   keySig cKeySig = keySignatureMap[0].second;
   idx = 0;
-  int idxK = 0;
 
   int measureNum = 1;
 
@@ -485,22 +488,36 @@ void midi::load(MidiFile& midifile) {
            (tick - before.tick) * (after.seconds - before.seconds) / (after.tick - before.tick);
   };
 
-  // measureMap.reserve(4 * lastTick / (cTimeSig.getQPM() * tpq));
-  measureMap.push_back(measureController(measureNum++, 0, 0, cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
-  while (cTick < lastTick) {
-    cTick += max(1, static_cast<int>(cTimeSig.getQPM() * tpq));
+  // changes this close to a barline belong to it, and others cut the measure short
+  const int near_ticks = tpq / 16;
+  const auto find_length = [&]() {
+    const int full = max(1, static_cast<int>(cTimeSig.getQPM() * tpq));
+    if (idx + 1 >= static_cast<int>(timeSignatureMap.size())) {
+      return full;
+    }
+    const int left = timeSignatureMap[idx + 1].second.getTick() - cTick;
+    return left > near_ticks && left < full - near_ticks ? left : full;
+  };
 
-    while (idxK + 1 < static_cast<int>(keySignatureMap.size()) &&
-           cTick >= keySignatureMap[idxK + 1].second.getTick()) {
-      cKeySig = keySignatureMap[++idxK].second;
-    }
+  // measureMap.reserve(4 * lastTick / (cTimeSig.getQPM() * tpq));
+  measureMap.push_back(measureController(measureNum++, 0, 0, find_length(), cTimeSig, cKeySig));
+  timeSignatureMap[0].second.setMeasure(0);
+  measureMap[0].timeSignatures.push_back(timeSignatureMap[0].second);
+  while (cTick < lastTick) {
+    cTick += measureMap.back().getTickLen();
+
+    bool changed = false;
     while (idx + 1 < static_cast<int>(timeSignatureMap.size()) &&
-           cTick >= timeSignatureMap[idx + 1].second.getTick()) {
-      cTimeSig = timeSignatureMap[++idx].second;
+           cTick + near_ticks >= timeSignatureMap[idx + 1].second.getTick()) {
+      timeSignatureMap[++idx].second.setMeasure(measureNum - 1);
+      cTimeSig = timeSignatureMap[idx].second;
+      changed = true;
     }
-    // logQ(measureNum, "to",cKeySig.getAcc());
-    measureMap.push_back(measureController(measureNum++, find_seconds(cTick) * UNIT_TPS, cTick,
-                                           cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
+    measureMap.push_back(measureController(measureNum++, find_seconds(cTick) * UNIT_TPS, cTick, find_length(),
+                                           cTimeSig, cKeySig));
+    if (changed) {
+      measureMap.back().timeSignatures.push_back(cTimeSig);
+    }
   }
   // the last one starts at the end, unless the file has no length
   if (measureMap.size() > 1) {
@@ -517,31 +534,29 @@ void midi::load(MidiFile& midifile) {
     // measure.clear();
   }
 
-  // notes held past a barline carry into the following measures
-  sheetData.link_ties(*this);
-
-  for (auto& ts : timeSignatureMap) {
-    auto mIt = itemStartSet.upper_bound(make_pair(ts.second.getTick(), 0));
-    // measures have 0-based index, but 1-based for rendering
-    int tsMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
-
-    // logQ("ts", ts.second.getTick(), "has closest measure start",
-    // 1+tsMeasure); logQ("ts", ts.second.getTick(), "has value",
-    // ts.second.getTop(), ts.second.getBottom());
-    ts.second.setMeasure(tsMeasure);
-    measureMap[tsMeasure].timeSignatures.push_back(ts.second);
-  }
-
+  // a key starts with the barline nearest to it
   for (auto& ks : keySignatureMap) {
     auto mIt = itemStartSet.upper_bound(make_pair(ks.second.getTick(), 0));
     // measures have 0-based index, but 1-based for rendering
     int ksMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
+    const measureController& measure = measureMap[ksMeasure];
+    if (ksMeasure + 1 < static_cast<int>(measureMap.size()) &&
+        2 * (ks.second.getTick() - measure.getTick()) > measure.getTickLen()) {
+      ksMeasure++;
+    }
 
-    // logQ("ks", ks.second.getAcc(),"@", ks.second.getTick(), "has closest measure start", 1+ksMeasure);
     ks.second.setMeasure(ksMeasure);
     measureMap[ksMeasure].keySignatures.push_back(ks.second);
   }
+  for (auto& measure : measureMap) {
+    if (!measure.keySignatures.empty()) {
+      cKeySig = measure.keySignatures.back();
+    }
+    measure.currentKey = cKeySig;
+  }
 
+  // notes held past a barline carry into the following measures
+  sheetData.link_ties(*this);
   spell_notes(notes, 0, measureMap);
 
   // the sheet itself is laid out over the next frames
