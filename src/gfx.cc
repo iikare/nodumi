@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
+#include "define.h"
 #include "gl.h"
 #include "log.h"
 
@@ -269,13 +271,17 @@ void gfx_controller::copy_column(const texture& tex, int x) {
                       std::min(tex.height, current_target->tex.height));
 }
 
-vector<unsigned char> gfx_controller::read_target(const render_target& target) {
+void gfx_controller::bind_read(const render_target& target) {
   flush();
+  glBindFramebuffer(GL_FRAMEBUFFER, target.id);
+}
+
+vector<unsigned char> gfx_controller::read_target(const render_target& target) {
   const int width = target.tex.width;
   const int height = target.tex.height;
   const int row = width * 3;
   vector<unsigned char> pixels(row * height);
-  glBindFramebuffer(GL_FRAMEBUFFER, target.id);
+  bind_read(target);
   glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
   bind_target();
 
@@ -315,4 +321,48 @@ void gfx_controller::use_solid() {
 void gfx_controller::use_solid_texture(unsigned int id) {
   use_texture(id);
   bound_solid = true;
+}
+
+void frame_reader::init(int w, int h) {
+  unload();
+  width = w;
+  height = h;
+  glGenBuffers(buffer_count, buffers);
+  for (const unsigned int buffer : buffers) {
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
+    glBufferData(GL_PIXEL_PACK_BUFFER, width * height * 4, nullptr, GL_STREAM_READ);
+  }
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+}
+
+void frame_reader::unload() {
+  if (buffers[0] != 0) {
+    glDeleteBuffers(buffer_count, buffers);
+  }
+  std::fill(std::begin(buffers), std::end(buffers), 0);
+  next = 0;
+  queued = 0;
+}
+
+void frame_reader::queue(const render_target& target) {
+  ctr.gfx.bind_read(target);
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[next]);
+  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+  ctr.gfx.restore_target();
+  next = (next + 1) % buffer_count;
+  queued++;
+}
+
+void frame_reader::take(vector<unsigned char>& pixels) {
+  const int size = width * height * 4;
+  pixels.resize(size);
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[(next + buffer_count - queued) % buffer_count]);
+  const void* data = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, size, GL_MAP_READ_BIT);
+  if (data != nullptr) {
+    std::memcpy(pixels.data(), data, size);
+    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+  }
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+  queued--;
 }

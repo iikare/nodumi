@@ -1,6 +1,7 @@
 #include "window.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "log.h"
 
@@ -70,6 +71,54 @@ void window_controller::set_icon(int w, int h, unsigned char* pixels) {
   SDL_DestroySurface(icon);
 }
 
+void window_controller::wake() {
+  SDL_Event event = {};
+  event.type = SDL_EVENT_USER;
+  SDL_PushEvent(&event);
+}
+
+void window_controller::set_title(const string& title) { SDL_SetWindowTitle(window, title.c_str()); }
+
+void window_controller::set_cursor(SDL_SystemCursor shape) {
+  if (shape == cursor) {
+    return;
+  }
+  cursor = shape;
+  if (cursors[shape] == nullptr) {
+    cursors[shape] = SDL_CreateSystemCursor(shape);
+  }
+  SDL_SetCursor(cursors[shape]);
+}
+
+void window_controller::resize_to(int w, int h) {
+  // a minimized window can report no size
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  width = w;
+  height = h;
+  resized = true;
+}
+
+void window_controller::lock_input(bool state) {
+  input_locked = state;
+  if (input_locked) {
+    drop_input();
+  }
+  else {
+    int w = 0;
+    int h = 0;
+    SDL_GetWindowSize(window, &w, &h);
+    if (w != width || h != height) {
+      resize_to(w, h);
+    }
+  }
+}
+
+double window_controller::get_time_since_input() const {
+  return (SDL_GetTicksNS() - last_input) / static_cast<double>(SDL_NS_PER_SECOND);
+}
+
 void window_controller::limit_fps(bool state) {
   fps_limited = state;
   // a late frame is shown at once where the driver can
@@ -89,7 +138,13 @@ void window_controller::end_frame() {
 
   // a frame far shorter than the refresh interval means vsync isn't in effect
   const Uint64 spent = SDL_GetTicksNS() - frame_start;
-  if (fps_limited && spent < frame_ns * 3 / 4) {
+  if (idle) {
+    constexpr int max_wait_ms = 500;
+    SDL_WaitEventTimeout(nullptr, max_wait_ms);
+    // the wait isn't part of the frame
+    frame_start = SDL_GetTicksNS() - std::max(spent, frame_ns);
+  }
+  else if (fps_limited && spent < frame_ns * 3 / 4) {
     SDL_DelayPrecise(frame_ns - spent);
   }
   count_frame();
@@ -122,6 +177,7 @@ void window_controller::read_events() {
 
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
+    last_input = SDL_GetTicksNS();
     handle_event(event);
   }
 
@@ -129,6 +185,30 @@ void window_controller::read_events() {
   std::copy_n(key_state, static_cast<int>(SDL_SCANCODE_COUNT), keys_down);
   buttons_down = SDL_GetMouseState(&mouse_x, &mouse_y);
   mouse_inside = SDL_GetMouseFocus() == window && SDL_GetKeyboardFocus() == window;
+
+  if (buttons_down != 0 ||
+      std::find(std::begin(keys_down), std::end(keys_down), true) != std::end(keys_down)) {
+    last_input = SDL_GetTicksNS();
+  }
+  if (input_locked) {
+    drop_input();
+  }
+}
+
+void window_controller::drop_input() {
+  const bool escape = keys_pressed[SDL_SCANCODE_ESCAPE];
+  std::fill(std::begin(keys_pressed), std::end(keys_pressed), false);
+  std::fill(std::begin(keys_down), std::end(keys_down), false);
+  keys_pressed[SDL_SCANCODE_ESCAPE] = escape;
+  buttons_pressed = 0;
+  buttons_released = 0;
+  buttons_down = 0;
+  wheel = 0;
+  mouse_inside = false;
+  chars.clear();
+  dropped.clear();
+  drop_complete = false;
+  drag_over = false;
 }
 
 void window_controller::handle_event(const SDL_Event& event) {
@@ -137,10 +217,8 @@ void window_controller::handle_event(const SDL_Event& event) {
       close_requested = true;
       break;
     case SDL_EVENT_WINDOW_RESIZED:
-      if (event.window.data1 > 0 && event.window.data2 > 0) {
-        width = event.window.data1;
-        height = event.window.data2;
-        resized = true;
+      if (!input_locked) {
+        resize_to(event.window.data1, event.window.data2);
       }
       break;
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
@@ -175,11 +253,21 @@ void window_controller::handle_event(const SDL_Event& event) {
     case SDL_EVENT_MOUSE_WHEEL:
       wheel += event.wheel.y;
       break;
+    case SDL_EVENT_PINCH_UPDATE:
+      if (event.pinch.scale > 0) {
+        wheel += std::log(event.pinch.scale) / std::log(notch_scale);
+      }
+      break;
+    case SDL_EVENT_DROP_BEGIN:
+    case SDL_EVENT_DROP_POSITION:
+      drag_over = true;
+      break;
     case SDL_EVENT_DROP_FILE:
       dropped.push_back(event.drop.data);
       break;
     case SDL_EVENT_DROP_COMPLETE:
       drop_complete = true;
+      drag_over = false;
       break;
     default:
       break;

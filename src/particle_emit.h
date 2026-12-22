@@ -15,6 +15,7 @@ class emitter {
   void update_part(double t_step, double zoom);
   void update_data(const particleInfo& p_info);
   void render();
+  bool has_particles() const { return !part_vec.empty(); }
 
   bool active = false;
 

@@ -88,7 +88,7 @@ int dialogController::getItemY(int pos) const {
   return prefTopMargin / 2.0 + prefItemYSpacing * pos + 6 + itemFontSize / 2.0 - itemRectSize / 2.0 + 40;
 }
 
-void dialogController::process() {
+PREF dialogController::find_hovered_tab() const {
   const int prefSideMargin = ctr.getWidth() - ctr.prefWidth;
   const int prefTopMargin = ctr.getHeight() - ctr.prefHeight;
   int in_x = prefSideMargin / 2.0f + 12 + measureTextEx(ctr.text.getString("PREF_LABEL"), 24).x + 8;
@@ -96,10 +96,26 @@ void dialogController::process() {
 
   for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
     if (pointInBox(getMousePosition(), {in_x, in_y, itemRectSize, itemRectSize})) {
-      c_pref_t = static_cast<PREF>(n);
-      break;
+      return static_cast<PREF>(n);
     }
     in_x += itemRectSize + 3;
+  }
+  return PREF::NONE;
+}
+
+bool dialogController::on_control() const {
+  if (!get_status(DIALOG::PREFERENCES)) {
+    return false;
+  }
+  const auto& opts = dia_opts.find(c_pref_t)->second;
+  return find_hovered_tab() != PREF::NONE ||
+         std::any_of(opts.begin(), opts.end(), [](const auto& opt) { return opt.is_hovered(); });
+}
+
+void dialogController::process() {
+  const PREF tab = find_hovered_tab();
+  if (tab != PREF::NONE) {
+    c_pref_t = tab;
   }
 
   for (auto& d_opt : dia_opts.find(c_pref_t)->second) {

@@ -18,6 +18,8 @@ class dialogController {
   void render();
 
   void process();
+  // whether the pointer is on something that can be clicked
+  bool on_control() const;
   void end_process();
 
   bool hover();
@@ -31,6 +33,8 @@ class dialogController {
   PREF c_pref_t = PREF::P1;
 
  private:
+  PREF find_hovered_tab() const;
+
   unordered_map<PREF, vector<dialogOption>> dia_opts;
   unordered_map<PREF, string> dia_menu_label = {
       {PREF::P1, "PREF_P1"},

@@ -43,6 +43,8 @@
 #define FILTER_IMAGE "png;jpeg;jpg"
 #define FILTER_SAVE_NAME "mki"
 #define FILTER_SAVE "mki"
+#define FILTER_VIDEO_NAME "video"
+#define FILTER_VIDEO "mp4;mkv"
 
 #define SITE_LINK "https://iika.re/nodumi/"
 

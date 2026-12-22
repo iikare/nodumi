@@ -31,6 +31,7 @@
 #include "shader.h"
 #include "shadow.h"
 #include "text.h"
+#include "video.h"
 #include "voronoi.h"
 #include "warning.h"
 #include "window.h"
@@ -92,6 +93,9 @@ class controller {
 
   void updateFPSCap(bool state);
 
+  // plays from the current offset into a video file, input is locked meanwhile
+  bool start_video(const string& path);
+
   void optimizeBGColor(bool invert = false);
   vector<colorRGB>& findColorSet(int colorMode, bool on);
 
@@ -120,7 +124,9 @@ class controller {
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }
   bool getLiveState() const { return livePlayState; }
-  bool is_dialog_open() const { return open_file.is_open() || open_image.is_open() || save_file.is_open(); }
+  bool is_dialog_open() const {
+    return open_file.is_open() || open_image.is_open() || save_file.is_open() || save_video.is_open();
+  }
   // playback is held while a file dialog is open, and goes on once it closes
   bool is_playing() const { return run && !is_dialog_open(); }
   fileType getFileType() const;
@@ -161,6 +167,7 @@ class controller {
   window_controller window;
   gfx_controller gfx;
   glyph_atlas atlas;
+  video_export video;
 
   midi file;
   midiInput input;
@@ -175,6 +182,7 @@ class controller {
   ioController open_file = ioController(SDL_FILEDIALOG_OPENFILE, FILTER_FILE_NAME, FILTER_FILE);
   ioController open_image = ioController(SDL_FILEDIALOG_OPENFILE, FILTER_IMAGE_NAME, FILTER_IMAGE);
   ioController save_file = ioController(SDL_FILEDIALOG_SAVEFILE, FILTER_SAVE_NAME, FILTER_SAVE);
+  ioController save_video = ioController(SDL_FILEDIALOG_SAVEFILE, FILTER_VIDEO_NAME, FILTER_VIDEO);
   warningController warning;
   bufferController buffer;
 
@@ -254,6 +262,14 @@ class controller {
   shaderData& getShaderData(const string& shaderIdentifier);
 
   void updateResolution();
+
+  void update_video();
+  void stop_video();
+  // steps every frame by the same time while frames are saved
+  void update_time_step();
+  void update_idle();
+
+  double video_start = 0;
 
   render_target framebuffer;
   stack<pair<string, pair<render_target*, int>>> renderStack;

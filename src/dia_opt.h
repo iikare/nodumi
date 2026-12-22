@@ -30,6 +30,7 @@ class dialogOption {
   int get_height();
 
   void process();
+  bool is_hovered() const;
   void end_process();
 
  private:
@@ -37,6 +38,10 @@ class dialogOption {
   void renderSlider();
 
   void updateSliderValue(int index = -1);
+
+  bool on_check_box() const;
+  // index of the subbox or slider under the pointer, -1 if none
+  int find_hovered_item() const;
 
   DIA_OPT type;
   OPTION link_opt;

@@ -67,40 +67,61 @@ dialogOption::dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector
   result_set = res;
 }
 
+bool dialogOption::on_check_box() const {
+  return pointInBox(getMousePosition(), {x, y, itemRectSize, itemRectSize});
+}
+
+int dialogOption::find_hovered_item() const {
+  if (!ctr.option.get(link_opt)) {
+    return -1;
+  }
+  const int x_start = x + boxOffset;
+  const int y_start = y + boxOffset;
+
+  if (type == DIA_OPT::SUBBOX) {
+    for (unsigned int v = 0; v < value.size(); ++v) {
+      const int box_x = x_start + v * (boxW + boxSpacing);
+      if (pointInBox(getMousePosition(), {box_x, y_start, boxW, boxH})) {
+        return v;
+      }
+    }
+  }
+  else if (type == DIA_OPT::SLIDER) {
+    constexpr int margin = sliderBoxSize / 2;
+    for (unsigned int i = 0; i < result_set.size(); ++i) {
+      const int slider_y = y_start + i * sliderVerticalSpacing - margin + 10;
+      if (pointInBox(getMousePosition(),
+                     {x_start - margin, slider_y, sliderLineSize + 2 * margin, 2 * margin})) {
+        return i;
+      }
+    }
+  }
+  return -1;
+}
+
+bool dialogOption::is_hovered() const {
+  return !ctr.option.invalid(link_opt) && (sliderActive || on_check_box() || find_hovered_item() != -1);
+}
+
 void dialogOption::process() {
   if (ctr.option.invalid(link_opt)) {
     return;
   }
-  if (pointInBox(getMousePosition(), {x, y, itemRectSize, itemRectSize})) {
+  if (on_check_box()) {
     ctr.option.invert(link_opt);
   }
 
-  int x_start = x + boxOffset;
-  int y_start = y + boxOffset;
-
-  if (type == DIA_OPT::SUBBOX && ctr.option.get(link_opt)) {
-    for (unsigned int v = 0; v < value.size(); ++v) {
-      if (pointInBox(getMousePosition(), {x_start, y_start, boxW, boxH})) {
-        ctr.option.set(link_sub_opt, result[v]);
-      }
-      x_start += boxW + boxSpacing;
-    }
+  const int item = find_hovered_item();
+  if (item == -1) {
+    return;
   }
-  else if (type == DIA_OPT::SLIDER && ctr.option.get(link_opt)) {
-    constexpr int w = sliderLineSize;
-    int y_space = sliderBoxSize / 2;
-
-    for (unsigned int i = 0; i < result_set.size(); ++i) {
-      y_start += (i > 0) * sliderVerticalSpacing;
-      if (pointInBox(getMousePosition(),
-                     {x_start - y_space, y_start - y_space + 10, w + 2 * y_space, 2 * y_space})) {
-        sliderActive = true;
-        sliderIndex = i;
-
-        updateSliderValue(sliderIndex);
-        break;
-      }
-    }
+  if (type == DIA_OPT::SUBBOX) {
+    ctr.option.set(link_sub_opt, result[item]);
+  }
+  else {
+    sliderActive = true;
+    sliderIndex = item;
+    updateSliderValue(sliderIndex);
   }
 }
 

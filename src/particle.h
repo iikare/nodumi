@@ -20,6 +20,7 @@ class particleController {
   void end_emission();
   void process();
   void render();
+  bool has_particles() const;
 
  private:
   vector<pair<int, particleInfo>> current_emit;

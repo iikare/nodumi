@@ -24,14 +24,29 @@ class window_controller {
   int get_height() const { return height; }
   void set_size(int w, int h);
   void set_icon(int w, int h, unsigned char* pixels);
+  void set_title(const string& title);
   void limit_fps(bool state);
+  // waits for input between frames, up to half a second
+  void set_idle(bool state) { idle = state; }
+  // ends the wait, from any thread
+  void wake();
+  // makes every frame count as this many seconds, 0 for real time
+  void set_fixed_step(double seconds) { fixed_step = seconds; }
+  // ignores input except Esc and closing, and holds the size the program sees
+  void lock_input(bool state);
+  void set_cursor(SDL_SystemCursor shape);
+
+  // how much one notch zooms the notes
+  static constexpr double notch_scale = 4 / 3.0;
+  static constexpr double fine_notch_scale = 10 / 9.0;
 
   bool should_close() const { return close_requested; }
   bool is_resized() const { return resized; }
 
   // seconds
   double get_time() const { return SDL_GetTicksNS() / static_cast<double>(SDL_NS_PER_SECOND); }
-  double get_frame_time() const { return frame_time; }
+  double get_frame_time() const { return fixed_step > 0 ? fixed_step : frame_time; }
+  double get_time_since_input() const;
   int get_fps() const { return fps; }
 
   // pressed only in the frame the key went down, without repeats
@@ -43,10 +58,13 @@ class window_controller {
   bool is_button_pressed(int button) const { return buttons_pressed & SDL_BUTTON_MASK(button); }
   bool is_button_released(int button) const { return buttons_released & SDL_BUTTON_MASK(button); }
   bool is_button_down(int button) const { return buttons_down & SDL_BUTTON_MASK(button); }
+  // notches scrolled, in fractions on a touchpad, where a pinch counts too
   float get_wheel() const { return wheel; }
   // off screen while the pointer is outside or the window is unfocused
   point get_mouse() const;
 
+  // whether something is dragged over the window
+  bool is_drag_over() const { return drag_over; }
   // files of a finished drop, once
   vector<string> take_dropped();
 
@@ -55,9 +73,13 @@ class window_controller {
   void handle_event(const SDL_Event& event);
   void update_refresh_rate();
   void count_frame();
+  void drop_input();
+  void resize_to(int w, int h);
 
   SDL_Window* window = nullptr;
   SDL_GLContext context = nullptr;
+  SDL_Cursor* cursors[SDL_SYSTEM_CURSOR_COUNT] = {};
+  SDL_SystemCursor cursor = SDL_SYSTEM_CURSOR_DEFAULT;
 
   int width = 0;
   int height = 0;
@@ -66,6 +88,10 @@ class window_controller {
   bool close_requested = false;
 
   bool fps_limited = true;
+  bool idle = false;
+  bool input_locked = false;
+  double fixed_step = 0;
+  Uint64 last_input = 0;
   Uint64 frame_ns = 0;
   Uint64 frame_start = 0;
   double frame_time = 0;
@@ -87,4 +113,5 @@ class window_controller {
 
   vector<string> dropped;
   bool drop_complete = false;
+  bool drag_over = false;
 };

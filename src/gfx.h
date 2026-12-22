@@ -31,6 +31,29 @@ struct blend_mode {
   bool operator==(const blend_mode& other) const = default;
 };
 
+// reads targets a few frames late, which spares a wait for the gpu
+class frame_reader {
+ public:
+  void init(int w, int h);
+  void unload();
+
+  void queue(const render_target& target);
+  // copies out the oldest queued target, as rows of rgba pixels from the bottom up
+  void take(vector<unsigned char>& pixels);
+
+  bool is_full() const { return queued == buffer_count; }
+  bool is_empty() const { return queued == 0; }
+
+ private:
+  static constexpr int buffer_count = 3;
+
+  unsigned int buffers[buffer_count] = {};
+  int width = 0;
+  int height = 0;
+  int next = 0;
+  int queued = 0;
+};
+
 // batches quads in pixels, y down, and draws them in order whenever the state they need changes
 class gfx_controller {
  public:
@@ -69,6 +92,9 @@ class gfx_controller {
 
   // copies one column of the current target into a texture as tall as it
   void copy_column(const texture& tex, int x);
+  // draws what is batched and binds a target to read from, until restore_target
+  void bind_read(const render_target& target);
+  void restore_target() { bind_target(); }
   // rows of rgb pixels from the top down
   vector<unsigned char> read_target(const render_target& target);
   // copies a target to the window

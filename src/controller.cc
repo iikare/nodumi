@@ -37,9 +37,14 @@ controller::controller() : midiData() {
   getColorScheme(1, setTrackOn, setTrackOff);
 }
 
+namespace {
+
+const string window_title = string(W_NAME) + " " + string(W_VER);
+
+}  // namespace
+
 bool controller::init(vector<asset>& assetSet) {
-  const string title = string(W_NAME) + " " + string(W_VER);
-  if (!window.init(title, W_WIDTH, W_HEIGHT) || !gfx.init()) {
+  if (!window.init(window_title, W_WIDTH, W_HEIGHT) || !gfx.init()) {
     window.close();
     return false;
   }
@@ -199,6 +204,7 @@ shaderData& controller::getShaderData(const string& shaderIdentifier) {
 }
 
 void controller::unloadData() {
+  video.close();
   atlas.unload();
   for (auto& image : imageMap) {
     gfx.unload_texture(image.second);
@@ -268,6 +274,9 @@ controller::process(ACTION action) {
     if (isKeyPressed(SDL_SCANCODE_R)) {
       return ACTION::RELOAD;
     }
+    if (isKeyPressed(SDL_SCANCODE_E)) {
+      return ACTION::EXPORT_VIDEO;
+    }
     if (isKeyPressed(SDL_SCANCODE_COMMA)) {
       return ACTION::PREFERENCES;
     }
@@ -295,8 +304,11 @@ controller::process(ACTION action) {
   }
   if ((!isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) &&
       (isKeyPressed(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP) || window.get_wheel() != 0)) {
+    if (window.get_wheel() != 0) {
+      return ACTION::NAV_ZOOM_WHEEL;
+    }
     pendingActionValue = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
-    if (isKeyPressed(SDL_SCANCODE_DOWN) || (window.get_wheel() < 0)) {
+    if (isKeyPressed(SDL_SCANCODE_DOWN)) {
       return ACTION::NAV_ZOOM_IN;
     }
     else {
@@ -407,8 +419,10 @@ void controller::update(double zoom, double& nowLineX) {
     return;
   }
 
+  update_video();
+
   if (option.get(OPTION::FRAME_SAVE) && !getLiveState()) {
-    if (is_playing()) {
+    if (is_playing() && !video.is_recording()) {
       string frame_name = "frame/" + std::filesystem::path(getFilePath()).stem().string() + "_" +
                           to_string(run_frame) + ".png";
       run_frame += 1;
@@ -421,7 +435,7 @@ void controller::update(double zoom, double& nowLineX) {
   }
 
   frameCounter++;
-  if (!livePlayState && is_playing() && output.isPortOpen()) {
+  if (!livePlayState && is_playing() && !video.is_recording() && output.isPortOpen()) {
     fileOutput.allow();
   }
   else {
@@ -455,6 +469,66 @@ void controller::update(double zoom, double& nowLineX) {
   }
 
   updateDroppedFiles();
+  update_time_step();
+  update_idle();
+}
+
+void controller::update_time_step() {
+  const bool saving = option.get(OPTION::FRAME_SAVE) && !livePlayState;
+  window.set_fixed_step(video.is_recording() || saving ? 1.0 / video_export::fps : 0);
+}
+
+void controller::update_idle() {
+  // hovering and the last effects of a pause need some more frames
+  constexpr double settle_s = 1;
+  const bool bars_shown = fft.take_shown();
+  const bool effects = bars_shown || (option.get(OPTION::PARTICLE) && particle.has_particles());
+  window.set_idle(!run && !livePlayState && !video.is_recording() && option.get(OPTION::LIMIT_FPS) &&
+                  !effects && pauseTime > settle_s && window.get_time_since_input() > settle_s);
+}
+
+bool controller::start_video(const string& path) {
+  if (livePlayState || getFileType() == FILE_NONE ||
+      !video.start(path, framebuffer.tex.width, framebuffer.tex.height)) {
+    return false;
+  }
+  menu.hide();
+  dialog.clear_status();
+  buffer.clear();
+  window.lock_input(true);
+  window.limit_fps(false);
+
+  if (timeOffset >= getLastTime()) {
+    timeOffset = 0;
+  }
+  video_start = timeOffset;
+  run = true;
+  update_time_step();
+  return true;
+}
+
+void controller::update_video() {
+  if (video.is_recording()) {
+    video.add_frame(framebuffer);
+    if (!run || video.has_failed()) {
+      video.finish();
+    }
+    if (!video.is_recording()) {
+      stop_video();
+    }
+    else if (frameCounter % video_export::fps == 0) {
+      const int percent = 100 * (timeOffset - video_start) / (getLastTime() - video_start);
+      window.set_title(window_title + " -- exporting video, " + to_string(percent) + "% (Esc to stop)");
+    }
+  }
+  video.update();
+}
+
+void controller::stop_video() {
+  run = false;
+  window.lock_input(false);
+  window.limit_fps(option.get(OPTION::LIMIT_FPS));
+  window.set_title(window_title);
 }
 
 void controller::updateFPSCap(bool state) { window.limit_fps(!state); }
@@ -593,8 +667,9 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
   switch (contentType) {
     case CONTENT_FILE:
       return text.getStringSet("FILE_MENU_FILE", "FILE_MENU_OPEN_FILE", "FILE_MENU_OPEN_IMAGE",
-                               "FILE_MENU_SAVE", "FILE_MENU_SAVE_AS", "FILE_MENU_CLOSE_FILE",
-                               "FILE_MENU_CLOSE_IMAGE", "FILE_MENU_RELOAD", "FILE_MENU_EXIT");
+                               "FILE_MENU_SAVE", "FILE_MENU_SAVE_AS", "FILE_MENU_EXPORT_VIDEO",
+                               "FILE_MENU_CLOSE_FILE", "FILE_MENU_CLOSE_IMAGE", "FILE_MENU_RELOAD",
+                               "FILE_MENU_EXIT");
     case CONTENT_EDIT:
       return text.getStringSet("EDIT_MENU_EDIT", "EDIT_MENU_ENABLE_SHEET_MUSIC", "EDIT_MENU_PREFERENCES");
     case CONTENT_VIEW:

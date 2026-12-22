@@ -90,3 +90,8 @@ void particleController::render() {
     em.second.render();
   }
 }
+
+bool particleController::has_particles() const {
+  return std::any_of(emitter_map.begin(), emitter_map.end(),
+                     [](const auto& em) { return em.second.has_particles(); });
+}

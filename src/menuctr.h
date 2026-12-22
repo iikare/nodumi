@@ -22,6 +22,8 @@ class menuController {
 
 
   bool mouseOnMenu();
+  // whether the pointer is on a menu title or item
+  bool on_item() const;
 
   void updateMouse();
   void updateRenderStatus();

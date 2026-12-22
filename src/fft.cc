@@ -242,5 +242,6 @@ void fftController::update(double offset, bool running, double dt) {
 
     heights[bin] = clamp((level_db[bin] - floor_db) / (ceiling_db - floor_db), 0.0, 1.0);
     peaks[bin] = clamp((peak_db[bin] - floor_db) / (ceiling_db - floor_db), 0.0, 1.0);
+    shown = shown || heights[bin] > 0 || peaks[bin] > 0;
   }
 }

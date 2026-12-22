@@ -42,7 +42,9 @@
   X(PFNGLGETUNIFORMLOCATIONPROC, glGetUniformLocation)           \
   X(PFNGLLINKPROGRAMPROC, glLinkProgram)                         \
   X(PFNGLPIXELSTOREIPROC, glPixelStorei)                         \
+  X(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange)                   \
   X(PFNGLREADPIXELSPROC, glReadPixels)                           \
+  X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer)                         \
   X(PFNGLSCISSORPROC, glScissor)                                 \
   X(PFNGLSHADERSOURCEPROC, glShaderSource)                       \
   X(PFNGLTEXIMAGE2DPROC, glTexImage2D)                           \

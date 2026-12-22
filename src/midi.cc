@@ -1,6 +1,7 @@
 #include "midi.h"
 
 #include <algorithm>
+#include <limits>
 #include <queue>
 #include <set>
 #include <thread>
@@ -252,6 +253,16 @@ keySig midi::getKeySignature(double offset) {
   return keySignature;
 }
 
+void midi::build_time_index() {
+  note_times.build(notes, [](const note& n) { return n.x; }, [](const note& n) { return n.x + n.duration; });
+  line_times.build(lines, [](const lineData& l) { return l.x_l; }, [](const lineData& l) { return l.x_r; });
+}
+
+unsigned int midi::find_first_line(double left) const {
+  const auto found = line_times.find(left, std::numeric_limits<double>::max());
+  return found.empty() ? lines.size() : found.front().first;
+}
+
 void midi::linkKeySignatures() {
   if (keySignatureMap.size() == 0) {
     return;
@@ -268,6 +279,8 @@ void midi::clear() {
   notes.clear();
   message.clear();
   lines.clear();
+  note_times.clear();
+  line_times.clear();
   tempoMap.clear();
   tracks.clear();
   trackHeightMap.clear();
@@ -574,6 +587,7 @@ void midi::load(stringstream& buf) {
 
   // build line vertex map
   buildLineMap();
+  build_time_index();
 
   // lastTime = notes[getNoteCount() - 1].x + notes[getNoteCount() -
   // 1].duration; logII(LL_CRIT, (midifile.getFileDurationInTicks()) / (tpq * 4)

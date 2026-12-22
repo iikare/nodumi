@@ -2,7 +2,7 @@
 
 #include "define.h"
 
-void ioController::dialog() {
+void ioController::dialog(const string& file_name) {
   if (ctr.is_dialog_open()) {
     return;
   }
@@ -13,7 +13,8 @@ void ioController::dialog() {
     working_dir = cwd == nullptr ? "" : cwd;
     SDL_free(cwd);
   }
-  const char* location = working_dir.empty() ? nullptr : working_dir.c_str();
+  const string location_str = working_dir + file_name;
+  const char* location = location_str.empty() ? nullptr : location_str.c_str();
   if (type == SDL_FILEDIALOG_SAVEFILE) {
     SDL_ShowSaveFileDialog(on_result, this, ctr.window.get_window(), &filter, 1, location);
   }
@@ -30,6 +31,7 @@ void SDLCALL ioController::on_result(void* userdata, const char* const* files, i
   self->error = files == nullptr ? SDL_GetError() : "";
   self->result = files != nullptr && files[0] != nullptr ? files[0] : "";
   self->answered = true;
+  ctr.window.wake();
 }
 
 void ioController::update() {

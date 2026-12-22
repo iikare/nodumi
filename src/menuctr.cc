@@ -1,5 +1,7 @@
 #include "menuctr.h"
 
+#include <algorithm>
+
 #include "enum.h"
 #include "misc.h"
 
@@ -36,6 +38,13 @@ void menuController::updateMouse() {
 }
 
 bool menuController::mouseOnMenu() { return mouseMenu; }
+
+bool menuController::on_item() const {
+  return std::any_of(menuSet.begin(), menuSet.end(), [](const menu* m) {
+    // a closed menu only has its title in the menu bar
+    return m->render ? m->getActiveElement() > -1 : m->type == TYPE_MAIN && m->getActiveElement() == 0;
+  });
+}
 
 void menuController::updateRenderStatus() {
   for (const auto& i : menuSet) {

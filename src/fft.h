@@ -24,6 +24,8 @@ class fftController {
   // moves the spectrum to the song position, running is false while paused and dt is the frame length in
   // seconds
   void update(double offset, bool running, double dt);
+  // whether bars were shown since the last call
+  bool take_shown() { return std::exchange(shown, false); }
 
   int get_bin_count() const { return bin_count; }
 
@@ -41,6 +43,7 @@ class fftController {
   double release_time(int idx) const;
 
   int bin_count = 0;
+  bool shown = false;
 
   // note indices sorted by start, since notes are stored track by track
   vector<int> order;

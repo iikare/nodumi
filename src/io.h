@@ -15,7 +15,7 @@ class ioController {
       : type(type), filter{name, pattern} {}
 
   // the answer turns pending in a later update
-  void dialog();
+  void dialog(const string& file_name = "");
   // takes over the path once a dialog is answered
   void update();
   void reset();

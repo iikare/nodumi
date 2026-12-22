@@ -24,6 +24,7 @@ This project requires several dependencies, many of which are submodules to this
 * `mold` (linker)
 * `make`, `zsh`, `git`, `xxd` and `pkg-config` (used by the build scripts)
 * XDG desktop portal or `zenity` (file dialogs on Linux)
+* `ffmpeg` with `libx264` (optional, video export)
 * ALSA and JACK development files (MIDI I/O on Linux)
 
 Linux builds link against the system `SDL3` library, found through `pkg-config`. The bundled `SDL` submodule is only used for cross-compilation to

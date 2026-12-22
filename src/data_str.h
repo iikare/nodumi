@@ -6,6 +6,7 @@
                         {"FILE_MENU_OPEN_IMAGE",                "Open Image"}, \
                         {"FILE_MENU_SAVE",                      "Save"}, \
                         {"FILE_MENU_SAVE_AS",                   "Save As"}, \
+                        {"FILE_MENU_EXPORT_VIDEO",              "Export Video"}, \
                         {"FILE_MENU_CLOSE_FILE",                "Close File"}, \
                         {"FILE_MENU_CLOSE_IMAGE",               "Close Image"}, \
                         {"FILE_MENU_RELOAD",                    "Reload File"}, \

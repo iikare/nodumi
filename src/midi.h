@@ -14,6 +14,7 @@
 #include "measure.h"
 #include "note.h"
 #include "sheetctr.h"
+#include "time_index.h"
 #include "timekey.h"
 #include "track.h"
 
@@ -70,6 +71,11 @@ class midi {
   const vector<lineData>& getLines() { return lines; }
   int findMeasure(double offset) const;
 
+  // index ranges of the notes near a span of time, only for loaded files
+  vector<pair<int, int>> find_notes(double left, double right) const { return note_times.find(left, right); }
+  // first line that reaches past an offset, lines before it are all to its left
+  unsigned int find_first_line(double left) const;
+
   int getMinTickLen() const { return tickNoteTransform[tickNoteTransformLen - 1] * tpq; }
   int getTrackCount() const { return trackCount; }
   int getNoteCount() const { return noteCount; }
@@ -118,8 +124,12 @@ class midi {
   int findKeySig();
 
   void buildLineMap();
+  void build_time_index();
   void buildTickSet();
   void buildMessageMap(const MidiFile& mf);
+
+  time_index note_times;
+  time_index line_times;
 
   int trackCount;
   int noteCount;
