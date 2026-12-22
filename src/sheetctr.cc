@@ -1131,7 +1131,16 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     for (unsigned int k = 0; k < order.size(); ++k) {
       note_onset& o = onsets[order[k].second];
       o.begin = strikes[strike_of[k]].pos;
-      o.begin = std::min(o.begin, last);
+      if (o.begin > last) {
+        // the last place in the measure, which may be in a tuplet
+        o.begin = last;
+        for (const tuplet& t : measure.tuplets) {
+          if (t.hand == hand && t.has_inside(last)) {
+            const int part = t.len / t.actual;
+            o.begin = t.begin + (last - t.begin) / part * part;
+          }
+        }
+      }
     }
   }
 }
@@ -1269,7 +1278,7 @@ void sheetController::build_display_notes(measureController& measure) {
   vector<note_onset> onsets;
   for (int idx : measure.notes) {
     const int main = find_grace_main(idx);
-    if (main < 0) {
+    if (main < 0 || stream.notes[main].measure > index + 1) {
       onsets.push_back({idx, find_note_begin(stream, measure, stream.notes[idx]) * unit_64th});
     }
     else if (stream.notes[main].measure == index) {

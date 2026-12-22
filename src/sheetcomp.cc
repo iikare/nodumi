@@ -294,7 +294,8 @@ void sheetMeasure::find_rests(int len, bool open) {
   const timeSig& ts = measure->currentTime;
   const int beat = find_beat(ts);
   const bool compound = ts.getTop() % 3 == 0 && ts.getBottom() >= 8;
-  const int dotted_beat = compound ? (ts.getTop() > 3 ? beat : 3 * beat) : 0;
+  const int whole_beat = compound ? (ts.getTop() > 3 ? beat : 3 * beat) : 0;
+  const int dotted_beat = find_exact_type(whole_beat) != NOTE_NONE ? whole_beat : 0;
 
   struct rest_span {
     int pos;
