@@ -333,6 +333,7 @@ class sheetController {
   }
 
   static constexpr int sharpHash[7] = {1, 4, 0, 3, 6, 2, 5};
+  static constexpr int key_glyph_rise = 80;  // from the top line of a stave to the top of a sign on it
   static constexpr int sharpSpacing[7] = {0, 1, 0, 2, 4, 4, 5};
   static constexpr int sharpY[7] = {-1, -1, -2, -2, 0, -1, -1};
 
@@ -418,6 +419,7 @@ class sheetController {
   static constexpr float rest_clearance = 3.0f;  // between a voice's rest and the other voice's noteheads
   static constexpr int rest_shift_max = 6;       // furthest a rest moves past the other voice, in spaces
   static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices
+  static constexpr int rest_edge_room = 10;      // least distance from a rest to the edge of the sheet
   static constexpr int small_clef_width = 19;
   static constexpr int stray_ledgers = 3;  // ledger lines into the gap that send a note to the other stave
   static constexpr int absorb_top = 1;           // highest sheetY a low treble part may have to move to the bass
@@ -485,7 +487,7 @@ class sheetController {
   // limit is the sheetY that causes clipping when facing up
   // first value is the overall limit (above/below will not be rendered)
   static constexpr int staveFlagLimitMap[2][6] = {
-      {22, 18, 18, 18, 17, 15},
-      {-22, -18, -18, -18, -15, -15},
+      {21, 18, 18, 18, 17, 15},
+      {-21, -18, -18, -18, -15, -15},
   };
 };

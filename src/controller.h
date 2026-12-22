@@ -252,8 +252,8 @@ class controller {
   int topHeight = 0;
 
   static constexpr int barWidth = 10;
-  static constexpr int barSpacing = 80;
-  static constexpr int barMargin = 49 + (sheetHeight - 200) / 2;
+  static constexpr int barSpacing = 100;
+  static constexpr int barMargin = (menuHeight + sheetHeight - barSpacing - 4 * barWidth) / 2 - 1;
 
   static constexpr int sheetSideMargin = 30;
   static constexpr int sheetSymbolWidth = sheetSideMargin + 42;

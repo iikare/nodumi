@@ -48,10 +48,10 @@ void sheetController::drawTimeSignature(const timeSig& time, int x) {
     }
   };
 
-  const int bottom_y = (ctr.sheetHeight - 200) / 2 - ctr.barMargin + 1;
+  constexpr int glyph_rise = 48;  // from the middle line of a stave to the top of a digit below it
   for (int stave_y : {0, static_cast<int>(ctr.barSpacing)}) {
-    draw_number(time.getTop(), bottom_y + stave_y - ctr.barWidth * 2);
-    draw_number(time.getBottom(), bottom_y + stave_y);
+    draw_number(time.getTop(), stave_y - glyph_rise - ctr.barWidth * 2);
+    draw_number(time.getBottom(), stave_y - glyph_rise);
   }
 }
 
@@ -115,9 +115,8 @@ void sheetController::drawKeySignature(const keySig& key, int x, const std::arra
     const int key_x = x + index * accConstSpacing + accSpacing[index];
     // everything sits a line lower in bass clef
     const auto find_y = [&](int stave) {
-      return y + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index] -
-             (stave == STAVE_TREBLE ? ctr.barSpacing : 0) +
-             (clefs[stave] == CLEF_BASS ? ctr.barWidth + 1 : 0);
+      return y + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index] - key_glyph_rise +
+             (stave == STAVE_BASS ? ctr.barSpacing : 0) + (clefs[stave] == CLEF_BASS ? ctr.barWidth + 1 : 0);
     };
     const float treble_y = find_y(STAVE_TREBLE);
     drawSymbol(symbol, fSize, key_x, treble_y, col);
@@ -1843,9 +1842,12 @@ void sheetController::place_rests(sheetMeasure& dm) {
             clear && (g.empty() || y + find_rest_extent(type, true) <= findStaveY(g.hi, near) - head_half ||
                       y - find_rest_extent(type, false) >= findStaveY(g.lo, near) + head_half);
       }
-      const bool in_gap = stave == STAVE_TREBLE ? !upper && y + find_rest_extent(type, true) > findStaveY(-3, stave)
-                                                : upper && y - find_rest_extent(type, false) < findStaveY(3, stave);
-      if (!clear || in_gap) {
+      const bool in_gap = stave == STAVE_TREBLE
+                              ? !upper && y + find_rest_extent(type, true) > findStaveY(-4, stave)
+                              : upper && y - find_rest_extent(type, false) < findStaveY(4, stave);
+      const bool at_edge = y - find_rest_extent(type, false) < find_sheet_top() + rest_edge_room ||
+                           y + find_rest_extent(type, true) > find_sheet_bottom() - rest_edge_room;
+      if (!clear || in_gap || at_edge) {
         cd.rests[part] = -1;
       }
       else {
@@ -2749,7 +2751,10 @@ void sheetController::draw_layer() {
 
   const bool has_page = !displayMeasure.empty() && findSheetPageLimit(ctr.getCurrentMeasure()).first > 0 &&
                         (!ctr.getLiveState() || stream.measureMap.size() == getDisplayMeasureCount());
-  drawSymbol(SYM_STAFF_BRACE, 480, 17.0f, float(ctr.menuHeight + ctr.barMargin) - 120, ctr.bgSheetNote);
+  // the brace glyph is a quarter as tall as its font size
+  const int staves_height = ctr.barSpacing + 4 * ctr.barWidth;
+  drawSymbol(SYM_STAFF_BRACE, 4 * staves_height, 17.0f,
+             static_cast<float>(ctr.menuHeight + ctr.barMargin - staves_height), ctr.bgSheetNote);
 
   if (!has_page) {
     draw_clefs({CLEF_TREBLE, CLEF_BASS});
