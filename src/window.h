@@ -63,7 +63,6 @@ class window_controller {
   // off screen while the pointer is outside or the window is unfocused
   point get_mouse() const;
 
-  // whether something is dragged over the window
   bool is_drag_over() const { return drag_over; }
   // files of a finished drop, once
   vector<string> take_dropped();

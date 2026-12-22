@@ -23,7 +23,10 @@ ACTION bufferController::process() {
     }
     while (key) {
       // logQ("f",static_cast<char>(key));
-      if (key != ' ' || entry_in_progress()) {
+      if (key >= '0' && key <= '9' && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
+        ctr.dialog.show_page(key - '0');
+      }
+      else if (key != ' ' || entry_in_progress()) {
         if (isKeyPressed(SDL_SCANCODE_BACKSPACE) && !empty()) {
           buf.pop_back();
         }

@@ -93,7 +93,7 @@ class controller {
 
   void updateFPSCap(bool state);
 
-  // plays from the current offset into a video file, input is locked meanwhile
+  // plays into a video file from the current offset, with input locked
   bool start_video(const string& path);
 
   void optimizeBGColor(bool invert = false);
@@ -195,7 +195,6 @@ class controller {
   texture now_line_under;
 
   bool run = false;
-  int run_frame = 0;
 
   double timeOffset = 0;
 
@@ -265,8 +264,6 @@ class controller {
 
   void update_video();
   void stop_video();
-  // steps every frame by the same time while frames are saved
-  void update_time_step();
   void update_idle();
 
   double video_start = 0;

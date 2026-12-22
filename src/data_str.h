@@ -79,6 +79,9 @@
                         {"INFO_BOX_BUILD_DATE",                 "Build Date:"}, \
                         {"INFO_BOX_VER",                        "Ver."}, \
                         {"INFO_BOX_LICENSE_GPL3",               "Licensed under GPLv3"}, \
+                        {"DROP_LABEL",                          "Drop to open"}, \
+                        {"DROP_FILE",                           "MIDI or MKI file"}, \
+                        {"DROP_IMAGE",                          "Background image"}, \
                         {"PREF_LABEL",                          "Preferences"}, \
                         {"PREF_P1",                             "Display"}, \
                         {"PREF_P2",                             "Effects"}, \
@@ -99,7 +102,6 @@
                         {"PREF_NOW_LINE_USE_OVERLAY",           "Enable Overlay Blend Mode"}, \
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
                         {"PREF_LIMIT_FPS",                      "Limit FPS"}, \
-                        {"PREF_FRAME_SAVE",                     "Save Frame-by-Frame Data"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \
                         {"FILE_NOTE_COUNT",                     "Note Count"}, \

@@ -188,7 +188,6 @@ int main(int argc, char* argv[]) {
 
     if (ctr.open_file.pending() || clearFile) {
       ctr.run = false;
-      ctr.run_frame = 0;
       colorFlag = true;
       ctr.timeOffset = 0;
       pauseOffset = 0;
@@ -579,7 +578,6 @@ int main(int argc, char* argv[]) {
 
         switch (displayMode) {
           case DISPLAY_BAR: {
-            // the shared check above never skips a note, so off-screen ones are dropped here
             if (cX + cW < 0 || cX > ctr.getWidth()) {
               break;
             }
@@ -1102,7 +1100,6 @@ int main(int argc, char* argv[]) {
 
     double rtOffset = ctr.getWidth() - 4;
 
-    // the framerate of an export says nothing about the video
     const bool fps_shown = showFPS && !ctr.video.is_recording();
     if (fps_shown) {
       if (ctr.window.get_time() - (int)ctr.window.get_time() < ctr.window.get_frame_time()) {
@@ -1127,8 +1124,7 @@ int main(int argc, char* argv[]) {
     ctr.warning.render();  // warning about windows stability
 
     if (ctr.window.is_drag_over()) {
-      drawRectangle(0, 0, ctr.getWidth(), ctr.getHeight(), ctr.bgOpt2, 48);
-      drawRectangleLines(0, 0, ctr.getWidth(), ctr.getHeight(), 4, ctr.bgOpt2);
+      ctr.dialog.render_drop();
     }
 
     ctr.endFrame();
@@ -1244,6 +1240,8 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::PREFERENCES:
         ctr.dialog.clear_invert_status(DIALOG::PREFERENCES);
+        // earlier digits would mix with keys meant for the dialog
+        ctr.buffer.clear();
         break;
       case ACTION::INFO:
         ctr.dialog.clear_invert_status(DIALOG::INFO);

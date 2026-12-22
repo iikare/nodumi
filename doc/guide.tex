@@ -290,7 +290,7 @@ A set of shortcuts (mostly) conforming to conventional norms are defined via the
 \end{tabular}
 \rcend
 
-On a touchpad, pinching zooms like the scroll wheel.
+On a touchpad, pinching zooms similar to the scroll wheel.
 
 \vspace{1em}
 
@@ -734,12 +734,10 @@ This feature is accessible via
 \label{sec:video}
 
 To save playback as a 60 FPS video, move to the starting point and use the \mi{Ctrl-E} keyboard shortcut, which corresponds to
-\mi{File} $\rightarrow$ \mi{Export Video}. The video is saved as MP4 or MKV, depending on the file extension; default is MP4.
-Exporting requires \mi{ffmpeg} with \mi{libx264} support.
+\mi{File} $\rightarrow$ \mi{Export Video}. Requires \mi{ffmpeg} with \mi{libx264}. The video is saved as MP4 or MKV,
+depending on the file extension; default is MP4.
 
-The video shows the window contents at the size the window had when the export started. It has no sound. During export, the
-window title shows progress, and playback runs as fast as frames can be drawn. All input aside from \mi{Esc} is ignored;
-\mi{Esc} ends the video early and keeps what was exported.
+The video shows window contents, with no sound. Input is ignored during export, aside from \mi{Esc}, which ends the video early.
 
 \newpage
 
@@ -856,6 +854,7 @@ This section pertains to the file-agnostic preferences a user can set.
 All of these options are available via the keyboard shortcuts \mi{Ctrl-,} or \mi{Tab},
 which correspond to the \mi{Edit} $\rightarrow$ \mi{Preferences} action. The preferences are split into three pages
 (\textit{Display}, \textit{Effects} and \textit{Image}), and are saved along with MKI files.
+To switch pages, click the boxes at the top or press \mi{1}, \mi{2} or \mi{3}.
 
 \subsection{Particle Emission}
 
@@ -951,14 +950,6 @@ This feature is accessible via
 
 By default, the framerate is limited to the refresh rate of the monitor the window is on. Disabling this option removes the
 limit, which is mainly useful for measuring performance.
-
-\subsection{Frame-by-Frame Data}
-
-When this option is enabled, every frame drawn while a file is playing is saved as an image to a \mi{frame} directory
-in the working directory, named after the file and numbered in order
-(\mi{frame/[name]_[n].png}). In this mode, playback advances by exactly $\sfrac{1}{60}$ of a second per frame regardless
-of how long each frame takes to draw, so the images can be joined into a smooth 60 FPS video. To save a video directly, see
-\textcolor{lcol}{\hyperref[sec:video]{Video Export}}.
 
 \subsection{Velocity Scaling}
 

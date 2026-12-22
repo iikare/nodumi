@@ -1,7 +1,6 @@
 #include "image.h"
 
 #include <stb_image.h>
-#include <stb_image_write.h>
 
 #include <algorithm>
 #include <cstring>
@@ -24,11 +23,6 @@ bool decode_image(const unsigned char* data, int size, image_data& result) {
   result.pixels.assign(pixels, pixels + result.width * result.height * channels);
   stbi_image_free(pixels);
   return true;
-}
-
-bool save_png(const string& path, int width, int height, const vector<unsigned char>& pixels) {
-  constexpr int channels = 3;
-  return stbi_write_png(path.c_str(), width, height, channels, pixels.data(), width * channels) != 0;
 }
 
 void imageController::load(const string& path) {

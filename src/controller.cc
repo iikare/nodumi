@@ -421,19 +421,6 @@ void controller::update(double zoom, double& nowLineX) {
 
   update_video();
 
-  if (option.get(OPTION::FRAME_SAVE) && !getLiveState()) {
-    if (is_playing() && !video.is_recording()) {
-      string frame_name = "frame/" + std::filesystem::path(getFilePath()).stem().string() + "_" +
-                          to_string(run_frame) + ".png";
-      run_frame += 1;
-
-      const vector<unsigned char> pixels = gfx.read_target(framebuffer);
-      if (!save_png(frame_name, framebuffer.tex.width, framebuffer.tex.height, pixels)) {
-        logW(LL_WARN, "unable to save frame:", frame_name);
-      }
-    }
-  }
-
   frameCounter++;
   if (!livePlayState && is_playing() && !video.is_recording() && output.isPortOpen()) {
     fileOutput.allow();
@@ -469,13 +456,7 @@ void controller::update(double zoom, double& nowLineX) {
   }
 
   updateDroppedFiles();
-  update_time_step();
   update_idle();
-}
-
-void controller::update_time_step() {
-  const bool saving = option.get(OPTION::FRAME_SAVE) && !livePlayState;
-  window.set_fixed_step(video.is_recording() || saving ? 1.0 / video_export::fps : 0);
 }
 
 void controller::update_idle() {
@@ -503,7 +484,7 @@ bool controller::start_video(const string& path) {
   }
   video_start = timeOffset;
   run = true;
-  update_time_step();
+  window.set_fixed_step(1.0 / video_export::fps);
   return true;
 }
 
@@ -527,6 +508,7 @@ void controller::update_video() {
 void controller::stop_video() {
   run = false;
   window.lock_input(false);
+  window.set_fixed_step(0);
   window.limit_fps(option.get(OPTION::LIMIT_FPS));
   window.set_title(window_title);
 }

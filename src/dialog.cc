@@ -14,6 +14,31 @@
 using std::fill;
 using std::string;
 
+namespace {
+
+void draw_dashed_rect(int x, int y, int w, int h, const colorRGB& col) {
+  constexpr int thickness = 2;
+  constexpr int target_period = 14;
+  // dashes start and end at the corners
+  const auto draw_side = [&](int length, const auto& draw_dash) {
+    const int gaps = max(1, length / target_period);
+    const float dash = length / (1 + gaps * 1.75f);
+    for (int i = 0; i <= gaps; i++) {
+      draw_dash(i * dash * 1.75f, dash);
+    }
+  };
+  draw_side(w, [&](float start, float dash) {
+    drawRectangle(x + start, y, dash, thickness, col);
+    drawRectangle(x + start, y + h - thickness, dash, thickness, col);
+  });
+  draw_side(h, [&](float start, float dash) {
+    drawRectangle(x, y + start, thickness, dash, col);
+    drawRectangle(x + w - thickness, y + start, thickness, dash, col);
+  });
+}
+
+}  // namespace
+
 void dialogController::init() {
   for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
     dia_opts.insert(make_pair(static_cast<PREF>(n), vector<dialogOption>{}));
@@ -39,8 +64,6 @@ void dialogController::init() {
                    ctr.text.getStringSet("PREF_QUANTIZE_LIVE"), {"64", "32", "16", "8"}, {1, 2, 4, 8}));
   dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::LIMIT_FPS, ctr.text.getStringSet("PREF_LIMIT_FPS")));
-  dia_opts.find(PREF::P1)->second.push_back(
-      dialogOption(DIA_OPT::CHECK_ONLY, OPTION::FRAME_SAVE, ctr.text.getStringSet("PREF_FRAME_SAVE")));
 
   dia_opts.find(PREF::P2)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::PARTICLE, ctr.text.getStringSet("PREF_PARTICLE")));
@@ -121,6 +144,15 @@ void dialogController::process() {
   for (auto& d_opt : dia_opts.find(c_pref_t)->second) {
     d_opt.process();
   }
+}
+
+void dialogController::show_page(int page) {
+  if (page < 1 || page > static_cast<int>(PREF::NONE)) {
+    return;
+  }
+  // a slider on the old page may still be held
+  end_process();
+  c_pref_t = static_cast<PREF>(page - 1);
 }
 
 void dialogController::end_process() {
@@ -292,6 +324,61 @@ void dialogController::renderInfo() {
   drawTextEx(ctr.text.getString("INFO_BOX_LICENSE_GPL3"),
              infoSideMargin / 2.0f + ctr.infoWidth - borderMargin - licenseWidth,
              infoTopMargin / 2.0f + ctr.infoHeight + copyHeight - borderMargin - 20, ctr.bgDark);
+}
+
+void dialogController::render_drop() {
+  drawRectangle(0, 0, ctr.getWidth(), ctr.getHeight(), ctr.bgDark, 150);
+
+  const int x = (ctr.getWidth() - drop_width) / 2;
+  const int y = (ctr.getHeight() - drop_height) / 2;
+  drawRectangle(x, y, drop_width, drop_height, ctr.bgMenu);
+  constexpr int outline_margin = 10;
+  draw_dashed_rect(x + outline_margin, y + outline_margin, drop_width - 2 * outline_margin,
+                   drop_height - 2 * outline_margin, ctr.bgOpt2);
+
+  const auto draw_centered = [](const string& msg, int center_x, int top, int size) {
+    drawTextEx(msg, center_x - measureTextEx(msg, size).x / 2, top, ctr.bgDark, 255, size);
+  };
+  draw_centered(ctr.text.getString("DROP_LABEL"), x + drop_width / 2, y + 28, 25);
+
+  constexpr int icon_width = 84;
+  constexpr int icon_height = 60;
+  const int icon_y = y + 78;
+  const int label_y = icon_y + icon_height + 14;
+  const auto draw_frame = [&](int center_x) {
+    drawRectangle(center_x - icon_width / 2, icon_y, icon_width, icon_height, ctr.bgLight);
+    drawRectangleLines(center_x - icon_width / 2, icon_y, icon_width, icon_height, 3, ctr.bgDark);
+    return center_x - icon_width / 2;
+  };
+
+  // notes on a now line
+  const int file_x = x + drop_width * 3 / 10;
+  const int roll_x = draw_frame(file_x);
+  drawRectangle(roll_x + 30, icon_y + 3, 1, icon_height - 6, ctr.bgDark);
+  drawRectangle(roll_x + 10, icon_y + 24, 14, 5, ctr.bgOpt2);
+  drawRectangle(roll_x + 26, icon_y + 17, 18, 5, ctr.bgOpt2);
+  drawRectangle(roll_x + 46, icon_y + 11, 10, 5, ctr.bgOpt2);
+  drawRectangle(roll_x + 58, icon_y + 20, 16, 5, ctr.bgOpt2);
+  drawRectangle(roll_x + 10, icon_y + 44, 30, 5, ctr.bgOpt);
+  drawRectangle(roll_x + 42, icon_y + 38, 32, 5, ctr.bgOpt);
+  draw_centered(ctr.text.getString("DROP_FILE"), file_x, label_y, itemFontSize);
+
+  // hills under a sun
+  const int image_x = x + drop_width * 7 / 10;
+  const float hill_x = draw_frame(image_x);
+  const float ground = icon_y + icon_height - 3;
+  const vec2 hill_top[] = {{hill_x + 3, ground - 12},
+                           {hill_x + 28, ground - 32},
+                           {hill_x + 46, ground - 14},
+                           {hill_x + 58, ground - 24},
+                           {hill_x + icon_width - 3, ground - 6}};
+  vec2 hill_bottom[std::size(hill_top)];
+  for (unsigned int i = 0; i < std::size(hill_top); i++) {
+    hill_bottom[i] = {hill_top[i].x, ground};
+  }
+  draw_aa_strip(hill_top, hill_bottom, std::size(hill_top), ctr.bgOpt2);
+  drawRing({hill_x + 62, icon_y + 17.0f}, 0, 7, ctr.bgOpt);
+  draw_centered(ctr.text.getString("DROP_IMAGE"), image_x, label_y, itemFontSize);
 }
 
 bool dialogController::hover() {

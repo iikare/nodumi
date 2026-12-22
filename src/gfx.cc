@@ -276,23 +276,6 @@ void gfx_controller::bind_read(const render_target& target) {
   glBindFramebuffer(GL_FRAMEBUFFER, target.id);
 }
 
-vector<unsigned char> gfx_controller::read_target(const render_target& target) {
-  const int width = target.tex.width;
-  const int height = target.tex.height;
-  const int row = width * 3;
-  vector<unsigned char> pixels(row * height);
-  bind_read(target);
-  glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
-  bind_target();
-
-  // gl's rows run from the bottom up
-  for (int y = 0; y < height / 2; y++) {
-    std::swap_ranges(pixels.begin() + y * row, pixels.begin() + (y + 1) * row,
-                     pixels.begin() + (height - 1 - y) * row);
-  }
-  return pixels;
-}
-
 void gfx_controller::present(const render_target& target, int width, int height) {
   flush();
   current_target = nullptr;

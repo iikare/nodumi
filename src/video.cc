@@ -12,7 +12,7 @@ namespace {
 
 constexpr unsigned int max_queued = 4;
 
-// SDL opens the pipe non-blocking, which would need polling for each part of a frame
+// SDL opens the pipe as non-blocking
 void set_blocking(SDL_IOStream* stream) {
   const SDL_PropertiesID props = SDL_GetIOProperties(stream);
 #if defined(TARGET_WIN)
@@ -165,7 +165,7 @@ void video_export::write_frames() {
     }
     frame_taken.notify_one();
 
-    // after a failure the queue is still emptied, as the main thread may be waiting for room in it
+    // the queue is emptied even after a failure; the main thread may be waiting for room in it
     if (!failed && !write_all(input, frame)) {
       failed = true;
     }

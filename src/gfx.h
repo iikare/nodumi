@@ -95,8 +95,6 @@ class gfx_controller {
   // draws what is batched and binds a target to read from, until restore_target
   void bind_read(const render_target& target);
   void restore_target() { bind_target(); }
-  // rows of rgb pixels from the top down
-  vector<unsigned char> read_target(const render_target& target);
   // copies a target to the window
   void present(const render_target& target, int width, int height);
 

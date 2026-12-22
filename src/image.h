@@ -23,8 +23,6 @@ struct image_data {
 };
 
 bool decode_image(const unsigned char* data, int size, image_data& result);
-// pixels are rgb, top row first
-bool save_png(const string& path, int width, int height, const vector<unsigned char>& pixels);
 
 class imageController {
  public:

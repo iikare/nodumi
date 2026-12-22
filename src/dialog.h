@@ -21,6 +21,10 @@ class dialogController {
   // whether the pointer is on something that can be clicked
   bool on_control() const;
   void end_process();
+  // shows a page of the preferences, counted from 1
+  void show_page(int page);
+  // drawn while files are dragged over the window
+  void render_drop();
 
   bool hover();
 
@@ -67,4 +71,7 @@ class dialogController {
   static constexpr int itemFontSize = 18;
 
   static constexpr int optBottomMargin = 10;
+
+  static constexpr int drop_width = 460;
+  static constexpr int drop_height = 230;
 };

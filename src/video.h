@@ -24,7 +24,7 @@ class video_export {
   bool start(const string& path, int w, int h);
   // waits only when ffmpeg is several frames behind
   void add_frame(const render_target& target);
-  // ends the video, the file is completed in the background
+  // ends the video; file is completed in the background
   void finish();
   // reports the outcome once the file is complete
   void update();

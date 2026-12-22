@@ -12,6 +12,8 @@ using std::vector;
 class bufferController {
  public:
   bool entry_in_progress() { return buf.size() > 0 && buf[0] == ':'; }
+  // whether typed digits belong to a command or color
+  bool takes_digits() const { return !empty() && (buf[0] == ':' || buf[0] == '#'); }
   bool empty() const { return !buf.size(); }
 
   void clear() {
