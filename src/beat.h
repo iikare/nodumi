@@ -114,6 +114,8 @@ class beat_tracker {
   void add_first();
   void find_first_steps(const guess& g);
   void find_steps(const guess& g);
+  // the beat that time can stand still before until the chord
+  int find_late_beat(const guess& g) const;
   void add_guess(const guess& g, int from);
   void prune();
   vector<step> find_path(const guess& g) const;

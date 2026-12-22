@@ -373,7 +373,7 @@ void beat_tracker::add_chord() {
   if (after.empty()) {
     // too long since the last chord to tell the tempo
     guess g = before.front();
-    g.pos = find_next(g.pos, beat_parts);
+    g.pos = find_late_beat(g);
     g.time = chord_time;
     add_guess(g, g.path);
   }
@@ -433,6 +433,17 @@ void beat_tracker::find_first_steps(const guess& g) {
   }
 }
 
+int beat_tracker::find_late_beat(const guess& g) const {
+  const int next = find_next(g.pos, beat_parts);
+  if (!kept || next > 0) {
+    return next;
+  }
+  // beats without notes are already kept
+  const double period = g.period > 0 ? g.period : find_period();
+  const double passed = g.pos / static_cast<double>(beat_parts) + (chord_time - g.time) / period;
+  return std::max(1, static_cast<int>(std::lround(passed))) * beat_parts;
+}
+
 void beat_tracker::find_steps(const guess& g) {
   const double passed = chord_time - g.time;
   const double noise = square(opt.jitter);
@@ -490,9 +501,10 @@ void beat_tracker::find_steps(const guess& g) {
   }
 
   // time can stand still before a beat
-  const int beat = find_next(g.pos, beat_parts);
+  const int beat = find_late_beat(g);
   const double due = g.time + (beat - g.pos) / static_cast<double>(beat_parts) * g.period;
-  if (chord_time > due) {
+  const bool counted_on = beat > g.pos + beat_parts;
+  if (chord_time > due || counted_on) {
     guess n = g;
     n.pos = beat;
     n.time = chord_time;
