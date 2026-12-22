@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <queue>
 #include <set>
 #include <thread>
 #include <utility>
@@ -15,7 +14,6 @@
 #include "track.h"
 #include "track_split.h"
 
-using std::priority_queue;
 using std::thread;
 
 int midi::getTempo(double offset) const {
@@ -36,38 +34,11 @@ int midi::getTempo(double offset) const {
 void midi::buildLineMap() {
   lines.clear();
 
-  auto track_comp = [](const auto& a, const auto& b) { return a.x_l >= b.x_l; };
-
-  if (ctr.getLiveState()) {
-    // each hand's lines are already in onset order
-    lines.reserve(tracks[0].lines.size() + tracks[1].lines.size());
-    merge(tracks[0].lines.begin(), tracks[0].lines.end(), tracks[1].lines.begin(), tracks[1].lines.end(),
-          back_inserter(lines), [](const auto& a, const auto& b) { return a.x_l < b.x_l; });
-  }
-  else if (tracks.size() > 1) {
-    unsigned int n_line = 0;
-    for (unsigned int t = 0; t < tracks.size(); ++t) {
-      n_line += tracks[t].lines.size();
-    }
-    // logQ("there are", n_line, "lines to merge");
-
-    lines.reserve(n_line);
-    priority_queue<lineData, vector<lineData>, decltype(track_comp)> tt;
-    unsigned int idx = 0;
-
-    do {
-      for (unsigned int i = 0; i < tracks.size(); i++) {
-        if (idx < tracks[i].lines.size()) {
-          tt.push(tracks[i].lines[idx]);
-        }
-      }
-      lines.push_back(tt.top());
-      tt.pop();
-      idx++;
-    } while (!tt.empty());
-  }
-  else if (tracks.size() == 1) {
-    lines = tracks[0].lines;
+  // each track's lines are already in onset order
+  for (const auto& track : tracks) {
+    const auto middle = lines.insert(lines.end(), track.lines.begin(), track.lines.end());
+    std::inplace_merge(lines.begin(), middle, lines.end(),
+                       [](const lineData& a, const lineData& b) { return a.x_l < b.x_l; });
   }
 }
 
@@ -86,26 +57,20 @@ void midi::buildTickSet() {
 }
 
 void midi::buildMessageMap(const MidiFile& mf) {
-  // int num_zero = 0;
-  vector<pair<double, vector<unsigned char>>> message_vec;
-  message_vec.reserve(mf.getEventCount(0));
+  message.reserve(mf.getEventCount(0));
   for (int i = 0; i < mf.getEventCount(0); i++) {
-    if (i && mf[0][i].seconds < mf[0][i - 1].seconds) {
+    const auto& event = mf[0][i];
+    if (i && event.seconds < mf[0][i - 1].seconds) {
       logW(LL_WARN, "MIDI has nonlinear events");
     }
-    // if (mf[0][i].seconds < 0.0001) { num_zero++; }
-    // if (mf[0][i].seconds > 0.01){// || mf[0][i].isNote()) {
-    if (mf[0][i].isNote() || mf[0][i].isController()) {
-      // if (1) {
-      message_vec.push_back(
-          make_pair(mf[0][i].seconds * UNIT_TPS, static_cast<vector<unsigned char>>(mf[0][i])));
+    if (event.isNote() || event.isController() || event.isPatchChange() || event.isPitchbend() ||
+        event.isPressure() || event.isAftertouch()) {
+      message.push_back(make_pair(event.seconds * UNIT_TPS, static_cast<vector<unsigned char>>(event)));
     }
   }
-  message_vec.shrink_to_fit();
-  message = multiset<pair<double, vector<unsigned char>>>(message_vec.begin(), message_vec.end());
-  message_vec.clear();
-
-  // logQ(num_zero, "events at position < 0.0001s");
+  // messages at the same time keep the file's order
+  std::stable_sort(message.begin(), message.end(),
+                   [](const auto& a, const auto& b) { return a.first < b.first; });
 }
 
 int midi::findMeasure(double offset) const {
@@ -219,7 +184,7 @@ int midi::findKeySig() {
   for (auto& m : match) {
     for (const auto& n : notes) {
       int y_norm = n.y + 12 * 12;
-      int ks_idx = (y_norm + m.second.getIndex()) % 12;
+      int ks_idx = (y_norm - m.second.getIndex()) % 12;
 
       bool on_key = any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
       on_key ? m.first++ : m.first--;
@@ -231,26 +196,6 @@ int midi::findKeySig() {
                                  [&](const auto& a, const auto& b) { return a.first < b.first; });
   return max_it->second.getKey();
   // return KEYSIG_C;
-}
-
-timeSig midi::getTimeSignature(double offset) {
-  timeSig timeSignature = {0, -1, 1};
-  for (unsigned int i = 0; i < timeSignatureMap.size(); i++) {
-    if (offset > timeSignatureMap[i].first && offset < timeSignatureMap[i + 1].first) {
-      return timeSignatureMap[i].second;
-    }
-  }
-  return timeSignature;
-}
-
-keySig midi::getKeySignature(double offset) {
-  keySig keySignature = {0, 1, -1};
-  for (unsigned int i = 0; i < keySignatureMap.size(); i++) {
-    if (offset > keySignatureMap[i].first && offset < keySignatureMap[i + 1].first) {
-      return keySignatureMap[i].second;
-    }
-  }
-  return keySignature;
 }
 
 void midi::build_time_index() {
@@ -297,29 +242,28 @@ void midi::clear() {
 
   noteCount = 0;
   trackCount = 0;
+  single_track = false;
   tpq = 48;
 
   lastTime = 0;
   lastTick = 0;
 }
 
-void midi::load(string file, stringstream& buf) {
-  buf.str("");
-  buf.clear();
-  ifstream midiData(file, std::ios_base::in | std::ios_base::binary);
-  buf << midiData.rdbuf();
-  midiData.close();
-
-  load(buf);
+bool read_midi(const string& bytes, MidiFile& result) {
+  // the library can hang on anything else
+  if (!bytes.starts_with("MThd")) {
+    logW(LL_WARN, "invalid MIDI file");
+    return false;
+  }
+  stringstream stream(bytes);
+  if (!result.read(stream)) {
+    logW(LL_WARN, "invalid MIDI file");
+    return false;
+  }
+  return true;
 }
 
-void midi::load(stringstream& buf) {
-  MidiFile midifile(buf);
-  if (!midifile.status()) {
-    logW(LL_WARN, "invalid MIDI file");
-    return;
-  }
-
+void midi::load(MidiFile& midifile) {
   clear();
 
   midifile.linkNotePairs();
@@ -331,7 +275,7 @@ void midi::load(stringstream& buf) {
     t.setNoteVector(&notes);
   }
 
-  tpq = midifile.getTicksPerQuarterNote();
+  tpq = midifile.getTicksPerQuarterNote() > 0 ? midifile.getTicksPerQuarterNote() : DEFAULT_TPQ;
   lastTime = midifile.getFileDurationInSeconds() * UNIT_TPS;
   lastTick = midifile.getFileDurationInTicks();
 
@@ -359,6 +303,7 @@ void midi::load(stringstream& buf) {
 
   // tracks without notes, such as tempo tracks, are not parts
   trackCount = trackInfo.size();
+  single_track = trackCount == 1;
   tracks.resize(trackCount);
 
   // sort(trackInfo.begin(), trackInfo.end());
@@ -420,15 +365,26 @@ void midi::load(stringstream& buf) {
       tempoMap.push_back(make_pair(midifile[0][i].seconds * UNIT_TPS, midifile[0][i].getTempoBPM()));
     }
     if (midifile[0][i].isTimeSignature()) {
-      // logQ(LL_INFO, "time sig at event", j);
-      addTimeSignature(midifile[0][i].seconds * UNIT_TPS,
-                       {(int)midifile[0][i][3], (int)pow(2, (int)midifile[0][i][4]), midifile[0][i].tick});
+      const int top = midifile[0][i][3];
+      const int bottom_power = midifile[0][i][4];
+      constexpr int max_bottom_power = 6;
+      if (top == 0 || bottom_power > max_bottom_power) {
+        logW(LL_WARN, "invalid time signature at tick", midifile[0][i].tick);
+      }
+      else {
+        addTimeSignature(midifile[0][i].seconds * UNIT_TPS, {top, 1 << bottom_power, midifile[0][i].tick});
+      }
     }
     if (midifile[0][i].isKeySignature()) {
       // logQ(LL_INFO, "key sig at event", i);
       keySig tmpKS =
           eventToKeySignature((int)midifile[0][i][3], (bool)midifile[0][i][4], midifile[0][i].tick);
-      addKeySignature(midifile[0][i].seconds * UNIT_TPS, tmpKS);
+      if (tmpKS.getKey() == KEYSIG_NONE) {
+        logW(LL_WARN, "invalid key signature at tick", midifile[0][i].tick);
+      }
+      else {
+        addKeySignature(midifile[0][i].seconds * UNIT_TPS, tmpKS);
+      }
     }
   }
 
@@ -496,24 +452,24 @@ void midi::load(stringstream& buf) {
   // measureMap.reserve(4 * lastTick / (cTimeSig.getQPM() * tpq));
   measureMap.push_back(measureController(measureNum++, 0, 0, cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
   while (cTick < lastTick) {
-    cTick += cTimeSig.getQPM() * tpq;
+    cTick += max(1, static_cast<int>(cTimeSig.getQPM() * tpq));
 
-    if (idxK + 1 < static_cast<int>(keySignatureMap.size())) {
-      if (cTick >= keySignatureMap[idxK + 1].second.getTick()) {
-        cKeySig = keySignatureMap[++idxK].second;
-      }
+    while (idxK + 1 < static_cast<int>(keySignatureMap.size()) &&
+           cTick >= keySignatureMap[idxK + 1].second.getTick()) {
+      cKeySig = keySignatureMap[++idxK].second;
     }
-
-    if (idx + 1 < static_cast<int>(timeSignatureMap.size())) {
-      if (cTick >= timeSignatureMap[idx + 1].second.getTick()) {
-        cTimeSig = timeSignatureMap[++idx].second;
-      }
+    while (idx + 1 < static_cast<int>(timeSignatureMap.size()) &&
+           cTick >= timeSignatureMap[idx + 1].second.getTick()) {
+      cTimeSig = timeSignatureMap[++idx].second;
     }
     // logQ(measureNum, "to",cKeySig.getAcc());
     measureMap.push_back(measureController(measureNum++, midifile.getTimeInSeconds(cTick) * UNIT_TPS, cTick,
                                            cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
   }
-  measureMap.pop_back();
+  // the last one starts at the end, unless the file has no length
+  if (measureMap.size() > 1) {
+    measureMap.pop_back();
+  }
   measureMap.shrink_to_fit();
 
   // auto itemStartCmp = [] (pair<int, int> a, pair<int, int> b) { return
@@ -526,7 +482,7 @@ void midi::load(stringstream& buf) {
   }
 
   for (auto& note : notes) {
-    auto mIt = itemStartSet.lower_bound(make_pair(note.tick, 0));
+    auto mIt = itemStartSet.upper_bound(make_pair(note.tick, 0));
     // measures have 0-based index, but 1-based for rendering
     int noteMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
 
@@ -539,7 +495,7 @@ void midi::load(stringstream& buf) {
   sheetData.link_ties(*this);
 
   for (auto& ts : timeSignatureMap) {
-    auto mIt = itemStartSet.lower_bound(make_pair(ts.second.getTick(), 0));
+    auto mIt = itemStartSet.upper_bound(make_pair(ts.second.getTick(), 0));
     // measures have 0-based index, but 1-based for rendering
     int tsMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
 
@@ -551,7 +507,7 @@ void midi::load(stringstream& buf) {
   }
 
   for (auto& ks : keySignatureMap) {
-    auto mIt = itemStartSet.lower_bound(make_pair(ks.second.getTick(), 0));
+    auto mIt = itemStartSet.upper_bound(make_pair(ks.second.getTick(), 0));
     // measures have 0-based index, but 1-based for rendering
     int ksMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
 

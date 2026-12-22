@@ -195,6 +195,7 @@ void voronoiController::unloadData() {
 
 void voronoiController::render(int voro_y) {
   upload_sites();
+  ctr.setShaderValue("SH_VORONOI", "bg_color", ctr.get_cell_color());
   ctr.setShaderValue("SH_VORONOI", "render_bound", static_cast<float>(voro_y) / ctr.getHeight());
 
   // the shader smooths its own edges, so it draws straight into the frame

@@ -3,14 +3,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
-#include <set>
 #include <thread>
 
 #include "log.h"
 #include "output.h"
 
 using std::condition_variable;
-using std::multiset;
 using std::mutex;
 using std::thread;
 
@@ -20,7 +18,7 @@ class outputInstance {
   void terminate();
 
   void updateOffset(double off);
-  void load(const multiset<pair<double, vector<unsigned char>>>& message);
+  void load(const vector<pair<double, vector<unsigned char>>>& message);
 
   void allow();
   void disallow(bool force = false);
@@ -31,6 +29,8 @@ class outputInstance {
   // these expect crit to be held
   size_t find_index(double off) const;
   void silence(bool all = false);
+  // sends the instruments, controllers and pitch bends in effect at index
+  void restore();
 
   // everything below is guarded by crit
   vector<pair<double, vector<unsigned char>>> message;
@@ -44,6 +44,15 @@ class outputInstance {
 
   // true for the frame after a seek, so holding a seek key stays quiet instead of playing at every stop
   bool settling = false;
+
+  // set when index jumps, so the state there is restored before anything plays
+  bool stale = true;
+
+  // the port the state was last sent to
+  int port_count = 0;
+
+  // channels the file uses, one bit each
+  unsigned int used = 0;
 
   // channels that have played since the last silence
   unsigned int sounding = 0;

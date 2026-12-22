@@ -42,7 +42,8 @@ class imageController {
         format(IMAGE_NONE),
         buf() {};
 
-  void load(const string& path);
+  // false if it can't be read, which leaves the current image in place
+  bool load(const string& path);
   void unloadData();
 
   void render();
@@ -71,8 +72,7 @@ class imageController {
 
  private:
   void createRawData();
-  void process();
-  void load(stringstream& byteData, int fmt);
+  bool load(const string& bytes, int fmt);
 
   image_data image;
   texture imageTex;

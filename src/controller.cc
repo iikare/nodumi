@@ -2,10 +2,14 @@
 
 #include <stdlib.h>
 
+#include <algorithm>
 #include <bit>
 #include <bitset>
 #include <chrono>
+#include <cmath>
+#include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <random>
 
@@ -17,11 +21,12 @@
 #include "voronoi.h"
 #include "wrap.h"
 
+using std::ifstream;
 using std::make_pair;
 using std::ofstream;
 using std::stringstream;
 
-controller::controller() : midiData() {
+controller::controller() {
   file = midi();
   image = imageController();
   menu = menuController();
@@ -36,6 +41,7 @@ controller::controller() : midiData() {
   getColorScheme(128, setVelocityOn, setVelocityOff);
   getColorScheme(12, setTonicOn, setTonicOff);
   getColorScheme(1, setTrackOn, setTrackOff);
+  getColorScheme(live_track_count, other_track_on, other_track_off);
 }
 
 namespace {
@@ -67,8 +73,6 @@ bool controller::init(vector<asset>& assetSet) {
 
   vec3 startCol = {1.0f, 0.0f, 0.0f};
   setShaderValue("SH_SQUARE", "blend_color", startCol);
-
-  setShaderValue("SH_VORONOI", "bg_color", bgColor2);
 
   setShaderValue("SH_LEVEL", "use_bw", 0);
   setShaderValue("SH_LEVEL", "use_rgb", 0);
@@ -306,13 +310,14 @@ controller::process(ACTION action) {
     }
   }
 
+  const bool wheel_free = window.get_wheel() != 0 && !dialog.hover() && !menu.mouseOnMenu();
   if ((isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) &&
-      window.get_wheel() != 0) {
+      wheel_free) {
     return ACTION::NAV_ZOOM_IMAGE;
   }
   if ((!isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) &&
-      (isKeyPressed(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP) || window.get_wheel() != 0)) {
-    if (window.get_wheel() != 0) {
+      ((isKeyPressed(SDL_SCANCODE_DOWN, SDL_SCANCODE_UP) && !dialog.is_shown()) || wheel_free)) {
+    if (wheel_free) {
       return ACTION::NAV_ZOOM_WHEEL;
     }
     pendingActionValue = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
@@ -324,27 +329,17 @@ controller::process(ACTION action) {
     }
   }
 
-  if (isKeyDown(SDL_SCANCODE_LEFT)) {
+  const bool left = isKeyDown(SDL_SCANCODE_LEFT);
+  if ((left || isKeyDown(SDL_SCANCODE_RIGHT)) && !dialog.is_shown()) {
     if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
-      return ACTION::NAV_PREV_FAST;
+      return left ? ACTION::NAV_PREV_FAST : ACTION::NAV_NEXT_FAST;
     }
-    else if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
-      return ACTION::NAV_PREV_MEASURE;
+    if (!isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
+      return left ? ACTION::NAV_PREV : ACTION::NAV_NEXT;
     }
-    else {
-      return ACTION::NAV_PREV;
-    }
-  }
-
-  if (isKeyDown(SDL_SCANCODE_RIGHT)) {
-    if (isKeyDown(SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL)) {
-      return ACTION::NAV_NEXT_FAST;
-    }
-    else if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
-      return ACTION::NAV_NEXT_MEASURE;
-    }
-    else {
-      return ACTION::NAV_NEXT;
+    // measures go by one at a time
+    if (window.is_key_typed(left ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT)) {
+      return left ? ACTION::NAV_PREV_MEASURE : ACTION::NAV_NEXT_MEASURE;
     }
   }
 
@@ -475,7 +470,7 @@ void controller::update_idle() {
 }
 
 bool controller::start_video(const string& path) {
-  if (livePlayState || getFileType() == FILE_NONE ||
+  if (livePlayState || getFileType() == FILE_NONE || getLastTime() <= 0 ||
       !video.start(path, framebuffer.tex.width, framebuffer.tex.height)) {
     return false;
   }
@@ -519,8 +514,6 @@ void controller::stop_video() {
   window.limit_fps(option.get(OPTION::LIMIT_FPS));
   window.set_title(window_title);
 }
-
-void controller::updateFPSCap(bool state) { window.limit_fps(!state); }
 
 void controller::updateKeyState() {
   if (window.should_close()) {
@@ -578,15 +571,16 @@ void controller::updateDroppedFiles() {
 }
 
 void controller::toggleLivePlay() {
-  if (setTrackOn.size() < 1 || option.get(OPTION::TRACK_DIVISION_LIVE)) {
-    getColorScheme(2, setTrackOn, setTrackOff);
-  }
+  // each mode keeps its own track colors
+  swap(setTrackOn, other_track_on);
+  swap(setTrackOff, other_track_off);
   if (!livePlayState) {  // since not set yet
     livePlayOffset = 0;
     notes = &input.noteStream.notes;
 
     //// warmup classifier model if needed
     input.initClassifier();
+    input.resumeInput();
   }
   else {
     // when turning off live input, revert to previously loaded file info
@@ -595,14 +589,71 @@ void controller::toggleLivePlay() {
     notes = &file.notes;
   }
   fft.reset();
-  // ensure sufficient track colors
-  if (file.getTrackCount() > 0) {
-    getColorScheme(getTrackCount(), setTrackOn, setTrackOff, file.trackHeightMap);
-  }
   livePlayState = !livePlayState;
   if (!livePlayState && sheet_stale) {
     rebuild_sheet();
   }
+}
+
+int controller::count_track_colors() {
+  return livePlayState ? live_track_count : std::max(1, file.getTrackCount());
+}
+
+void controller::reset_track_colors() {
+  getColorScheme(count_track_colors(), setTrackOn, setTrackOff, getStream().trackHeightMap);
+}
+
+void controller::fill_track_colors() {
+  const unsigned int count = count_track_colors();
+  if (setTrackOn.size() >= count && setTrackOff.size() >= count) {
+    return;
+  }
+  const vector<colorRGB> kept_on = setTrackOn;
+  const vector<colorRGB> kept_off = setTrackOff;
+  reset_track_colors();
+  std::copy_n(kept_on.begin(), std::min(kept_on.size(), setTrackOn.size()), setTrackOn.begin());
+  std::copy_n(kept_off.begin(), std::min(kept_off.size(), setTrackOff.size()), setTrackOff.begin());
+}
+
+void controller::divide_tracks() {
+  MidiFile midifile;
+  if (!file.has_single_track() || !read_midi(midiData, midifile)) {
+    return;
+  }
+  const bool live = leave_live_view();
+  file.load(midifile);
+  fill_track_colors();
+  return_to_live_view(live);
+  fft.reset();
+  particle.clear();
+}
+
+bool controller::leave_live_view() {
+  const bool live = livePlayState;
+  if (live) {
+    livePlayState = false;
+    swap(setTrackOn, other_track_on);
+    swap(setTrackOff, other_track_off);
+  }
+  return live;
+}
+
+void controller::return_to_live_view(bool live) {
+  if (live) {
+    livePlayState = true;
+    swap(setTrackOn, other_track_on);
+    swap(setTrackOff, other_track_off);
+  }
+  // whatever was loaded in between used the latest options
+  sheet_stale = false;
+}
+
+void controller::show_error(const string& message) {
+  logW(LL_WARN, message);
+  // the message holds up the main loop
+  run = false;
+  fileOutput.disallow();
+  window.show_error(message);
 }
 
 void controller::criticalSection(bool enter) {
@@ -630,11 +681,11 @@ void controller::criticalSection(bool enter) {
   }
 }
 
-void controller::optimizeBGColor(bool invert) {
-  // invert exists only for when a option switch is pending, but not yet done
-  bgColor2 =
-      (invert ^ static_cast<bool>(option.get(OPTION::DYNAMIC_LABEL))) ? maximizeDeltaE(bgColor) : bgLight;
+void controller::optimizeBGColor() {
+  bgColor2 = option.get(OPTION::DYNAMIC_LABEL) ? maximizeDeltaE(bgColor) : bgLight;
 }
+
+colorRGB controller::get_cell_color() const { return bgColor == bgDark ? bgColor2 : bgColor; }
 
 vector<colorRGB>& controller::findColorSet(int colorMode, bool on) {
   switch (colorMode) {
@@ -794,12 +845,9 @@ int controller::getMeasureCount() const {
 }
 
 string controller::getNoteLabel(int index) {
-  string key_label = ctr.getKeySigLabel(getNotes()[index].x);
-
-  // terrible but it works
-  bool is_flat = key_label[0] == 'b';
-
-  return getNoteInfo(getNotes()[index].track, getNotes()[index].y - MIN_NOTE_IDX, is_flat);
+  const note& n = getNotes()[index];
+  const bool is_flat = !find_key_sig(n.x).isSharp();
+  return getNoteInfo(n.track, n.y - MIN_NOTE_IDX, is_flat);
 }
 
 string controller::getTempoLabel(double offset) const {
@@ -818,20 +866,21 @@ string controller::getTempoLabel(double offset) const {
 }
 
 string controller::getKeySigLabel(double offset) const {
-  if (livePlayState) {
-    return ctr.input.findKeySigLabel();
-  }
-
-  if (file.measureMap.size() == 0) {
+  if (!livePlayState && file.measureMap.empty()) {
     return "";
   }
+  return find_key_sig(offset).getLabel();
+}
 
-  // int KSOffset =
-  // file.measureMap[findCurrentMeasure(offset)-1].currentKey.getIndex();
-  // logQ("the current measure", findCurrentMeasure(offset), "has key signature
-  // offset", KSOffset);
+keySig controller::find_key_sig(double offset) const {
+  if (livePlayState) {
+    return keySig(input.findKeySig(), false, 0);
+  }
+  if (file.measureMap.empty()) {
+    return keySig(KEYSIG_C, false, 0);
+  }
   // the start of the song counts as the first measure
-  return file.measureMap[std::max(1, findCurrentMeasure(offset)) - 1].currentKey.getLabel();
+  return file.measureMap[std::max(1, findCurrentMeasure(offset)) - 1].currentKey;
 }
 
 void controller::rebuild_sheet() {
@@ -854,35 +903,91 @@ void controller::clear() {
   runTime = 0;
   pauseTime = 0;
   bgColor = colorRGB(0, 0, 0);
+  optimizeBGColor();
   fType = FILE_NONE;
   fPath = "";
   fileOutput.disallow(true);
   fft.reset();
+  particle.clear();
 }
 
-void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage, bool& showKey,
-                      bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
-                      int& displayMode, int& songTimeType, int& tonicOffset, double& zoomLevel) {
-  if (!isValidPath(path, PATH_DATA)) {
-    logW(LL_WARN, "invalid path:", path);
-    return;
+namespace {
+
+// finds the midi data in an mki file, false if any part of the file is missing
+bool find_mki_midi(const string& bytes, string& midi_bytes) {
+  constexpr size_t track_size_pos = 0x3A3;
+  constexpr uint32_t max_track_colors = 1 << 15;
+  constexpr uint8_t image_flag = 1 << 1;
+
+  size_t pos = track_size_pos;
+  const auto read_size = [&](uint32_t& value) {
+    if (bytes.size() < pos + sizeof(value)) {
+      return false;
+    }
+    std::memcpy(&value, bytes.data() + pos, sizeof(value));
+    pos += sizeof(value);
+    return true;
+  };
+
+  uint32_t track_colors = 0;
+  uint32_t midi_size = 0;
+  if (!read_size(track_colors) || track_colors > max_track_colors) {
+    return false;
+  }
+  // rgb for both color sets
+  pos += track_colors * 6;
+  if (!read_size(midi_size) || midi_size > bytes.size() - pos) {
+    return false;
+  }
+  midi_bytes = bytes.substr(pos, midi_size);
+  pos += midi_size;
+
+  if (bytes[1] & image_flag) {
+    uint32_t image_format = 0;
+    uint32_t image_size = 0;
+    return read_size(image_format) && read_size(image_size) && image_size <= bytes.size() - pos;
+  }
+  return true;
+}
+
+}  // namespace
+
+fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage, bool& showKey,
+                          bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
+                          int& displayMode, int& songTimeType, int& tonicOffset, double& zoomLevel,
+                          double& nowLineX) {
+  auto start = std::chrono::high_resolution_clock::now();
+  const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
+
+  string bytes;
+  if (isValidPath(path, PATH_DATA)) {
+    ifstream stream(std::filesystem::path(path), std::ios::in | std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
   }
 
-  auto start = std::chrono::high_resolution_clock::now();
+  // the open file stays as it is unless all of the new one can be read
+  string midi_bytes;
+  MidiFile midifile;
+  if (type == FILE_MKI ? !find_mki_midi(bytes, midi_bytes) : bytes.empty()) {
+    show_error("unable to open " + path);
+    return FILE_NONE;
+  }
+  if (type == FILE_MIDI) {
+    midi_bytes = bytes;
+  }
+  if (!read_midi(midi_bytes, midifile)) {
+    show_error("unable to open " + path);
+    return FILE_NONE;
+  }
 
-  if (isValidPath(path, PATH_MKI)) {
+  // a file is laid out as one even during live play
+  const bool live = leave_live_view();
+  midiData = midi_bytes;
+
+  if (type == FILE_MKI) {
     logW(LL_INFO, "load MKI:", path);
-    // open input file
-    ifstream input(path, std::ifstream::in | std::ios::binary);
+    stringstream input(bytes);
     input.imbue(std::locale::classic());
-
-    if (!input) {
-      logW(LL_WARN, "unable to load MKI: ", path);
-      return;
-    }
-
-    std::filesystem::path p{path};
-    int file_size = std::filesystem::file_size(p);
 
     char byteBuf = 0;
     int byteCtr = 0;
@@ -901,6 +1006,18 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       while (byteCtr <= limit) {
         readByte();
       }
+    };
+    auto readRGB = [&]() {
+      readByte();
+      uint8_t r = *reinterpret_cast<uint8_t*>(&byteBuf);
+      readByte();
+      uint8_t g = *reinterpret_cast<uint8_t*>(&byteBuf);
+      readByte();
+      uint8_t b = *reinterpret_cast<uint8_t*>(&byteBuf);
+
+      colorRGB col(r, g, b);
+
+      return col;
     };
     // auto debugByte = [&]() {
     // #ifndef NODEBUG
@@ -945,13 +1062,20 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
 
     colorMode = (byteBuf >> 4) & 0xF;
     displayMode = byteBuf & 0xF;
+    if (colorMode > COLOR_TONIC) {
+      colorMode = COLOR_PART;
+    }
+    if (displayMode >= DISPLAY_NONE) {
+      displayMode = DISPLAY_BAR;
+    }
 
     // 0x0B
     readByte();
     // debugByte();
 
     songTimeType = (byteBuf >> 4) & 0xF;
-    tonicOffset = byteBuf & 0x0F;
+    songTimeType = min(songTimeType, static_cast<int>(SONGTIME_NONE));
+    tonicOffset = (byteBuf & 0x0F) % TONIC_COUNT;
 
     // 0x0C-0x0F - reserved
     readUntil(0x0F);
@@ -967,14 +1091,14 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
     // 0x10:[1:1] - particle
     // 0x10:[0:0] - scale velocity
     readByte();
-    ctr.option.set(OPTION::TRACK_DIVISION_LIVE, (byteBuf >> 7) & 0x1);
-    ctr.option.set(OPTION::TRACK_DIVISION_MIDI, (byteBuf >> 6) & 0x1);
-    ctr.option.set(OPTION::SET_HAND_RANGE, (byteBuf >> 5) & 0x1);
-    ctr.option.set(OPTION::SET_DARKEN_IMAGE, (byteBuf >> 4) & 0x1);
-    ctr.option.set(OPTION::SET_CIE_FUNCTION, (byteBuf >> 3) & 0x1);
-    ctr.option.set(OPTION::DYNAMIC_LABEL, (byteBuf >> 2) & 0x1);
-    ctr.option.set(OPTION::PARTICLE, (byteBuf >> 1) & 0x1);
-    ctr.option.set(OPTION::SCALE_VELOCITY, (byteBuf >> 0) & 0x1);
+    ctr.option.load(OPTION::TRACK_DIVISION_LIVE, (byteBuf >> 7) & 0x1);
+    ctr.option.load(OPTION::TRACK_DIVISION_MIDI, (byteBuf >> 6) & 0x1);
+    ctr.option.load(OPTION::SET_HAND_RANGE, (byteBuf >> 5) & 0x1);
+    ctr.option.load(OPTION::SET_DARKEN_IMAGE, (byteBuf >> 4) & 0x1);
+    ctr.option.load(OPTION::SET_CIE_FUNCTION, (byteBuf >> 3) & 0x1);
+    ctr.option.load(OPTION::DYNAMIC_LABEL, (byteBuf >> 2) & 0x1);
+    ctr.option.load(OPTION::PARTICLE, (byteBuf >> 1) & 0x1);
+    ctr.option.load(OPTION::SCALE_VELOCITY, (byteBuf >> 0) & 0x1);
 
     // 0x11:[7:7] - shadow
     // 0x11:[6:6] - now line overlay blend mode
@@ -982,33 +1106,37 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
     // 0x11:[4:4] - limit fps
     // 0x11:[3:3] - set quantization (live)
     // 0x11:[2:2] - set quantization (midi)
-    // 0x11:[1:0] - reserved
+    // 0x11:[1:1] - neural track classifier (since v1d)
+    // 0x11:[0:0] - reserved
     readByte();
-    ctr.option.set(OPTION::SHADOW, (byteBuf >> 7) & 0x1);
-    ctr.option.set(OPTION::NOW_LINE_USE_OVERLAY, (byteBuf >> 6) & 0x1);
-    ctr.option.set(OPTION::USE_LEVEL_CONTROL, (byteBuf >> 5) & 0x1);
-    ctr.option.set(OPTION::LIMIT_FPS, (byteBuf >> 4) & 0x1);
-    ctr.option.set(OPTION::SET_QUANTIZE_LIVE, (byteBuf >> 3) & 0x1);
-    ctr.option.set(OPTION::SET_QUANTIZE_MIDI, (byteBuf >> 2) & 0x1);
+    ctr.option.load(OPTION::SHADOW, (byteBuf >> 7) & 0x1);
+    ctr.option.load(OPTION::NOW_LINE_USE_OVERLAY, (byteBuf >> 6) & 0x1);
+    ctr.option.load(OPTION::USE_LEVEL_CONTROL, (byteBuf >> 5) & 0x1);
+    ctr.option.load(OPTION::LIMIT_FPS, (byteBuf >> 4) & 0x1);
+    ctr.option.load(OPTION::SET_QUANTIZE_LIVE, (byteBuf >> 3) & 0x1);
+    ctr.option.load(OPTION::SET_QUANTIZE_MIDI, (byteBuf >> 2) & 0x1);
+    if (mki_minor >= 'd') {
+      ctr.option.load(OPTION::USE_LSTM, ctr.input.lstm_enabled() && (byteBuf >> 1) & 0x1);
+    }
 
     // 0x12:[7:2] - hand range (6 bits)
     // 0x12:[1:0] - CIE function (2 bits)
     readByte();
-    ctr.option.set(OPTION::HAND_RANGE, (byteBuf >> 2) & 0b00111111);
-    ctr.option.set(OPTION::CIE_FUNCTION, (byteBuf >> 0) & 0b00000011);
+    ctr.option.load(OPTION::HAND_RANGE, (byteBuf >> 2) & 0b00111111);
+    ctr.option.load(OPTION::CIE_FUNCTION, (byteBuf >> 0) & 0b00000011);
 
     // 0x13:[7:0] - bw channel
     readByte();
-    ctr.option.set(OPTION::DARKEN_IMAGE, static_cast<uint8_t>(byteBuf));
+    ctr.option.load(OPTION::DARKEN_IMAGE, static_cast<uint8_t>(byteBuf));
     // 0x14:[7:0] - r channel
     readByte();
-    ctr.option.set(OPTION::LEVEL_CONTROL_R, static_cast<uint8_t>(byteBuf));
+    ctr.option.load(OPTION::LEVEL_CONTROL_R, static_cast<uint8_t>(byteBuf));
     // 0x15:[7:0] - g channel
     readByte();
-    ctr.option.set(OPTION::LEVEL_CONTROL_G, static_cast<uint8_t>(byteBuf));
+    ctr.option.load(OPTION::LEVEL_CONTROL_G, static_cast<uint8_t>(byteBuf));
     // 0x16:[7:0] - b channel
     readByte();
-    ctr.option.set(OPTION::LEVEL_CONTROL_B, static_cast<uint8_t>(byteBuf));
+    ctr.option.load(OPTION::LEVEL_CONTROL_B, static_cast<uint8_t>(byteBuf));
 
     // 0x17-0x18 - shadow angle
     char shadowAngleBuf[2] = {0};
@@ -1017,20 +1145,41 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       // debugByte();
       shadowAngleBuf[i] = byteBuf;
     }
-    ctr.option.set(OPTION::SHADOW_ANGLE, *(reinterpret_cast<uint16_t*>(shadowAngleBuf)));
+    ctr.option.load(OPTION::SHADOW_ANGLE, *(reinterpret_cast<uint16_t*>(shadowAngleBuf)));
 
     // 0x19:[7:2] - shadow distance (6 bits)
     // 0x19:[1:0] - quantization (live), as a power of two in 64ths (2 bits)
     readByte();
-    ctr.option.set(OPTION::SHADOW_DISTANCE, (byteBuf >> 2) & 0b00111111);
-    ctr.option.set(OPTION::QUANTIZE_LIVE, 1 << (byteBuf & 0b00000011));
+    ctr.option.load(OPTION::SHADOW_DISTANCE, (byteBuf >> 2) & 0b00111111);
+    ctr.option.load(OPTION::QUANTIZE_LIVE, 1 << (byteBuf & 0b00000011));
 
     // 0x1A:[7:2] - reserved
     // 0x1A:[1:0] - quantization (midi), as a power of two in 64ths (2 bits)
     readByte();
-    ctr.option.set(OPTION::QUANTIZE_MIDI, 1 << (byteBuf & 0b00000011));
+    ctr.option.load(OPTION::QUANTIZE_MIDI, 1 << (byteBuf & 0b00000011));
 
-    // 0x1B-0x2F - reserved
+    // 0x1B-0x1D - now line color
+    // 0x1E-0x20 - measure line color
+    // 0x21-0x23 - sheet color
+    // 0x24-0x27 - now line position (4 byte float), as a fraction of the width
+    // all since v1d
+    if (mki_minor >= 'd') {
+      bgNow = readRGB();
+      bgMeasure = readRGB();
+      bgSheet = readRGB();
+
+      char now_line_bytes[4] = {0};
+      for (char& byte : now_line_bytes) {
+        readByte();
+        byte = byteBuf;
+      }
+      const float ratio = std::bit_cast<float>(now_line_bytes);
+      if (ratio > 0 && ratio < 1) {
+        nowLineX = clampValue<double>(ratio * getWidth(), 1, getWidth() - 1);
+      }
+    }
+
+    // 0x28-0x2F - reserved
     readUntil(0x2F);
 
     // 0x30-0x3F - reserved
@@ -1044,7 +1193,11 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       zoomBuf[i] = byteBuf;
     }
 
-    zoomLevel = *(reinterpret_cast<float*>(zoomBuf)) * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+    const float saved_zoom = *(reinterpret_cast<float*>(zoomBuf));
+    constexpr float max_zoom = 1000;
+    if (saved_zoom > 0 && saved_zoom < max_zoom) {
+      zoomLevel = saved_zoom * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+    }
     // logQ("READ ZOOMLEVEL", zoomLevel);
 
     // logQ(zoomLevel);
@@ -1063,8 +1216,6 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
     int16_t i_posy = 0;
     float i_scale = 0;
     float i_def_scale = 0;
-    float i_mean_v = 0;
-    int i_num_col = 0;
 
     if (imageExists) {
       // 0x44-0x45 - image position (x)
@@ -1104,22 +1255,9 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       i_def_scale = *(reinterpret_cast<float*>(imageBuf2));
 
       // 0x50-0x53 - mean value
-      // char imageBuf2[4] = {0};
-      for (int i = 0; i < 4; ++i) {
-        readByte();
-        // debugByte();
-        imageBuf2[i] = byteBuf;
-      }
-      i_mean_v = *(reinterpret_cast<float*>(imageBuf2));
-
       // 0x54-0x57 - color count
-      // char imageBuf2[4] = {0};
-      for (int i = 0; i < 4; ++i) {
-        readByte();
-        // debugByte();
-        imageBuf2[i] = byteBuf;
-      }
-      i_num_col = *(reinterpret_cast<uint32_t*>(imageBuf2));
+      // both are found again from the image itself
+      readUntil(0x57);
     }
     else {
       // ignore image metadata block otherwise
@@ -1127,19 +1265,6 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
         readByte();
       }
     }
-
-    auto readRGB = [&]() {
-      readByte();
-      uint8_t r = *reinterpret_cast<uint8_t*>(&byteBuf);
-      readByte();
-      uint8_t g = *reinterpret_cast<uint8_t*>(&byteBuf);
-      readByte();
-      uint8_t b = *reinterpret_cast<uint8_t*>(&byteBuf);
-
-      colorRGB col(r, g, b);
-
-      return col;
-    };
 
     // 0x58-0x7B - tonic (on) colors
     // 0x7C-0x9F - tonic (off) colors
@@ -1173,12 +1298,6 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
 
     int trackSetSize = *(reinterpret_cast<int*>(&trackSizeBuf));
 
-    if (trackSetSize > (1 << 15)) {
-      logW(LL_WARN, "file parameters exceed limits");
-      logW(LL_WARN, trackSetSize);
-      return;
-    }
-
     setTrackOn.resize(trackSetSize);
     setTrackOff.resize(trackSetSize);
 
@@ -1201,24 +1320,16 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       midiSizeBuf[i] = byteBuf;
     }
 
-    int midiSize = *reinterpret_cast<int*>(midiSizeBuf);
-    // logQ("MIDI size is:", midiSize);
-    if (midiSize > file_size - byteCtr) {
-      logW(LL_WARN, "corrupted MKI file - embedded midi size (" + to_string(midiSize) + ")",
-           "is larger than remaining file size (" + to_string(file_size - byteCtr) + ")");
-      clear();
-      return;
-    }
+    // already taken out of the file
+    input.seekg(*reinterpret_cast<int*>(midiSizeBuf), std::ios::cur);
 
-    for (auto i = 0; i < midiSize; ++i) {
-      readByte();
-      midiData.write(&byteBuf, sizeof(byteBuf));
-    }
-
-    file.load(midiData);
+    file.load(midifile);
+    fill_track_colors();
 
     // HERE IS IMAGE STREAM DATA (if exists)
 
+    // images belong to the file
+    image.unloadData();
     if (imageExists) {
       // next 4 bytes is image format
       char imageFormatBuf[4] = {0};
@@ -1241,74 +1352,58 @@ void controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage
       }
 
       int imageSize = *reinterpret_cast<int*>(&imageSizeBuf);
-      if (imageSize > file_size - byteCtr) {
-        logW(LL_WARN, "corrupted MKI file - embedded image size (" + to_string(imageSize) + ")",
-             "is larger than remaining file size (" + to_string(file_size - byteCtr) + ")");
-        clear();
-        return;
-      }
+      string imageData(imageSize, 0);
+      input.read(imageData.data(), imageSize);
 
-      stringstream imageData;
-
-      for (auto i = 0; i < imageSize; ++i) {
-        readByte();
-        imageData.write(&byteBuf, sizeof(byteBuf));
-      }
-
-      // logQ(imageData.str());
       //  finally load the image
-      image.load(imageData, imageFormat);
-
-      // set the image parameters after loading
-      image.position.x = i_posx;
-      image.position.y = i_posy;
-      image.scale = i_scale;
-      image.defaultScale = i_def_scale;
-      image.meanV = i_mean_v;
-      image.numColors = i_num_col;
+      if (image.load(imageData, imageFormat)) {
+        // set the image parameters after loading, except for those found from its colors
+        image.position.x = i_posx;
+        image.position.y = i_posy;
+        image.scale = i_scale;
+        image.defaultScale = i_def_scale;
+      }
     }
 
     // update background-dependent values
-    setShaderValue("SH_VORONOI", "bg_color", bgColor);
     optimizeBGColor();
-
-    // last, set MKI loaded flag
-    fType = FILE_MKI;
   }
   else {
     logW(LL_INFO, "load MIDI:", path);
 
-    file.load(path, midiData);
+    file.load(midifile);
 
     getColorScheme(KEY_COUNT, setVelocityOn, setVelocityOff);
     getColorScheme(TONIC_COUNT, setTonicOn, setTonicOff);
-    getColorScheme(getTrackCount(), setTrackOn, setTrackOff, file.trackHeightMap);
-
-    // last, set non-MKI loaded flag
-    fType = FILE_MIDI;
+    reset_track_colors();
   }
+  return_to_live_view(live);
 
+  fType = type;
   fPath = path;
   fileOutput.load(file.message);
   fft.reset();
   particle.clear();
 
   debug_time(start, "load");
+  return type;
 }
 
-void controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
+bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
-                      int tonicOffset, double zoomLevel) {
-  // open output file
-  ofstream output(path, std::ofstream::out | std::ofstream::trunc | std::ios::binary);
-  output.imbue(std::locale::classic());
-
-  logQ("save path:", path);
-
-  if (!output) {
-    logW(LL_WARN, "unable to save file to", path);
-    return;
+                      int tonicOffset, double zoomLevel, double nowLineX) {
+  std::error_code error;
+  // a link keeps pointing at the saved file
+  std::filesystem::path target = std::filesystem::canonical(path, error);
+  if (error) {
+    target = path;
   }
+  // the old file is only replaced once all of the new one is written
+  std::filesystem::path temp_path = target;
+  temp_path += ".tmp";
+
+  ofstream output(temp_path, std::ofstream::out | std::ofstream::trunc | std::ios::binary);
+  output.imbue(std::locale::classic());
 
   int byteCtr = 0;
 
@@ -1324,6 +1419,17 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
     while (byteCtr <= limit) {
       writeByte(emptyByte);
     }
+  };
+
+  auto writeRGB = [&](colorRGB col) {
+    uint8_t r = std::clamp(round(col.r), 0.0, 255.0);
+    uint8_t g = std::clamp(round(col.g), 0.0, 255.0);
+    uint8_t b = std::clamp(round(col.b), 0.0, 255.0);
+
+    // all items are uint8_t
+    writeByte(r);
+    writeByte(g);
+    writeByte(b);
   };
 
   // 0x00:[7:4] - MKI_VER_MAJOR
@@ -1414,7 +1520,8 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x11:[4:4] - limit fps
   // 0x11:[3:3] - set quantization (live)
   // 0x11:[2:2] - set quantization (midi)
-  // 0x11:[1:0] - reserved
+  // 0x11:[1:1] - neural track classifier (since v1d)
+  // 0x11:[0:0] - reserved
   uint8_t pref2 = 0;
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SHADOW)) << 7);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) << 6);
@@ -1422,6 +1529,7 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::LIMIT_FPS)) << 4);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE_LIVE)) << 3);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE_MIDI)) << 2);
+  pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::USE_LSTM)) << 1);
 
   writeByte(pref2);
 
@@ -1458,7 +1566,16 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   writeByte(
       static_cast<uint8_t>(std::countr_zero(static_cast<unsigned>(ctr.option.get(OPTION::QUANTIZE_MIDI))) & 0b11));
 
-  // 0x1B-0x2F - reserved
+  // 0x1B-0x1D - now line color
+  // 0x1E-0x20 - measure line color
+  // 0x21-0x23 - sheet color
+  // 0x24-0x27 - now line position (4 byte float), as a fraction of the width
+  writeRGB(bgNow);
+  writeRGB(bgMeasure);
+  writeRGB(bgSheet);
+  writeByte(static_cast<float>(nowLineX / getWidth()));
+
+  // 0x28-0x2F - reserved
   writeUntil(0x2F);
 
   // 0x30-0x3F - reserved
@@ -1507,17 +1624,6 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // velocity(128)        -> 768   bytes of velocity color data
   // track(variable)      -> n*3*2 bytes of track color data
 
-  auto writeRGB = [&](colorRGB col) {
-    uint8_t r = round(col.r);
-    uint8_t g = round(col.g);
-    uint8_t b = round(col.b);
-
-    // all items are uint8_t
-    writeByte(r);
-    writeByte(g);
-    writeByte(b);
-  };
-
   // 0x58-0x7B - tonic (on) colors
   // 0x7C-0x9F - tonic (off) colors
   for (auto col : setTonicOn) {
@@ -1560,12 +1666,12 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // midiData.seekg(0, std::ios::end);
   // uint32_t midiSize = midiData.tellg();
   // midiData.seekg(0, std::ios::beg);
-  uint32_t midiSize = midiData.str().size();
+  uint32_t midiSize = midiData.size();
 
   // logQ("midisize marker is", sizeof(midiSize), "bytes");
   output.write(reinterpret_cast<const char*>(&midiSize), sizeof(midiSize));
   // logQ("saved MIDI length is", midiSize, "bytes");
-  output.write(midiData.str().c_str(), midiData.str().size());
+  output.write(midiData.data(), midiData.size());
 
   // in variable length regime, only write if the marker is set at 0x00[1:1]
   // here, no need to check marker, just check for existence of a loaded image
@@ -1590,9 +1696,24 @@ void controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
     // logQ(image.buf.str());
   }
 
+  output.close();
+  if (!output.fail()) {
+    const auto old_status = std::filesystem::status(target, error);
+    if (std::filesystem::exists(old_status)) {
+      std::filesystem::permissions(temp_path, old_status.permissions(), error);
+    }
+    std::filesystem::rename(temp_path, target, error);
+  }
+  if (output.fail() || error) {
+    std::filesystem::remove(temp_path, error);
+    show_error("unable to save " + path);
+    return false;
+  }
+
   fType = FILE_MKI;
   fPath = path;
   logW(LL_INFO, "save MKI:", path);
+  return true;
 }
 
 void controller::setCloseFlag() {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -29,7 +30,11 @@ class midiOutput {
     lock_guard<mutex> lock(crit);
     return midiOut->isPortOpen();
   }
+  // messages that release the pedals and stop all notes of a channel
+  static vector<vector<unsigned char>> get_silence(unsigned char channel);
   void openPort(int port);
+  // goes up whenever another port is opened
+  int get_open_count() const { return open_count; }
   void update();
   void sendMessage(vector<unsigned char>* msgQueue);
 
@@ -42,6 +47,7 @@ class midiOutput {
   vector<unsigned char> msgQueue;
   int numPort;
   int curPort;
+  std::atomic<int> open_count = 0;
 
   // the output thread sends while the main thread switches ports or echoes live input
   mutex crit;

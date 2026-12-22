@@ -46,8 +46,9 @@ int main(int argc, char* argv[]) {
 
   // scaling settings, zoom in pixels per time unit
   double zoomLevel = 0.125 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
-  constexpr double nav_step = 0.03 * UNIT_TPS;
-  constexpr double nav_step_fast = 0.3 * UNIT_TPS;
+  // song time passed per second an arrow key is held
+  constexpr double nav_speed = 1.8 * UNIT_TPS;
+  constexpr double nav_speed_fast = 18 * UNIT_TPS;
   double pauseOffset = 0;
 
   // view settings
@@ -78,10 +79,6 @@ int main(int argc, char* argv[]) {
   // color variables
   int selectType = SELECT_NONE;
   int colorMode = COLOR_PART;
-  bool colorFlag = false;
-  vector<colorRGB> cs_on, cs_off;
-  vector<colorRGB>& colorSetOn = cs_on;
-  vector<colorRGB>& colorSetOff = cs_off;
 
   bool clearFile = false;
   // file the save dialog was opened for
@@ -163,6 +160,15 @@ int main(int argc, char* argv[]) {
 
   menu colorSelect(ctr.getSize(), CONTENT_COLORSELECT, TYPE_COLOR, -100, -100, &rightMenu, 1);
 
+  // for when the notes are replaced, as an open menu could still refer to one of them
+  const auto reset_click = [&]() {
+    clickNote = -1;
+    selectType = SELECT_NONE;
+    colorMove = false;
+    rightMenu.render = false;
+    colorSelect.render = false;
+  };
+
   // sheet music is shown by default, with or without a file
   ctr.renderSheet = true;
 
@@ -187,18 +193,14 @@ int main(int argc, char* argv[]) {
     ctr.save_video.update();
 
     if (ctr.open_file.pending() || clearFile) {
-      ctr.run = false;
-      colorFlag = true;
-      ctr.timeOffset = 0;
-      pauseOffset = 0;
-
+      bool file_changed = clearFile;
       if (ctr.open_file.pending()) {
-        ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                 measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
+        const fileType loaded =
+            ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
+                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
+        file_changed = loaded != FILE_NONE;
 
-        if (ctr.getFileType() == FILE_MKI) {
-          ctr.save_file.setPath(ctr.open_file.getPath());
-
+        if (loaded == FILE_MKI) {
           // update menu labels
           viewMenu.setContentLabel(nowLine ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
                                    VIEW_MENU_NOW_LINE);
@@ -230,6 +232,12 @@ int main(int argc, char* argv[]) {
         clearFile = false;
         ctr.clear();
       }
+      if (file_changed) {
+        ctr.run = false;
+        ctr.timeOffset = 0;
+        pauseOffset = 0;
+        reset_click();
+      }
     }
 
     if (ctr.save_file.pending()) {
@@ -244,8 +252,7 @@ int main(int argc, char* argv[]) {
       }
       else {
         ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                 colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
-        ctr.save_file.setPath(save_path);
+                 colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
       }
     }
 
@@ -261,7 +268,13 @@ int main(int argc, char* argv[]) {
     }
 
     if (ctr.open_image.pending()) {
-      ctr.image.load(ctr.open_image.getPath());
+      if (ctr.image.load(ctr.open_image.getPath())) {
+        showImage = true;
+        viewMenu.setContentLabel("VIEW_MENU_HIDE_BACKGROUND", VIEW_MENU_BACKGROUND);
+      }
+      else {
+        ctr.show_error("unable to open " + ctr.open_image.getPath());
+      }
       ctr.open_image.reset();
     }
 
@@ -285,12 +298,8 @@ int main(int argc, char* argv[]) {
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
 
-    // update color sets
-    if (colorFlag) {
-      colorFlag = false;
-      colorSetOn = ctr.findColorSet(colorMode, true);
-      colorSetOff = ctr.findColorSet(colorMode, false);
-    }
+    const vector<colorRGB>& colorSetOn = ctr.findColorSet(colorMode, true);
+    const vector<colorRGB>& colorSetOff = ctr.findColorSet(colorMode, false);
 
     // update menu variables
     if (ctr.renderSheet) {
@@ -325,7 +334,7 @@ int main(int argc, char* argv[]) {
     }
 
     auto getColorSetIndex = [&](int idx) {
-      if (idx == -1) {
+      if (idx < 0 || idx >= static_cast<int>(notes.size())) {
         return 0;
       }
       switch (colorMode) {
@@ -341,7 +350,7 @@ int main(int argc, char* argv[]) {
             return notes[idx].velocity;
           }
         case COLOR_TONIC:
-          return (notes[idx].y - MIN_NOTE_IDX + tonicOffset) % 12;
+          return (notes[idx].y - MIN_NOTE_IDX + 2 * TONIC_COUNT + tonicOffset) % TONIC_COUNT;
       }
       return 0;
     };
@@ -352,7 +361,7 @@ int main(int argc, char* argv[]) {
         // with the same color, and notes a screen past either edge keep the edge cells from popping
         constexpr double voronoi_margin = 1.0;
         const float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
-        const bool can_hover = !hoverType.contains(HOVER_DIALOG);
+        const bool can_hover = !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu();
         const float mouse_x = ctr.getMouseX();
         const float mouse_y = ctr.getMouseY();
         ctr.voronoi.clear_sites();
@@ -538,7 +547,8 @@ int main(int argc, char* argv[]) {
     // drawn behind the notes, from emitters they added last frame
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
-      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0, displayMode == DISPLAY_VORONOI);
+      ctr.particle.update(moving, moving ? zoomLevel * UNIT_TPS : 0,
+                          displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
       ctr.particle.render();
     }
 
@@ -574,7 +584,7 @@ int main(int argc, char* argv[]) {
         bool noteOn = false;
 
         const auto updateClickIndex = [&](int clickIndex = -1) {
-          if (!hoverType.contains(HOVER_DIALOG)) {
+          if (!hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu()) {
             clickOnTmp = noteOn;
             noteOn = !noteOn;
             clickTmp = clickIndex == -1 ? i : clickIndex;
@@ -611,9 +621,6 @@ int main(int argc, char* argv[]) {
 
             if (is_sounding(i)) {
               ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
-            }
-
-            if (noteOn) {
             }
 
             drawRectangle(floor(cX), cY, ceil(cW), cH, col);
@@ -980,7 +987,7 @@ int main(int argc, char* argv[]) {
           const rect segment = {x, y_top, 1, y_bottom - y_top};
           bool hover = false;
           if (clickTmp == part.note ||
-              (!foundNote && !hoverType.contains(HOVER_DIALOG) &&
+              (!foundNote && !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu() &&
                pointInBox(getMousePosition(), {x - 3, segment.y, 7, segment.height}))) {
             hover = true;
             foundNote = true;
@@ -1032,8 +1039,6 @@ int main(int argc, char* argv[]) {
 
       stream.sheetData.drawSheet();
 
-      if (isKeyPressed(SDL_SCANCODE_F)) {
-      }
       // stream.sheetData.findSheetPages();
       // logQ("cloc", ctr.getCurrentMeasure(ctr.timeOffset));
       // logQ("cloc",
@@ -1147,7 +1152,6 @@ int main(int argc, char* argv[]) {
     }
 
     if (colorMove) {
-      colorFlag = true;
       if (colorSquare) {
         colorSelect.setSquare();
       }
@@ -1162,7 +1166,6 @@ int main(int argc, char* argv[]) {
         case SELECT_BG:
           ctr.bgColor = colorSelect.getColor();
           ctr.optimizeBGColor();
-          ctr.setShaderValue("SH_VORONOI", "bg_color", ctr.bgColor);
           break;
         case SELECT_LINE:
           ctr.bgNow = colorSelect.getColor();
@@ -1179,7 +1182,14 @@ int main(int argc, char* argv[]) {
           selectType = SELECT_NONE;
           break;
       }
+      // a typed color is set once, a dragged one until the button is let go
+      colorMove = colorSquare || colorCircle;
     }
+
+    // a long stall doesn't make for a long step
+    const double held_time = min(ctr.window.get_frame_time(), 0.1);
+    const double step = nav_speed * held_time;
+    const double fast_step = nav_speed_fast * held_time;
 
     switch (action) {
       case ACTION::OPEN:
@@ -1190,8 +1200,6 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::OPEN_IMAGE:
         ctr.open_image.dialog();
-        showImage = true;
-        viewMenu.setContentLabel("VIEW_MENU_HIDE_BACKGROUND", VIEW_MENU_BACKGROUND);
         ctr.menu.hide();
         break;
       case ACTION::CLOSE:
@@ -1205,8 +1213,8 @@ int main(int argc, char* argv[]) {
           break;
         }
         if (ctr.getFileType() == FILE_MKI) {
-          ctr.save(ctr.save_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                   measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel);
+          ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
+                   measureNumber, colorMode, displayMode, songTimeType, tonicOffset, zoomLevel, nowLineX);
           break;
         }
         [[fallthrough]];
@@ -1222,7 +1230,7 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::RELOAD:
-        if (!ctr.getLiveState()) {
+        if (ctr.getFileType() != FILE_NONE) {
           ctr.open_file.setPending(ctr.getFileFullPath());
         }
         break;
@@ -1255,7 +1263,7 @@ int main(int argc, char* argv[]) {
         }
         midiMenu.swapLabel("MIDI_MENU_ENABLE_LIVE_PLAY", "MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY);
         ctr.toggleLivePlay();
-        colorFlag = true;
+        reset_click();
         if (!ctr.getLiveState()) {
           ctr.timeOffset = 0;
         }
@@ -1283,11 +1291,9 @@ int main(int argc, char* argv[]) {
         ctr.image.fitHeight();
         break;
       case ACTION::RESIZE_WINDOW_WIDTH:
-        logQ(ctr.pendingActionValue);
         ctr.setWidth(ctr.pendingActionValue);
         break;
       case ACTION::RESIZE_WINDOW_HEIGHT:
-        logQ(ctr.pendingActionValue);
         ctr.setHeight(ctr.pendingActionValue);
         break;
       case ACTION::NAV_ZOOM_IMAGE:
@@ -1324,7 +1330,7 @@ int main(int argc, char* argv[]) {
         ctr.timeOffset = 0;
         break;
       case ACTION::NAV_SET_MEASURE:
-        if (ctr.pendingActionValue < ctr.getMeasureCount()) {
+        if (ctr.pendingActionValue <= ctr.getMeasureCount() && ctr.getMeasureCount() > 0) {
           if (!ctr.getLiveState()) {
             // land on the barline itself, as rounding to a pixel could fall into the measure before or below
             // zero
@@ -1338,16 +1344,16 @@ int main(int argc, char* argv[]) {
         pauseOffset = ctr.timeOffset;
         break;
       case ACTION::NAV_PREV:
-        if (ctr.timeOffset > nav_step) {
-          ctr.timeOffset -= nav_step;
+        if (ctr.timeOffset > step) {
+          ctr.timeOffset -= step;
         }
         else if (ctr.timeOffset > 0) {
           ctr.timeOffset = 0;
         }
         break;
       case ACTION::NAV_PREV_FAST:
-        if (ctr.timeOffset > nav_step_fast) {
-          ctr.timeOffset -= nav_step_fast;
+        if (ctr.timeOffset > fast_step) {
+          ctr.timeOffset -= fast_step;
         }
         else if (ctr.timeOffset > 0) {
           ctr.timeOffset = 0;
@@ -1355,7 +1361,8 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::NAV_PREV_MEASURE:
         if (!ctr.getLiveState()) {
-          int foundMeasure = ctr.findCurrentMeasure(ctr.timeOffset);
+          // on a barline, the measure before it is the current one
+          int foundMeasure = ctr.findCurrentMeasure(ctr.timeOffset - 0.005 * UNIT_TPS);
           foundMeasure -= ctr.pendingActionValue <= 0 ? 1 : ctr.pendingActionValue;
           if (foundMeasure > 0) {
             // just before the barline, so the earlier measure is the current one
@@ -1367,16 +1374,16 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::NAV_NEXT:
-        if (ctr.timeOffset + nav_step < ctr.getLastTime()) {
-          ctr.timeOffset += nav_step;
+        if (ctr.timeOffset + step < ctr.getLastTime()) {
+          ctr.timeOffset += step;
         }
         else {
           ctr.timeOffset = ctr.getLastTime();
         }
         break;
       case ACTION::NAV_NEXT_FAST:
-        if (ctr.timeOffset + nav_step_fast < ctr.getLastTime()) {
-          ctr.timeOffset += nav_step_fast;
+        if (ctr.timeOffset + fast_step < ctr.getLastTime()) {
+          ctr.timeOffset += fast_step;
         }
         else if (ctr.timeOffset < ctr.getLastTime()) {
           ctr.timeOffset = ctr.getLastTime();
@@ -1384,10 +1391,10 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::NAV_NEXT_MEASURE:
         if (!ctr.getLiveState()) {
-          int foundMeasure = ctr.findCurrentMeasure(ctr.timeOffset);
-          foundMeasure += ctr.timeOffset < stream.measureMap[foundMeasure].getLocation() ? 0 : 1;
-          if (foundMeasure < ctr.getMeasureCount()) {
-            ctr.timeOffset = stream.measureMap[foundMeasure].getLocation();
+          const int count = min(max(1, ctr.pendingActionValue), ctr.getMeasureCount());
+          const int next_measure = max(1, ctr.findCurrentMeasure(ctr.timeOffset)) + count - 1;
+          if (next_measure < ctr.getMeasureCount()) {
+            ctr.timeOffset = stream.measureMap[next_measure].getLocation();
           }
           else {
             ctr.timeOffset = ctr.getLastTime();
@@ -1395,7 +1402,11 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::NAV_SPACE:
-        if (ctr.timeOffset != ctr.getLastTime() && !ctr.is_dialog_open()) {
+        if (ctr.getLastTime() > 0 && !ctr.is_dialog_open()) {
+          // at the end, playback starts over
+          if (ctr.timeOffset >= ctr.getLastTime()) {
+            ctr.timeOffset = 0;
+          }
           ctr.run = !ctr.run;
           pauseOffset = ctr.timeOffset;
         }
@@ -1680,15 +1691,12 @@ int main(int argc, char* argv[]) {
           switch (schemeMenu.getActiveElement()) {
             case SCHEME_MENU_PART:
               colorMode = COLOR_PART;
-              colorFlag = true;
               break;
             case SCHEME_MENU_VELOCITY:
               colorMode = COLOR_VELOCITY;
-              colorFlag = true;
               break;
             case SCHEME_MENU_TONIC:
               colorMode = COLOR_TONIC;
-              colorFlag = true;
               break;
           }
           break;
@@ -1705,19 +1713,18 @@ int main(int argc, char* argv[]) {
           }
           switch (paletteMenu.getActiveElement()) {
             case PALETTE_MENU_DEFAULT:
-              colorFlag = true;
               getColorScheme(KEY_COUNT, ctr.setVelocityOn, ctr.setVelocityOff);
               getColorScheme(TONIC_COUNT, ctr.setTonicOn, ctr.setTonicOff);
-              getColorScheme(ctr.getTrackCount(), ctr.setTrackOn, ctr.setTrackOff, ctr.file.trackHeightMap);
+              ctr.reset_track_colors();
               break;
             case PALETTE_MENU_FROM_BACKGROUND:
               if (ctr.image.exists()) {
                 // prevent overflow on RT audio thread
                 ctr.criticalSection(true);
-                colorFlag = true;
                 getColorSchemeImage(SCHEME_KEY, ctr.setVelocityOn, ctr.setVelocityOff);
                 getColorSchemeImage(SCHEME_TONIC, ctr.setTonicOn, ctr.setTonicOff);
-                getColorSchemeImage(SCHEME_TRACK, ctr.setTrackOn, ctr.setTrackOff, ctr.file.trackHeightMap);
+                getColorSchemeImage(SCHEME_TRACK, ctr.setTrackOn, ctr.setTrackOff,
+                                    ctr.getStream().trackHeightMap);
                 ctr.criticalSection(false);
               }
               else {
@@ -1760,17 +1767,15 @@ int main(int argc, char* argv[]) {
               }
               break;
             case COLOR_MENU_SWAP_COLORS:
-              colorFlag = true;
               swap(ctr.findColorSet(colorMode, true), ctr.findColorSet(colorMode, false));
               break;
             case COLOR_MENU_CYCLE_COLORS:
-              colorFlag = true;
               cycleColorScheme(ctr.findColorSet(colorMode, true), ctr.findColorSet(colorMode, false));
               break;
             case COLOR_MENU_INVERT_COLOR_SCHEME:
-              colorFlag = true;
               invertColorScheme(ctr.bgColor, ctr.bgNow, ctr.findColorSet(colorMode, true),
                                 ctr.findColorSet(colorMode, false));
+              ctr.optimizeBGColor();
               break;
           }
           break;
@@ -1830,8 +1835,6 @@ int main(int argc, char* argv[]) {
           if (!rightMenu.childOpen()) {
             rightMenu.render = false;
           }
-          else {
-          }
           break;
         default:
           if (!rightMenu.render) {
@@ -1873,7 +1876,10 @@ int main(int argc, char* argv[]) {
                 action = ACTION::FIT_IMAGE_HEIGHT;
               }
               else {
-                tonicOffset = (notes[clickNote].y - MIN_NOTE_IDX + tonicOffset) % 12;
+                // the clicked note takes the first color
+                if (clickNote != -1) {
+                  tonicOffset = TONIC_COUNT - 1 - (notes[clickNote].y - MIN_NOTE_IDX + 2 * TONIC_COUNT - 1) % TONIC_COUNT;
+                }
               }
               break;
           }

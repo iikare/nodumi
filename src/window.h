@@ -25,6 +25,8 @@ class window_controller {
   void set_size(int w, int h);
   void set_icon(int w, int h, unsigned char* pixels);
   void set_title(const string& title);
+  // waits until it is dismissed
+  void show_error(const string& message);
   void limit_fps(bool state);
   // waits for input between frames, up to half a second
   void set_idle(bool state) { idle = state; }
@@ -52,6 +54,8 @@ class window_controller {
   // pressed only in the frame the key went down, without repeats
   bool is_key_pressed(SDL_Scancode key) const { return keys_pressed[key]; }
   bool is_key_down(SDL_Scancode key) const { return keys_down[key]; }
+  // pressed, or repeated by the system while held
+  bool is_key_typed(SDL_Scancode key) const { return keys_typed[key]; }
   // next typed character, 0 if none are left
   int next_char();
 
@@ -100,6 +104,7 @@ class window_controller {
 
   bool keys_pressed[SDL_SCANCODE_COUNT] = {};
   bool keys_down[SDL_SCANCODE_COUNT] = {};
+  bool keys_typed[SDL_SCANCODE_COUNT] = {};
   vector<int> chars;
   unsigned int next_char_idx = 0;
 

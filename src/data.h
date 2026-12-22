@@ -8,7 +8,7 @@
 #define W_VER "0.01a"
 
 #define MKI_VER_MAJOR '1'
-#define MKI_VER_MINOR 'c'
+#define MKI_VER_MINOR 'd'
 
 // time is kept in units of 1 / UNIT_TPS seconds
 #define UNIT_TPS 500

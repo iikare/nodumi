@@ -35,59 +35,28 @@ optionController::optionController() {
 }
 
 void optionController::invert(OPTION opt) {
-  if (invalid(opt)) {
-    return;
-  }
-
   switch (opt) {
     case OPTION::TRACK_DIVISION_LIVE:
-      if (ctr.getLiveState() && !get(opt)) {
-        getColorScheme(2, ctr.setTrackOn, ctr.setTrackOff);
-      }
-      break;
     case OPTION::TRACK_DIVISION_MIDI:
-      break;
     case OPTION::DYNAMIC_LABEL:
-      ctr.optimizeBGColor(true);
-      break;
     case OPTION::SET_HAND_RANGE:
-      break;
     case OPTION::USE_LSTM:
-      // ctr.input.reset_lstm_count();
-      break;
     case OPTION::SET_DARKEN_IMAGE:
-      ctr.setShaderValue("SH_LEVEL", "use_bw", static_cast<int>(!opts[static_cast<int>(opt)]));
-      break;
     case OPTION::SET_CIE_FUNCTION:
-      break;
     case OPTION::SET_QUANTIZE_LIVE:
-      break;
     case OPTION::SET_QUANTIZE_MIDI:
-      opts[static_cast<int>(opt)] = !opts[static_cast<int>(opt)];
-      ctr.rebuild_sheet();
-      return;
     case OPTION::PARTICLE:
-      ctr.particle.clear();
-      break;
     case OPTION::SCALE_VELOCITY:
-      break;
     case OPTION::SHADOW:
-      break;
     case OPTION::LIMIT_FPS:
-      ctr.updateFPSCap(get(opt));
-      break;
     case OPTION::NOW_LINE_USE_OVERLAY:
-      ctr.setShaderValue("SH_OVERLAY", "use_line_color", static_cast<int>(!opts[static_cast<int>(opt)]));
-      break;
     case OPTION::USE_LEVEL_CONTROL:
-      ctr.setShaderValue("SH_LEVEL", "use_rgb", static_cast<int>(!opts[static_cast<int>(opt)]));
+      set(opt, !get(opt));
       break;
     default:
       logW(LL_WARN, "cannot invert option of type", static_cast<int>(opt));
-      return;
+      break;
   }
-
-  opts[static_cast<int>(opt)] = !opts[static_cast<int>(opt)];
 }
 
 bool optionController::invalid(OPTION opt) {
@@ -96,6 +65,7 @@ bool optionController::invalid(OPTION opt) {
       if (get(OPTION::USE_LSTM)) {
         return true;
       }
+      [[fallthrough]];
     case OPTION::HAND_RANGE:
       return !get(OPTION::TRACK_DIVISION_LIVE) && !get(OPTION::TRACK_DIVISION_MIDI);
     case OPTION::USE_LSTM:
@@ -124,20 +94,27 @@ bool optionController::invalid(OPTION opt) {
 }
 
 void optionController::set(OPTION opt, int value) {
-  if (invalid(opt)) {
+  if (invalid(opt) || get(opt) == value) {
     return;
   }
+  if (apply(opt, value)) {
+    update_file(opt);
+  }
+}
+
+void optionController::load(OPTION opt, int value) { apply(opt, value); }
+
+bool optionController::apply(OPTION opt, int value) {
+  opts[static_cast<int>(opt)] = value;
 
   switch (opt) {
     case OPTION::TRACK_DIVISION_LIVE:
     case OPTION::TRACK_DIVISION_MIDI:
     case OPTION::SET_HAND_RANGE:
+    case OPTION::USE_LSTM:
     case OPTION::SET_CIE_FUNCTION:
-    case OPTION::DYNAMIC_LABEL:
-    case OPTION::PARTICLE:
     case OPTION::SCALE_VELOCITY:
     case OPTION::SHADOW:
-    case OPTION::LIMIT_FPS:
     case OPTION::HAND_RANGE:
     case OPTION::CIE_FUNCTION:
     case OPTION::SHADOW_DISTANCE:
@@ -146,6 +123,15 @@ void optionController::set(OPTION opt, int value) {
     case OPTION::QUANTIZE_LIVE:
     case OPTION::SET_QUANTIZE_MIDI:
     case OPTION::QUANTIZE_MIDI:
+      break;
+    case OPTION::DYNAMIC_LABEL:
+      ctr.optimizeBGColor();
+      break;
+    case OPTION::PARTICLE:
+      ctr.particle.clear();
+      break;
+    case OPTION::LIMIT_FPS:
+      ctr.window.limit_fps(value);
       break;
     case OPTION::SET_DARKEN_IMAGE:
       ctr.setShaderValue("SH_LEVEL", "use_bw", value);
@@ -170,16 +156,38 @@ void optionController::set(OPTION opt, int value) {
       break;
     default:
       logW(LL_WARN, "cannot modify option of type", static_cast<int>(opt));
-      return;
+      return false;
   }
+  return true;
+}
 
-  const bool changed = opts[static_cast<int>(opt)] != value;
-  opts[static_cast<int>(opt)] = value;
-
-  // a file's notes snap to a different grid, so its sheet is laid out again
-  if (changed &&
-      (opt == OPTION::SET_QUANTIZE_MIDI || (opt == OPTION::QUANTIZE_MIDI && get(OPTION::SET_QUANTIZE_MIDI)))) {
-    ctr.rebuild_sheet();
+void optionController::update_file(OPTION opt) {
+  const bool divided = get(OPTION::TRACK_DIVISION_MIDI);
+  switch (opt) {
+    case OPTION::TRACK_DIVISION_MIDI:
+      ctr.divide_tracks();
+      break;
+    case OPTION::USE_LSTM:
+    case OPTION::SET_HAND_RANGE:
+      if (divided) {
+        ctr.divide_tracks();
+      }
+      break;
+    case OPTION::HAND_RANGE:
+      if (divided && get(OPTION::SET_HAND_RANGE) && !get(OPTION::USE_LSTM)) {
+        ctr.divide_tracks();
+      }
+      break;
+    case OPTION::SET_QUANTIZE_MIDI:
+      ctr.rebuild_sheet();
+      break;
+    case OPTION::QUANTIZE_MIDI:
+      if (get(OPTION::SET_QUANTIZE_MIDI)) {
+        ctr.rebuild_sheet();
+      }
+      break;
+    default:
+      break;
   }
 }
 

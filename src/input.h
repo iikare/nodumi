@@ -26,14 +26,14 @@ class midiInput {
   void resetInput(bool keepPort = false);
   void update();
   void pauseInput();
+  // opens the last port again
   void resumeInput();
   void terminate();
   bool lstm_enabled() { return classifier->enabled(); }
   // hands of every note of a prerecorded file, empty when the classifier can't be used
   vector<int> classify_file(const vector<note>& notes);
 
-  int findKeySig();
-  string findKeySigLabel();
+  int findKeySig() const;
 
   int getNoteCount() { return noteCount; }
   vector<string> getPorts();

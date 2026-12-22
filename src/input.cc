@@ -87,7 +87,6 @@ void midiInput::resetInput(bool keepPort) {
   ctr.livePlayOffset = 0;
   if (!keepPort) {
     midiIn->closePort();
-    curPort = 0;
   }
   msgQueue.clear();
   timestamp = 0;
@@ -147,7 +146,21 @@ void midiInput::resetStream() {
 
 void midiInput::pauseInput() { midiIn->closePort(); }
 
-void midiInput::resumeInput() { openPort(curPort, true); }
+void midiInput::resumeInput() {
+  if (midiIn->isPortOpen() || curPort == -1) {
+    return;
+  }
+  // devices can change places in the list
+  const string name = port_name;
+  getPorts();
+  for (int port = 0; port < static_cast<int>(port_map.size()); port++) {
+    if (midiIn->getPortName(port_map[port]) == name) {
+      openPort(port, true);
+      return;
+    }
+  }
+  logW(LL_WARN, "input port is gone:", name);
+}
 
 vector<string> midiInput::getPorts() {
   vector<string> ports;
@@ -238,13 +251,13 @@ void midiInput::convertEvents() {
         constexpr int keysig_match_limit = 32;
         for (auto& m : match) {
           int y_norm = tmpNote.y + 12 * 12;
-          int ks_idx = (y_norm + m.second.getIndex()) % 12;
+          int ks_idx = (y_norm - m.second.getIndex()) % 12;
           bool on_key = any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
           on_key ? m.first++ : m.first--;
 
           if (noteCount > keysig_match_limit) {
             y_norm = noteStream.notes[noteCount - 1 - keysig_match_limit].y + 12 * 12;
-            ks_idx = (y_norm + m.second.getIndex()) % 12;
+            ks_idx = (y_norm - m.second.getIndex()) % 12;
             on_key = !any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
             on_key ? m.first++ : m.first--;
           }
@@ -504,11 +517,9 @@ void midiInput::update() {
   }
 }
 
-int midiInput::findKeySig() {
+int midiInput::findKeySig() const {
   auto max_it = std::max_element(match.begin(), match.end(),
                                  [&](const auto& a, const auto& b) { return a.first < b.first; });
 
   return noteCount ? max_it->second.getKey() : KEYSIG_C;
 }
-
-string midiInput::findKeySigLabel() { return keySig(findKeySig(), false, 0).getLabel(); }

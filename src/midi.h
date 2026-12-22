@@ -21,8 +21,6 @@
 using namespace smf;
 
 using std::deque;
-using std::ifstream;
-using std::multiset;
 using std::pair;
 using std::string;
 using std::stringstream;
@@ -34,8 +32,11 @@ struct tickCmp {
 };
 
 struct itemStartCmp {
-  bool operator()(const pair<int, int>& a, const pair<int, int>& b) const { return a.first <= b.first; }
+  bool operator()(const pair<int, int>& a, const pair<int, int>& b) const { return a.first < b.first; }
 };
+
+// false for anything but a readable midi file
+bool read_midi(const string& bytes, MidiFile& result);
 
 class midi {
  public:
@@ -65,8 +66,7 @@ class midi {
   }
 
   void clear();
-  void load(string file, stringstream& buf);
-  void load(stringstream& buf);
+  void load(MidiFile& midifile);
 
   const vector<lineData>& getLines() { return lines; }
   int findMeasure(double offset) const;
@@ -79,6 +79,8 @@ class midi {
   int getMinTickLen() const { return tickNoteTransform[tickNoteTransformLen - 1] * tpq; }
   int getTrackCount() const { return trackCount; }
   int getNoteCount() const { return noteCount; }
+  // whether division between hands applies to the file
+  bool has_single_track() const { return single_track; }
   int getLastTick() const { return lastTick; }
   double getLastTime() const { return lastTime; }
   int getTPQ() const { return tpq; }
@@ -90,7 +92,7 @@ class midi {
   void setTPQ(int new_tpq) { tpq = new_tpq; }
 
   vector<note> notes;
-  multiset<pair<double, vector<unsigned char>>> message;
+  vector<pair<double, vector<unsigned char>>> message;
 
   vector<lineData> lines;
   sheetController sheetData;
@@ -115,11 +117,9 @@ class midi {
   set<pair<int, int>, itemStartCmp> itemStartSet;
 
   void addTimeSignature(double position, const timeSig& timeSignature);
-  timeSig getTimeSignature(double offset);
 
   void addKeySignature(double position, const keySig& keySignature);
   void linkKeySignatures();
-  keySig getKeySignature(double offset);
   keySig eventToKeySignature(int keySigType, bool isMinor, int tick);
   int findKeySig();
 
@@ -132,6 +132,7 @@ class midi {
   time_index line_times;
 
   int trackCount;
+  bool single_track = false;
   int noteCount;
 
   double lastTime;

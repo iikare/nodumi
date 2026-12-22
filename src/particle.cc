@@ -134,7 +134,7 @@ void particleController::spawn(int index, const particle_source& source, int cou
   }
 }
 
-void particleController::update(bool emitting, double scroll, bool on_light) {
+void particleController::update(bool emitting, double scroll, const colorRGB& background) {
   if (!ready) {
     return;
   }
@@ -143,8 +143,8 @@ void particleController::update(bool emitting, double scroll, bool on_light) {
   const double dt = std::min(ctr.window.get_frame_time(), max_frame);
 
   // light can't be added to a light background
-  const double brightness = get_brightness(ctr.bgColor);
-  glow = on_light ? 0 : std::clamp(1 - 1.6 * brightness, 0.0, ctr.image.exists() ? 0.6 : 1.0);
+  const double brightness = get_brightness(background);
+  glow = std::clamp(1 - 1.6 * brightness, 0.0, ctr.image.exists() ? 0.6 : 1.0);
 
   if (emitting) {
     constexpr double onset_s = 0.1;

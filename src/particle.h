@@ -31,8 +31,7 @@ class particleController {
   // for every sounding note, each frame
   void add_emitter(int index, const particle_source& source);
   // scroll is the speed of the notes in pixels per second, 0 when they are still
-  // on_light is for a display that is light whatever the background color
-  void update(bool emitting, double scroll, bool on_light);
+  void update(bool emitting, double scroll, const colorRGB& background);
   void render();
   // same input after a clear gives the same particles
   void clear();

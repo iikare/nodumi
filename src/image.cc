@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <filesystem>
 
 #include "define.h"
 #include "enum.h"
@@ -25,67 +26,35 @@ bool decode_image(const unsigned char* data, int size, image_data& result) {
   return true;
 }
 
-void imageController::load(const string& path) {
+bool imageController::load(const string& path) {
   logW(LL_INFO, "load image:", path);
-
-  unloadData();
 
   if (!isValidPath(path, PATH_IMAGE)) {
     logW(LL_WARN, "invalid path:", path);
-    return;
+    return false;
   }
 
-  // file is known to work
-  ifstream imageData(path, std::ios::binary);
-
-  string ext = getExtension(path);
-
-  if (any_of(ext, "jpg", "jpeg")) {
-    format = IMAGE_JPG;
-  }
-  else if (ext == "png") {
-    format = IMAGE_PNG;
-  }
-  else {
-    logW(LL_WARN, "unknown format", ext);
-    format = IMAGE_NONE;
-  }
-
-  buf.str("");
-  buf.clear();
-  buf << imageData.rdbuf();
-  imageData.close();
-
-  process();
+  ifstream file(std::filesystem::path(path), std::ios::binary);
+  stringstream bytes;
+  bytes << file.rdbuf();
+  return load(bytes.str(), getExtension(path) == "png" ? IMAGE_PNG : IMAGE_JPG);
 }
 
-void imageController::load(stringstream& byteData, int fmt) {
+bool imageController::load(const string& bytes, int fmt) {
+  if (!any_of(fmt, IMAGE_PNG, IMAGE_JPG)) {
+    logW(LL_WARN, "wrong image format:", fmt);
+    return false;
+  }
+
+  // the current image stays if the new one can't be read
+  image_data loaded;
+  if (!decode_image(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), loaded)) {
+    return false;
+  }
   unloadData();
-
-  buf.str("");
-  buf.clear();
-  buf.write(byteData.str().c_str(), byteData.str().size());
-
-  switch (fmt) {
-    case IMAGE_PNG:
-    case IMAGE_JPG:
-      format = fmt;
-      break;
-    default:
-      logW(LL_WARN, "wrong image format:", fmt);
-      return;
-  }
-
-  process();
-}
-
-void imageController::process() {
-  const string bytes = buf.str();
-  if (!decode_image(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), image)) {
-    format = IMAGE_NONE;
-    buf.str("");
-    return;
-  }
+  image = std::move(loaded);
+  format = fmt;
+  buf.str(bytes);
 
   // find default scale
   if (image.width > ctr.getWidth() || image.height > ctr.getHeight()) {
@@ -103,6 +72,7 @@ void imageController::process() {
   isLoaded = true;
 
   createRawData();
+  return true;
 }
 
 void imageController::unloadData() {
@@ -217,7 +187,9 @@ void imageController::createRawData() {
 
   // a small copy of nearest pixels is enough for the colors
   constexpr int baseWidth = 100;
-  const int copy_height = baseWidth * (double)image.width / image.height;
+  constexpr double max_height = 400;
+  const int copy_height =
+      std::clamp(static_cast<double>(baseWidth) * image.width / image.height, 1.0, max_height);
   const auto nearest = [](int pos, int size, int copy_size) {
     const int64_t step = (static_cast<int64_t>(size) << 16) / copy_size + 1;
     return min(static_cast<int>(pos * step >> 16), size - 1);

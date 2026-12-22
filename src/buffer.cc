@@ -120,7 +120,11 @@ ACTION bufferController::pending_action(bool apply_enter) {
     }
     if (sbuf.substr(0, 2) == ":r") {
       if (sbuf.size() > 3 && any_of(sbuf[2], 'w', 'h') && all_num(sbuf.substr(3))) {
-        int result = stoi(sbuf.substr(3));
+        // more digits than this are past any size limit
+        constexpr int max_digits = 9;
+        constexpr int max_size = 16384;
+        const string digits = sbuf.substr(3);
+        const int result = digits.size() > max_digits ? max_size : min(stoi(digits), max_size);
         if (sbuf[2] == 'w') {
           if (result < W_WIDTH) {
             logW(LL_WARN, "invalid window width -", result, "(min:", to_string(W_WIDTH) + ")");

@@ -18,6 +18,7 @@
 
 using namespace std::chrono;
 using std::bind;
+using std::max;
 using std::min;
 using std::mt19937;
 using std::pair;
@@ -35,21 +36,34 @@ void invertColorScheme(colorRGB& bg, colorRGB& line, vector<colorRGB>& on, vecto
 }
 
 void cycleColorScheme(vector<colorRGB>& on, vector<colorRGB>& off) {
-  if (on.size() > 2) {
-    for (unsigned int i = 1; i < on.size(); i++) {
-      swap(on[i - 1], on[i]);
-      swap(off[i - 1], off[i]);
+  for (auto* colors : {&on, &off}) {
+    if (!colors->empty()) {
+      std::rotate(colors->begin(), colors->begin() + 1, colors->end());
     }
   }
-  swap(on.front(), on.back());
-  swap(off.front(), off.back());
 }
+
+namespace {
+
+// gives each track the color of its rank, where order lists tracks by rank
+void order_colors(vector<colorRGB>& colors, const vector<pair<int, double>>& order) {
+  if (order.size() != colors.size()) {
+    return;
+  }
+  const vector<colorRGB> ranked = colors;
+  for (unsigned int i = 0; i < order.size(); i++) {
+    colors[order[i].first] = ranked[i];
+  }
+}
+
+}  // namespace
 
 void getColorScheme(int n, vector<colorRGB>& colorVecA, vector<colorRGB>& colorVecB,
                     const vector<pair<int, double>>& weight) {
   // check zero n
-  if (!n) {
+  if (n < 1) {
     logW(LL_WARN, "call to getColorScheme with n", n);
+    n = 1;
   }
 
   // generate color scheme
@@ -59,7 +73,7 @@ void getColorScheme(int n, vector<colorRGB>& colorVecA, vector<colorRGB>& colorV
   colorRGB offRGB;
   colorRGB onRGB;
 
-  int increment = 360.0 / n;
+  const int increment = max(1, 360 / n);
 
   colorVecA.clear();
   colorVecB.clear();
@@ -74,12 +88,8 @@ void getColorScheme(int n, vector<colorRGB>& colorVecA, vector<colorRGB>& colorV
     colorVecB.push_back(onRGB);
   }
 
-  if (weight.size() != 0) {
-    for (unsigned int i = 0; i < weight.size(); i++) {
-      swap(colorVecA[i], colorVecA[weight[i].first]);
-      swap(colorVecB[i], colorVecB[weight[i].first]);
-    }
-  }
+  order_colors(colorVecA, weight);
+  order_colors(colorVecB, weight);
 
   // for bright color
   swap(colorVecA, colorVecB);
@@ -107,7 +117,7 @@ void getColorSchemeImage(schemeType type, vector<colorRGB>& colorVecA, vector<co
       getColorSchemeImage(TONIC_COUNT, 2, colorVecA, colorVecB, weight);
       break;
     case SCHEME_TRACK:
-      getColorSchemeImage(ctr.getTrackCount(), 2, colorVecA, colorVecB, weight);
+      getColorSchemeImage(ctr.count_track_colors(), 2, colorVecA, colorVecB, weight);
       break;
     default:  // nothing here
       break;
@@ -200,12 +210,11 @@ void getColorSchemeImage(int n, int k, vector<colorRGB>& colorVecA, vector<color
   }
   else {
     colorVecC = findKMeans(colorData, nCol);
-    // add any extra values
-    if (ctr.image.getNumColors() < n) {
-      for (int i = 0; i < n - ctr.image.getNumColors(); ++i) {
-        colorVecC.push_back(colorVecC[i % colorVecC.size()]);
-      }
-    }
+  }
+
+  // repeat colors if the image has too few
+  for (int i = 0; static_cast<int>(colorVecC.size()) < n; ++i) {
+    colorVecC.push_back(colorVecC[i]);
   }
 
   colorVecA = colorVecC;
@@ -235,18 +244,16 @@ void getColorSchemeImage(int n, int k, vector<colorRGB>& colorVecA, vector<color
 
   sort(setHSV.begin(), setHSV.end(), [&](const auto a, const auto b) { return a.second.h < b.second.h; });
 
+  const vector<colorRGB> unsorted_a = colorVecA;
+  const vector<colorRGB> unsorted_b = colorVecB;
   for (unsigned int i = 0; i < colorVecA.size(); i++) {
-    swap(colorVecA[i], colorVecA[setHSV[i].first]);
-    swap(colorVecB[i], colorVecB[setHSV[i].first]);
+    colorVecA[i] = unsorted_a[setHSV[i].first];
+    colorVecB[i] = unsorted_b[setHSV[i].first];
   }
 
   // sort if track weight map is provided
-  if (weight.size() != 0) {
-    for (unsigned int i = 0; i < weight.size(); i++) {
-      swap(colorVecA[i], colorVecA[weight[i].first]);
-      swap(colorVecB[i], colorVecB[weight[i].first]);
-    }
-  }
+  order_colors(colorVecA, weight);
+  order_colors(colorVecB, weight);
 }
 
 vector<colorRGB> findKMeans(vector<kMeansPoint>& colorData, int k) {

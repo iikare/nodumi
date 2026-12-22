@@ -1,6 +1,9 @@
 #include "output_sync.h"
 
 #include <algorithm>
+#include <set>
+
+#include "misc.h"
 
 using std::lock_guard;
 using std::unique_lock;
@@ -28,12 +31,14 @@ void outputInstance::updateOffset(double off) {
     if (back || forward) {
       silence();
       index = find_index(off);
+      stale = true;
       played = off;
     }
     settling = back || forward;
   }
   else {
     index = find_index(off);
+    stale = true;
     played = off;
     settling = false;
   }
@@ -67,6 +72,10 @@ void outputInstance::process() {
       continue;
     }
 
+    if (stale || port_count != output->get_open_count()) {
+      restore();
+    }
+
     double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - update_last).count();
     double due = offset + elapsed * UNIT_TPS + send_lead;
     played = std::max(played, due);
@@ -83,9 +92,13 @@ void outputInstance::process() {
   }
 }
 
-void outputInstance::load(const multiset<pair<double, vector<unsigned char>>>& message) {
+void outputInstance::load(const vector<pair<double, vector<unsigned char>>>& message) {
   lock_guard<mutex> lock(crit);
-  this->message.assign(message.begin(), message.end());
+  this->message = message;
+  used = 0;
+  for (const auto& m : message) {
+    used |= 1u << (m.second[0] & 0x0F);
+  }
   index = 0;
   anchored = false;
 }
@@ -113,15 +126,47 @@ size_t outputInstance::find_index(double off) const {
 }
 
 void outputInstance::silence(bool all) {
-  // all sound off and all notes off, as one message each for backends that can't take more
   for (unsigned char ch = 0; ch < 16; ch++) {
     if (!all && !(sounding >> ch & 1)) {
       continue;
     }
-    vector<unsigned char> sound_off = {static_cast<unsigned char>(0xB0 | ch), 120, 0};
-    vector<unsigned char> notes_off = {static_cast<unsigned char>(0xB0 | ch), 123, 0};
-    output->sendMessage(&sound_off);
-    output->sendMessage(&notes_off);
+    for (auto& msg : midiOutput::get_silence(ch)) {
+      output->sendMessage(&msg);
+    }
   }
   sounding = 0;
+}
+
+void outputInstance::restore() {
+  stale = false;
+  port_count = output->get_open_count();
+
+  constexpr unsigned char reset_controllers = 121;
+  for (unsigned char ch = 0; ch < 16; ch++) {
+    if (used >> ch & 1) {
+      vector<unsigned char> reset = {static_cast<unsigned char>(0xB0 | ch), reset_controllers, 0};
+      output->sendMessage(&reset);
+    }
+  }
+
+  // walking back, only the last message of each kind is still in effect
+  std::set<pair<int, int>> seen;
+  vector<size_t> active;
+  for (size_t i = index; i-- > 0;) {
+    const auto& msg = message[i].second;
+    const int kind = msg[0] & 0xF0;
+    if (kind < 0xB0) {
+      continue;
+    }
+    const int controller = kind == 0xB0 ? msg[1] : 0;
+    // parameter numbers and their data only make sense together
+    const bool parameter = kind == 0xB0 && (any_of(controller, 6, 38) || (controller >= 96 && controller <= 101));
+    if (seen.insert({msg[0], controller}).second || parameter) {
+      active.push_back(i);
+    }
+  }
+  for (auto it = active.rbegin(); it != active.rend(); ++it) {
+    output->sendMessage(&message[*it].second);
+    sounding |= 1u << (message[*it].second[0] & 0x0F);
+  }
 }

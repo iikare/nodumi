@@ -11,6 +11,17 @@ midiOutput::midiOutput() : midiOut(nullptr), msgQueue(0), numPort(0), curPort(-1
   }
 }
 
+vector<vector<unsigned char>> midiOutput::get_silence(unsigned char channel) {
+  constexpr unsigned char sustain = 64;
+  constexpr unsigned char sostenuto = 66;
+  constexpr unsigned char all_sound_off = 120;
+  constexpr unsigned char all_notes_off = 123;
+
+  // one message each for backends that can't take more
+  const unsigned char status = 0xB0 | channel;
+  return {{status, sustain, 0}, {status, sostenuto, 0}, {status, all_sound_off, 0}, {status, all_notes_off, 0}};
+}
+
 void midiOutput::openPort(int port) {
   lock_guard<mutex> lock(crit);
   numPort = midiOut->getPortCount();
@@ -19,12 +30,21 @@ void midiOutput::openPort(int port) {
     return;
   }
 
-  midiOut->closePort();
+  if (midiOut->isPortOpen()) {
+    // notes would keep sounding on the old port
+    for (unsigned char ch = 0; ch < 16; ch++) {
+      for (auto& msg : get_silence(ch)) {
+        midiOut->sendMessage(&msg);
+      }
+    }
+    midiOut->closePort();
+  }
 
   port_name = midiOut->getPortName(port);
   midiOut->openPort(port, port_name);
 
   curPort = port;
+  open_count++;
 
   logW(LL_INFO, "[OUT] opened port", port);
 }

@@ -29,6 +29,7 @@ class dialogController {
   bool hover();
 
   bool get_status(DIALOG d) const;
+  bool is_shown() const;
   void set_status(DIALOG d, bool value);
   void invert_status(DIALOG d);
   void clear_status();

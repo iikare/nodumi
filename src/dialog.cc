@@ -1,5 +1,6 @@
 #include "dialog.h"
 
+#include <algorithm>
 #include <string>
 
 #include "aghdef.h"
@@ -397,6 +398,10 @@ bool dialogController::hover() {
                      ctr.getHeight() / 2 - ctr.fileHeight / 2, ctr.fileWidth, ctr.fileHeight) ||
          hoverDialog(get_status(DIALOG::INFO), ctr.getWidth() / 2 - ctr.infoWidth / 2,
                      ctr.getHeight() / 2 - ctr.infoHeight / 2, ctr.infoWidth, ctr.infoHeight);
+}
+
+bool dialogController::is_shown() const {
+  return std::ranges::find(dialog_status, true) != dialog_status.end();
 }
 
 bool dialogController::get_status(DIALOG d) const {

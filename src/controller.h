@@ -88,23 +88,33 @@ class controller {
   void toggleLivePlay();
   void criticalSection(bool enter);
 
+  // how many tracks the current mode needs colors for
+  int count_track_colors();
+  void reset_track_colors();
+  // redoes the split between hands of a file with a single track
+  void divide_tracks();
+
+  // shown in a message box, which stops playback
+  void show_error(const string& message);
+
   void update(double& nowLineX);
   void updateFiles(const string& path);
   ACTION process(ACTION action);
 
-  void updateFPSCap(bool state);
-
   // plays into a video file from the current offset, with input locked
   bool start_video(const string& path);
 
-  void optimizeBGColor(bool invert = false);
+  void optimizeBGColor();
+  // background of voronoi cells, light on the default background
+  colorRGB get_cell_color() const;
   vector<colorRGB>& findColorSet(int colorMode, bool on);
 
   vector<string> generateMenuLabels(const menuContentType& contentType);
 
   void clear();
   void rebuild_sheet();
-  void load(string path, bool& nowLine, bool& showFPS, bool& showImage,
+  // the type of file loaded, or none if it can't be read, which leaves the open file in place
+  fileType load(string path, bool& nowLine, bool& showFPS, bool& showImage,
 
             bool& showKey, bool& showTempo, bool& measureLine, bool& measureNumber,
 
@@ -112,15 +122,16 @@ class controller {
 
             int& songTimeType, int& tonicOffset,
 
-            double& zoomLevel);
-  void save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
+            double& zoomLevel, double& nowLineX);
+  // the old file is kept if this fails
+  bool save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
             bool measureLine, bool measureNumber,
 
             int colorMode, int displayMode,
 
             int songTimeType, int tonicOffset,
 
-            double zoomLevel);
+            double zoomLevel, double nowLineX);
 
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }
@@ -150,6 +161,7 @@ class controller {
   int getMeasureCount() const;
   string getKeySigLabel(double offset) const;
   string getTempoLabel(double offset) const;
+  keySig find_key_sig(double offset) const;
   string getNoteLabel(int index);
 
   int getWidth() const { return window.get_width(); }
@@ -173,7 +185,7 @@ class controller {
   midi file;
   midiInput input;
   midiOutput output;
-  stringstream midiData;
+  string midiData;
 
   textController text;
   imageController image;
@@ -259,8 +271,13 @@ class controller {
   void updateDimension(double& nowLineX);
   void updateDroppedFiles();
 
-
   void updateResolution();
+
+  // adds default colors for tracks that have none
+  void fill_track_colors();
+  // makes the open file the current one for a moment, returns whether live play was on
+  bool leave_live_view();
+  void return_to_live_view(bool live);
 
   void update_video();
   void stop_video();
@@ -273,11 +290,16 @@ class controller {
 
   int lastWidth = 0;
 
+  // track colors of whichever of live play and the open file is off
+  static constexpr int live_track_count = 2;
+  vector<colorRGB> other_track_on;
+  vector<colorRGB> other_track_off;
+
   bool programState = true;
   bool playState;
   bool livePlayState;
   bool sheet_stale = false;  // the file's sheet missed a layout change made while playing live
-  fileType fType;
+  fileType fType = FILE_NONE;
   string fPath;
 
   unsigned int frameCounter = 0;
