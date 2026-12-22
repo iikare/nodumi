@@ -232,6 +232,7 @@ class sheetController {
   static bool is_usual_clef(int stave, int clef);
   int find_line(const measureController& measure, const note& n, int stave) const;
   int find_ledger_count(int sheet_y, int stave) const;
+  int find_ledger_cost(int sheet_y, int stave) const;
   int find_octave_y(int sheet_y, int stave, int octave) const;
   void find_octaves(sheetMeasure& dm, int stave, int prev, vector<int>& state) const;
   bool is_under_line(const sheetMeasure& dm, int first, int last, int part) const;
@@ -453,6 +454,7 @@ class sheetController {
   static constexpr float arpeggio_width = 164 * glyph_unit;    // of leland's wiggle segment, turned upright
   static constexpr float arpeggio_segment = 220 * glyph_unit;  // its length
   static constexpr float arpeggio_ext = 3.0f;  // past the outer noteheads
+  static constexpr int octave_easy_ledgers = 4;       // ledger lines that are still easy to read
   static constexpr int octave_oob_cost = 8;           // ledger lines a note too far off the stave to draw counts as
   static constexpr float octave_start_cost = 4.0f;    // ledger lines an 8va or 8vb line must save to start
   static constexpr float octave_stop_cost = 1.0f;     // and to stop, so short islands are left out

@@ -698,6 +698,7 @@ void sheetMeasure::build_beams(int len) {
     int run_pos = 0;
     int run_units = 0;
     int run_tuplet = -1;
+    bool run_moved = false;
 
     auto flush = [&]() {
       if (run.size() > 1) {
@@ -722,13 +723,14 @@ void sheetMeasure::build_beams(int len) {
       const int pos = chords[ch].first;
       const int window = find_window(g, pos);
 
-      // a rest or the end of a group breaks the beam
+      // a rest, the end of a group, or the end of an octave line breaks the beam
       const bool plain = g.tuplet < 0 && run_tuplet < 0;
       const bool through = plain && through_span > 0 && run_end > pos - pos % quarter &&
                            run_pos / through_span == pos / through_span &&
                            min(run_units, g.units) >= note_units[NOTE_8];
       const bool gap = plain ? pos >= run_end + rest_min_units : pos >= run_end + unit_64th;
-      if (!run.empty() && ((window != run_window && !through) || gap)) {
+      const bool moved = chords[ch].second[g.first]->moved;
+      if (!run.empty() && ((window != run_window && !through) || gap || moved != run_moved)) {
         flush();
       }
       run.push_back(ch);
@@ -737,6 +739,7 @@ void sheetMeasure::build_beams(int len) {
       run_pos = pos;
       run_units = g.units;
       run_tuplet = g.tuplet;
+      run_moved = moved;
     }
     flush();
   }

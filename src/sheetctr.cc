@@ -382,6 +382,12 @@ int sheetController::find_ledger_count(int sheet_y, int stave) const {
   return std::max(0, (sheet_y - top) / 2) + std::max(0, (bottom - sheet_y) / 2);
 }
 
+int sheetController::find_ledger_cost(int sheet_y, int stave) const {
+  // each ledger line past the first few counts twice
+  const int count = find_ledger_count(sheet_y, stave);
+  return count + std::max(0, count - octave_easy_ledgers);
+}
+
 int sheetController::find_octave_y(int sheet_y, int stave, int octave) const {
   // notes under an 8va line sit an octave lower than they sound, under an 8vb line an octave higher
   return sheet_y + (stave == STAVE_TREBLE ? -7 : 7) * octave;
@@ -435,9 +441,9 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         continue;
       }
       const int moved = find_octave_y(sheet_y, stave, 1);
-      const int after = find_ledger_count(moved, stave);
+      const int after = find_ledger_cost(moved, stave);
       const bool other_side = stave == STAVE_TREBLE ? moved < 2 : moved > -2;
-      cost[ch][0] += find_ledger_count(sheet_y, stave);
+      cost[ch][0] += find_ledger_cost(sheet_y, stave);
       cost[ch][1] += after + octave_note_cost + crowded + (other_side && after > octave_far_side ? octave_far_cost : 0);
     }
   }
@@ -445,7 +451,6 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
   // a line never starts or stops inside what will be one beam either, short notes running on within a beat
   const int beat = sheetMeasure::find_beat(dm.measure->currentTime);
   int prev_ch = -1;
-  int prev_end = 0;
   for (int ch = 0; ch < count; ++ch) {
     int shortest = std::numeric_limits<int>::max();
     for (const sheetNote* n : dm.chords[ch].second) {
@@ -456,13 +461,12 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
     }
     const int pos = dm.chords[ch].first;
     const bool beamed = shortest < note_units[NOTE_QUARTER];
-    if (beamed && prev_ch >= 0 && prev_end >= pos && dm.chords[prev_ch].first / beat == pos / beat) {
+    if (beamed && prev_ch >= 0 && dm.chords[prev_ch].first / beat == pos / beat) {
       for (int k = prev_ch + 1; k <= ch; ++k) {
         locked[k] = true;
       }
     }
     prev_ch = beamed ? ch : -1;
-    prev_end = pos + shortest;
   }
 
   // the cheapest state for each chord given the state before it, keeping the state when a change saves nothing
@@ -1907,9 +1911,12 @@ bool sheetController::is_under_line(const sheetMeasure& dm, int first, int last,
 }
 
 float sheetController::find_stem_edge(const sheetMeasure& dm, int first, int last, int part, bool top) const {
-  // stems and beams reach the edge of the sheet, or stop short of it to leave room for an octave line over them
-  const bool room = (part_stave(part) == STAVE_TREBLE) == top && is_under_line(dm, first, last, part);
-  return top ? find_sheet_top() + (room ? octave_room : 0) : find_sheet_bottom() - (room ? octave_room : 0);
+  // stems and beams reach the edge of the sheet, or stop short of it to leave room for an octave line and
+  // tuplet numbers
+  const bool line = (part_stave(part) == STAVE_TREBLE) == top && is_under_line(dm, first, last, part);
+  const bool number = dm.s_chordData[first].groups[part].tuplet >= 0;
+  const float room = (line ? octave_room : 0) + (number ? tuplet_text_height + tuplet_pad : 0);
+  return top ? find_sheet_top() + room : find_sheet_bottom() - room;
 }
 
 void sheetController::keep_in_sheet(sheetMeasure& dm) {
@@ -3352,9 +3359,13 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
         const float rest_x = chord_x[ch] + (head - rest_w) / 2;
         draw_rest(rest, stave, rest_x, shift);
         // an upper voice's rest can reach above the stave
+        const float y = find_rest_y(rest, stave, shift);
         if (stave == STAVE_TREBLE) {
-          const int y = find_rest_y(rest, stave, shift);
           add_obstacle(rest_x, rest_x + rest_w, y - find_rest_extent(rest, false), y + find_rest_extent(rest, true));
+          chord_top[ch] = std::min(chord_top[ch], y - find_rest_extent(rest, false));
+        }
+        else {
+          chord_bottom[ch] = std::max(chord_bottom[ch], y + find_rest_extent(rest, true));
         }
       }
       draw_group_glyphs(dm, ch, part);
@@ -4288,12 +4299,12 @@ bool sheetController::tie_hits_heads(float x0, float x1, float y, bool up, float
 }
 
 float sheetController::find_tie_edge(const sheetNote* n, bool top) const {
-  // a tie under an octave line keeps clear of the line where it runs along the sheet's edge
+  // ties stay on the sheet, and keep clear of an octave line at its edge
   const bool room = n->moved && (n->stave == STAVE_TREBLE) == top;
   if (top) {
-    return room ? find_sheet_top() + octave_tie_room : std::numeric_limits<float>::lowest();
+    return find_sheet_top() + (room ? octave_tie_room : 1);
   }
-  return room ? find_sheet_bottom() - octave_tie_room : std::numeric_limits<float>::max();
+  return find_sheet_bottom() - (room ? octave_tie_room : 1);
 }
 
 void sheetController::draw_tie(float x0, float x1, float y, bool up, float flip_y, int start_note, int end_note,
