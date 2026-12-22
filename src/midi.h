@@ -133,6 +133,8 @@ class midi {
   // whether the notes ignore the beat of the file, as in a recording made without a click
   bool keeps_own_time() const;
   void place_on_own_beat();
+  // moves notes played ahead of or behind the beat of the file onto it
+  void place_on_beat();
   int to_own_tick(double seconds) const;
 
   void buildLineMap();

@@ -345,6 +345,31 @@ bool midi::keeps_own_time() const {
   return !on_beat && finer < exact && (finer < least_gathered || beats < max(least_on_beat, chance));
 }
 
+void midi::place_on_beat() {
+  vector<double> all;
+  vector<vector<double>> begins(trackCount);
+  vector<vector<double>> ends(trackCount);
+  for (const note& n : notes) {
+    const double beat = static_cast<double>(n.tick) / tpq;
+    all.push_back(beat);
+    begins[n.track].push_back(beat);
+    ends[n.track].push_back(static_cast<double>(n.tick + n.tickDuration) / tpq);
+  }
+  const double lag = find_lag(all);
+  vector<pair<int, int>> moves;
+  for (int track = 0; track < trackCount; ++track) {
+    const double begin = find_lag(begins[track], lag);
+    const double end = begin == 0 ? 0 : find_lag(ends[track], begin);
+    moves.push_back(make_pair(std::lround(begin * tpq), std::lround(end * tpq)));
+  }
+  for (note& n : notes) {
+    const auto& [begin, end] = moves[n.track];
+    const int last = n.tick + n.tickDuration - end;
+    n.tick = max(0, n.tick - begin);
+    n.tickDuration = max(1, last - n.tick);
+  }
+}
+
 void midi::place_on_own_beat() {
   vector<beat_note> played;
   for (const note& n : notes) {
@@ -477,7 +502,11 @@ void midi::load(MidiFile& midifile) {
   // a recording that keeps its own time is measured by its own beat
   vector<pair<double, int>> played;
   thread beat_thread;
-  if (ctr.option.get(OPTION::FOLLOW_TEMPO_MIDI) && keeps_own_time()) {
+  const bool follow = ctr.option.get(OPTION::FOLLOW_TEMPO_MIDI);
+  if (follow && !keeps_own_time()) {
+    place_on_beat();
+  }
+  else if (follow) {
     for (const note& n : notes) {
       played.push_back(make_pair(n.x / UNIT_TPS, n.y));
     }

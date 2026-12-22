@@ -34,6 +34,9 @@ struct beat_mark {
 double find_mark_time(const vector<beat_mark>& marks, double beat);
 double find_mark_beat(const vector<beat_mark>& marks, double time);
 
+// how far notes at these beats are played behind the beat as a whole, or the usual lag unless clearly another
+double find_lag(vector<double> beats, double usual = 0);
+
 // follows the beat of a whole recording, given the times and keys of its notes in order
 vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end);
 
