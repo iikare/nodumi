@@ -369,7 +369,9 @@ void sheetMeasure::find_rests(int len, bool open) {
     int len;
     int tuplet;
     bool edge;  // before the voice's first note or after its last
+    int gap;    // rests of one silence share a number
   };
+  int gap_count = 0;
   vector<rest_span> found[part_count];
   vector<pair<int, int>> sounding[part_count];  // when each part has a note, hidden and out-of-bounds ones included
   int onsets[part_count] = {0, 0, 0, 0};
@@ -398,8 +400,9 @@ void sheetMeasure::find_rests(int len, bool open) {
     auto fill_plain = [&](int begin, int end, bool edge) {
       if (end - begin >= rest_min_units) {
         split_rest(begin, end, dotted_beat, [&](int pos, int type) {
-          found[part].push_back({pos, type, note_units[type], -1, edge});
+          found[part].push_back({pos, type, note_units[type], -1, edge, gap_count});
         });
+        ++gap_count;
       }
     };
     auto fill = [&](int begin, int end, bool edge) {
@@ -412,7 +415,7 @@ void sheetMeasure::find_rests(int len, bool open) {
         const int from = max(begin, t.begin) - t.begin;
         const int to = min(end, t.end()) - t.begin;
         split_rest(t.to_written(from), t.to_written(to), 0, [&](int pos, int type) {
-          found[part].push_back({t.begin + t.to_real(pos), type, t.to_real(note_units[type]), i, false});
+          found[part].push_back({t.begin + t.to_real(pos), type, t.to_real(note_units[type]), i, false, -1});
         });
         begin = t.end();
       }
@@ -444,20 +447,27 @@ void sheetMeasure::find_rests(int len, bool open) {
     }
   }
 
-  // while the other voice plays, a voice leaves out short rests, and the sparser voice also those before it joins
-  // or after it leaves
+  // while the other voice plays, a voice leaves out short silences, and the sparser voice also those before
+  // it joins or after it leaves
   for (int part = 0; part < part_count; ++part) {
     if (!two_voice[part_stave(part)]) {
       continue;
     }
     const auto& other = sounding[part ^ 1];
     const bool sparser = onsets[part] < onsets[part ^ 1];
-    std::erase_if(found[part], [&](const rest_span& r) {
+    const auto is_covered = [&](const rest_span& r) {
       const int end = r.pos + r.len;
-      return r.tuplet < 0 && (r.len < note_units[NOTE_QUARTER] || (r.edge && sparser)) &&
-             std::any_of(
-                 other.begin(), other.end(),
-                 [&](const auto& s) { return s.first < end && r.pos < s.second; });
+      return r.tuplet < 0 &&
+             std::ranges::any_of(other, [&](const auto& s) { return s.first < end && r.pos < s.second; });
+    };
+    vector<int> kept;
+    for (const rest_span& r : found[part]) {
+      if (is_covered(r) && r.len >= note_units[NOTE_QUARTER] && !(r.edge && sparser)) {
+        kept.push_back(r.gap);
+      }
+    }
+    std::erase_if(found[part], [&](const rest_span& r) {
+      return is_covered(r) && std::ranges::find(kept, r.gap) == kept.end();
     });
   }
 
