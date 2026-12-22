@@ -423,6 +423,7 @@ class sheetController {
   static constexpr int live_unit = 8 * unit_64th;     // fixed spacing reference for live measures
   static constexpr float stave_clearance = 6.0f;      // closest a treble and bass stem may come between staves
   static constexpr float rest_clearance = 3.0f;  // between a voice's rest and the other voice's noteheads
+  static constexpr float staccato_room = 8.0f;   // more for a staccato dot
   static constexpr int rest_shift_max = 6;       // furthest a rest moves past the other voice, in spaces
   static constexpr int rest_edge_room = 10;      // least distance from a rest to the edge of the sheet
   static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices

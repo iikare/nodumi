@@ -1997,10 +1997,11 @@ void sheetController::place_rests(sheetMeasure& dm) {
       const stem_group& other = cd.groups[find_part(stave, upper ? 1 : 0)];
       int shift = upper ? (type == NOTE_WHOLE || type == NOTE_HALF ? 2 : 4) : -4;
       bool clear = other.empty();
+      const float room = head_half + rest_clearance + (other.staccato ? staccato_room : 0);
       for (int step = 0; !clear && step < rest_shift_max; ++step) {
         const float y = find_rest_y(type, stave, shift);
-        clear = upper ? y + find_rest_extent(type, true) <= findStaveY(other.hi, stave) - head_half - rest_clearance
-                      : y - find_rest_extent(type, false) >= findStaveY(other.lo, stave) + head_half + rest_clearance;
+        clear = upper ? y + find_rest_extent(type, true) <= findStaveY(other.hi, stave) - room
+                      : y - find_rest_extent(type, false) >= findStaveY(other.lo, stave) + room;
         if (!clear) {
           shift += upper ? 2 : -2;
         }
