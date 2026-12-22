@@ -101,7 +101,7 @@ class controller {
   void updateFiles(const string& path);
   ACTION process(ACTION action);
 
-  // plays into a video file from the current offset, with input locked
+  // plays the whole song into a video file, with input locked
   bool start_video(const string& path);
 
   void optimizeBGColor();
@@ -287,8 +287,6 @@ class controller {
   void update_video();
   void stop_video();
   void update_idle();
-
-  double video_start = 0;
 
   render_target framebuffer;
   stack<pair<string, pair<render_target*, int>>> renderStack;

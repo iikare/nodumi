@@ -527,11 +527,9 @@ bool controller::start_video(const string& path) {
   window.lock_input(true);
   window.limit_fps(false);
 
-  if (timeOffset >= getLastTime()) {
-    timeOffset = 0;
-  }
-  video_start = timeOffset;
+  timeOffset = 0;
   particle.clear();
+  fft.reset();
   run = true;
   window.set_fixed_step(1.0 / video_export::fps);
   return true;
@@ -547,7 +545,7 @@ void controller::update_video() {
       stop_video();
     }
     else if (frameCounter % video_export::fps == 0) {
-      const int percent = 100 * (timeOffset - video_start) / (getLastTime() - video_start);
+      const int percent = 100 * timeOffset / getLastTime();
       window.set_title(window_title + " -- exporting video, " + to_string(percent) + "% (Esc to stop)");
     }
   }
