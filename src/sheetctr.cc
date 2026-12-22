@@ -1033,7 +1033,7 @@ void sheetController::cut_held_notes(midi& stream, const vector<int>& tied, int 
   const auto cut = [&](const held_note& h, int tick) {
     note& n = notes[h.idx];
     if (h.idx >= first_note || std::ranges::find(tied, h.idx) != tied.end()) {
-      n.written_ticks = std::clamp(tick - n.tick, 1, n.tickDuration);
+      n.written_ticks = std::clamp(tick - n.tick, 1, std::max(1, n.tickDuration));
     }
   };
   // one held little longer than the time to the next is only played legato
@@ -1366,7 +1366,11 @@ void sheetController::build_display_notes(measureController& measure) {
     const measureController& before = stream.measureMap[index - 1];
     for (int idx : before.notes) {
       const int main = find_grace_main(idx);
-      if (main >= 0 && stream.notes[main].measure == index &&
+      const bool leads_here = main >= 0 && stream.notes[main].measure == index;
+      // a live note left out of the measure before stays a grace note when the one it leads into turns out
+      // short
+      const bool can_stay = ctr.getLiveState() && !onsets.empty() && is_grace_length(idx);
+      if ((leads_here || can_stay) &&
           std::ranges::find(before.displayNotes, idx, &sheetNote::oriNote) == before.displayNotes.end()) {
         graces.push_back(make_pair(idx, main));
       }
