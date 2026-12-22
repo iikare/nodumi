@@ -261,6 +261,7 @@ class sheetController {
   float find_sheet_bottom() const;
   int place_accidentals(vector<sheetNote*>& marked);
   int step_past_accidentals(vector<sheetNote*> (&marked)[2], const int (&marks_left)[2]);
+  bool shares_head(const sheetMeasure& dm, int ch, int stave) const;
   void find_chord_widths(sheetMeasure& dm);
   void find_spacing(sheetMeasure& dm);
   int find_measure_fixed(int measureNum, bool includeSig);
@@ -317,7 +318,7 @@ class sheetController {
   int getTimeWidth(const timeSig& time);
   int getSymbolWidth(const int symbol);
   int getSymbolWidth(const int flagType, const int dir);
-  int getSymbolType(const int noteType);
+  static int getSymbolType(const int noteType);
   int getAccType(const int accType);
 
   void findKeyData(const keySig& key, int& symbol, int& prevAcc, int& prevType);

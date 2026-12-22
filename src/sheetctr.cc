@@ -2450,6 +2450,28 @@ int sheetController::step_past_accidentals(vector<sheetNote*> (&marked)[2], cons
   return step;
 }
 
+bool sheetController::shares_head(const sheetMeasure& dm, int ch, int stave) const {
+  // one pitch where the voices meet is a single notehead with two stems when both draw it alike
+  const stem_group& upper = dm.s_chordData[ch].groups[find_part(stave, 0)];
+  const stem_group& lower = dm.s_chordData[ch].groups[find_part(stave, 1)];
+  if (upper.lo != lower.hi || upper.flipped || lower.flipped || !upper.has_stem() || !lower.has_stem() ||
+      upper.dir != FLAG_UP || lower.dir != FLAG_DOWN) {
+    return false;
+  }
+  const auto& c = dm.chords[ch].second;
+  const auto find_meeting = [&](int part) {
+    const auto it = std::ranges::find_if(
+        c, [&](const sheetNote* n) { return in_part(n, part) && n->sheet_y == upper.lo; });
+    return it != c.end() ? *it : nullptr;
+  };
+  const sheetNote* above = find_meeting(find_part(stave, 0));
+  const sheetNote* below = find_meeting(find_part(stave, 1));
+  const auto& notes = ctr.getStream().notes;
+  return above != nullptr && below != nullptr && notes[above->oriNote].y == notes[below->oriNote].y &&
+         above->dots == below->dots &&
+         getSymbolType(above->display_type) == getSymbolType(below->display_type);
+}
+
 void sheetController::find_chord_widths(sheetMeasure& dm) {
   const int head = getSymbolWidth(SYM_HEAD_STD);
 
@@ -2495,7 +2517,7 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
       // a lower voice reaching the upper one steps right, so their stems line up between the heads
       upper.shift = stave == STAVE_BASS ? cross_shift : 0;
       lower.shift = 0;
-      if (!upper.empty() && !lower.empty() && upper.lo - lower.hi <= 1) {
+      if (!upper.empty() && !lower.empty() && upper.lo - lower.hi <= 1 && !shares_head(dm, ch, stave)) {
         const int upper_right = upper.flipped && upper.dir != FLAG_DOWN ? head + upper.head_width : upper.head_width;
         const int lower_left = lower.flipped && lower.dir == FLAG_DOWN ? -head : 0;
         lower.shift = upper_right - lower_left;
