@@ -297,6 +297,16 @@ int main(int argc, char* argv[]) {
       return notes[i].isOn ||
              (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration);
     };
+    // brightest as a note starts
+    const auto find_light = [&](int i) -> float {
+      if (!ctr.option.get(OPTION::GLOW) || !is_sounding(i)) {
+        return 0;
+      }
+      constexpr double settle_s = 0.25;
+      const double elapsed = max(0.0, (ctr.timeOffset - notes[i].x) / UNIT_TPS);
+      const double velocity = std::clamp(notes[i].velocity / 127.0, 0.0, 1.0);
+      return (0.4 + 0.6 * velocity) * (0.55 + 0.45 * exp(-elapsed / settle_s));
+    };
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
 
@@ -398,7 +408,7 @@ int main(int argc, char* argv[]) {
                 ctr.particle.add_emitter(i, {cX, cY - radius / 2.0, 0, radius, col, col_inv});
               }
               if (cX + radius + 1 > 0 && cX - radius - 1 < ctr.getWidth()) {
-                ctr.voronoi.add_dot(site, cX, cY, radius, col);
+                ctr.voronoi.add_dot(site, cX, cY, radius, col, find_light(i));
               }
             }
           }
@@ -550,14 +560,14 @@ int main(int argc, char* argv[]) {
       ctr.particle.render();
     }
 
-    switch (displayMode) {
-      case DISPLAY_VORONOI:
-        break;
-      default:
-        if (ctr.option.get(OPTION::SHADOW)) {
-          ctr.pushTextureMode("FB_SHADOW", &ctr.shadow.buffer);
-          clearBackground();
-        }
+    const bool shadow = ctr.option.get(OPTION::SHADOW) && displayMode != DISPLAY_VORONOI;
+    // the other modes only draw upright rectangles, or smooth their own edges
+    const bool smooth_edges = ctr.option.get(OPTION::SMOOTH_EDGES) &&
+                              any_of(displayMode, DISPLAY_LINE, DISPLAY_PULSE, DISPLAY_BALL, DISPLAY_LOOP);
+    const bool use_layer = shadow || smooth_edges || ctr.option.get(OPTION::GLOW);
+    if (use_layer) {
+      ctr.pushTextureMode("FB_NOTES", &ctr.note_layer);
+      clearBackground();
     }
 
     vector<pair<int, int>> note_ranges;
@@ -594,6 +604,14 @@ int main(int argc, char* argv[]) {
         float cY = convertSSY(notes[i].y);
         float cW = notes[i].duration * zoomLevel < 1 ? 1 : notes[i].duration * zoomLevel;
         float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
+
+        switch (displayMode) {
+          case DISPLAY_BAR:
+          case DISPLAY_BALL:
+          case DISPLAY_FFT:
+            ctr.gfx.set_light(find_light(i));
+            break;
+        }
 
         switch (displayMode) {
           case DISPLAY_BAR: {
@@ -716,6 +734,7 @@ int main(int argc, char* argv[]) {
                 break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
+              ctr.gfx.set_light(find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -758,6 +777,7 @@ int main(int argc, char* argv[]) {
                 break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
+              ctr.gfx.set_light(find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -863,6 +883,7 @@ int main(int argc, char* argv[]) {
                 break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
+              ctr.gfx.set_light(find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -946,6 +967,7 @@ int main(int argc, char* argv[]) {
         }
       }
     }
+    ctr.gfx.set_light(0);
 
     // render the spectrum after notes
     if (displayMode == DISPLAY_FFT) {
@@ -1000,22 +1022,29 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    switch (displayMode) {
-      case DISPLAY_VORONOI:
-        break;
-      default:
-        if (ctr.option.get(OPTION::SHADOW)) {
-          ctr.popTextureMode();
+    if (use_layer) {
+      ctr.popTextureMode();
 
-          ctr.beginShaderMode("SH_SHADOW");
-          const double shadow_angle = -(ctr.option.get(OPTION::SHADOW_ANGLE) + 90) * M_PI / 180;
-          float shadow_off_x = -ctr.option.get(OPTION::SHADOW_DISTANCE) * cos(shadow_angle);
-          float shadow_off_y = ctr.option.get(OPTION::SHADOW_DISTANCE) * sin(shadow_angle);
-          draw_target(ctr.shadow.buffer, {shadow_off_x, shadow_off_y});
-          ctr.endShaderMode();
+      if (shadow) {
+        ctr.beginShaderMode("SH_SHADOW");
+        const double shadow_angle = -(ctr.option.get(OPTION::SHADOW_ANGLE) + 90) * M_PI / 180;
+        float shadow_off_x = -ctr.option.get(OPTION::SHADOW_DISTANCE) * cos(shadow_angle);
+        float shadow_off_y = ctr.option.get(OPTION::SHADOW_DISTANCE) * sin(shadow_angle);
+        draw_target(ctr.note_layer, {shadow_off_x, shadow_off_y});
+        ctr.endShaderMode();
+      }
 
-          draw_target(ctr.shadow.buffer, {0, 0});
-        }
+      ctr.glow.render(ctr.find_glow(displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor));
+
+      ctr.gfx.begin_premultiplied_blend();
+      if (smooth_edges) {
+        ctr.beginShaderMode("SH_FXAA");
+      }
+      draw_target(ctr.note_layer, {0, 0});
+      if (smooth_edges) {
+        ctr.endShaderMode();
+      }
+      ctr.gfx.end_blend();
     }
 
     // menu bar rendering

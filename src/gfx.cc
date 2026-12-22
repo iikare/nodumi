@@ -11,9 +11,12 @@
 
 namespace {
 
-constexpr blend_mode blend_alpha = {GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA,
-                                    GL_ONE_MINUS_SRC_ALPHA};
+// leaves premultiplied color in a target that starts out clear
+constexpr blend_mode blend_alpha = {GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA};
 constexpr blend_mode blend_premultiplied = {GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA};
+constexpr blend_mode blend_light = {GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE};
+constexpr blend_mode blend_add = {GL_ONE, GL_ONE, GL_ONE, GL_ONE};
+constexpr blend_mode blend_replace = {GL_ONE, GL_ZERO, GL_ONE, GL_ZERO};
 constexpr blend_mode blend_invert = {GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE};
 
 }  // namespace
@@ -134,20 +137,31 @@ void gfx_controller::unload_texture(texture& tex) {
 
 render_target gfx_controller::load_target(int width, int height) {
   render_target target;
-  target.tex = create_texture(width, height, GL_NEAREST);
+  target.tex = create_texture(width, height, GL_LINEAR);
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  attach_target(target);
+  return target;
+}
 
+render_target gfx_controller::load_light_target(int width, int height) {
+  render_target target;
+  target.tex = create_texture(width, height, GL_LINEAR);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_FLOAT, nullptr);
+  attach_target(target);
+  return target;
+}
+
+void gfx_controller::attach_target(render_target& target) {
   glGenFramebuffers(1, &target.id);
   glBindFramebuffer(GL_FRAMEBUFFER, target.id);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target.tex.id, 0);
   if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-    logW(LL_CRIT, "incomplete render target with size", width, "x", height);
+    logW(LL_CRIT, "incomplete render target with size", target.tex.width, "x", target.tex.height);
   }
   glClearColor(0, 0, 0, 0);
   glClear(GL_COLOR_BUFFER_BIT);
 
   bind_target();
-  return target;
 }
 
 void gfx_controller::unload_target(render_target& target) {
@@ -209,6 +223,10 @@ void gfx_controller::set_blend(const blend_mode& mode) {
 void gfx_controller::begin_invert_blend() { set_blend(blend_invert); }
 
 void gfx_controller::begin_premultiplied_blend() { set_blend(blend_premultiplied); }
+
+void gfx_controller::begin_add_blend() { set_blend(blend_add); }
+
+void gfx_controller::begin_replace_blend() { set_blend(blend_replace); }
 
 void gfx_controller::end_blend() { set_blend(blend_alpha); }
 
@@ -291,6 +309,18 @@ void gfx_controller::present(const render_target& target, int width, int height)
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
   glBlitFramebuffer(0, 0, target.tex.width, target.tex.height, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
                     GL_NEAREST);
+}
+
+void gfx_controller::draw_light() {
+  light = 0;
+  set_blend(blend_light);
+  for (size_t i = 0; i + 4 <= lit_vertices.size(); i += 4) {
+    const vertex* v = &lit_vertices[i];
+    solid_quad({v[0].x, v[0].y}, {v[1].x, v[1].y}, {v[2].x, v[2].y}, {v[3].x, v[3].y}, v[0].col, v[1].col,
+               v[2].col, v[3].col);
+  }
+  lit_vertices.clear();
+  end_blend();
 }
 
 void gfx_controller::set_solid_texture(unsigned int id) { solid_texture = id; }

@@ -98,6 +98,8 @@
                         {"PREF_CIE_FUNCTION",                   "Set CIE Distance Function"}, \
                         {"PREF_PARTICLE",                       "Enable Particle Effects"}, \
                         {"PREF_SCALE_VELOCITY",                 "Use Scaled Velocities"}, \
+                        {"PREF_SMOOTH_EDGES",                   "Enable Edge Smoothing"}, \
+                        {"PREF_GLOW",                           "Enable Note Glow"}, \
                         {"PREF_SHADOW",                         "Enable Drop Shadow"}, \
                         {"PREF_ANGLE",                          "Shadow Angle"}, \
                         {"PREF_NOW_LINE_USE_OVERLAY",           "Enable Overlay Blend Mode"}, \

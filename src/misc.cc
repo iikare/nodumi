@@ -223,6 +223,8 @@ string toHex(int dec) {
   return stream.str();
 }
 
+double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }
+
 colorRGB maximizeDeltaE(const colorRGB& ref) {
   // resticted to grayscale only
   // v \in [0,255]

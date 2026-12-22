@@ -32,6 +32,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::QUANTIZE_LIVE)] = 4;  // in 64ths
   opts[static_cast<int>(OPTION::SET_QUANTIZE_MIDI)] = true;
   opts[static_cast<int>(OPTION::QUANTIZE_MIDI)] = 2;
+  opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
+  opts[static_cast<int>(OPTION::GLOW)] = false;
 }
 
 void optionController::invert(OPTION opt) {
@@ -51,6 +53,8 @@ void optionController::invert(OPTION opt) {
     case OPTION::LIMIT_FPS:
     case OPTION::NOW_LINE_USE_OVERLAY:
     case OPTION::USE_LEVEL_CONTROL:
+    case OPTION::SMOOTH_EDGES:
+    case OPTION::GLOW:
       set(opt, !get(opt));
       break;
     default:
@@ -123,6 +127,8 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::QUANTIZE_LIVE:
     case OPTION::SET_QUANTIZE_MIDI:
     case OPTION::QUANTIZE_MIDI:
+    case OPTION::SMOOTH_EDGES:
+    case OPTION::GLOW:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();

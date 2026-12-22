@@ -72,8 +72,8 @@ int voronoiController::add_site(float x, float y, const colorRGB& col) {
   return vertex.size() - 1;
 }
 
-void voronoiController::add_dot(int site, float x, float y, float radius, const colorRGB& col) {
-  dots.push_back({{x, y}, radius, col, site, true});
+void voronoiController::add_dot(int site, float x, float y, float radius, const colorRGB& col, float light) {
+  dots.push_back({{x, y}, radius, col, site, true, light});
 }
 
 void voronoiController::fit_texture(texture& data_tex, int width, int height) {
@@ -223,6 +223,15 @@ void voronoiController::draw_dots() {
       cover.radius = max(cover.radius, dot.radius - offset);
     }
   }
+
+  // only seen as light, under the dots
+  for (const dot_info& dot : dots) {
+    if (dot.light > 0) {
+      ctr.gfx.set_light(dot.light);
+      drawRing(dot.center, 0, max(1.0f, dot.radius - 1), dot.color);
+    }
+  }
+  ctr.gfx.set_light(0);
 
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.beginShaderMode("SH_DISC");

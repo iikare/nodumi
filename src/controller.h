@@ -17,6 +17,7 @@
 #include "fft.h"
 #include "font.h"
 #include "gfx.h"
+#include "glow.h"
 #include "image.h"
 #include "input.h"
 #include "io.h"
@@ -29,7 +30,6 @@
 #include "output_sync.h"
 #include "particle.h"
 #include "shader.h"
-#include "shadow.h"
 #include "text.h"
 #include "video.h"
 #include "voronoi.h"
@@ -107,6 +107,8 @@ class controller {
   void optimizeBGColor();
   // background of voronoi cells, light on the default background
   colorRGB get_cell_color() const;
+  // how much effects should add light rather than cover the background, from 0 to 1
+  double find_glow(const colorRGB& background) const;
   vector<colorRGB>& findColorSet(int colorMode, bool on);
 
   vector<string> generateMenuLabels(const menuContentType& contentType);
@@ -200,9 +202,12 @@ class controller {
   bufferController buffer;
 
   particleController particle;
-  shadowController shadow;
+  glowController glow;
   voronoiController voronoi;
   fftController fft;
+
+  // the notes alone, for effects that need their outline
+  render_target note_layer;
 
   // what is under the now line, for its overlay blend
   texture now_line_under;

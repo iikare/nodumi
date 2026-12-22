@@ -22,7 +22,8 @@ class voronoiController {
   int add_site(float x, float y, const colorRGB& col);
 
   // adds a note's dot, centered on the site add_site gave back for it
-  void add_dot(int site, float x, float y, float radius, const colorRGB& col);
+  // light as in gfx_controller::set_light
+  void add_dot(int site, float x, float y, float radius, const colorRGB& col, float light);
 
   // draws the cells of this frame's sites, below voro_y
   void render(int voro_y);
@@ -60,6 +61,7 @@ class voronoiController {
     colorRGB color;
     int site;
     bool shown;
+    float light;
   };
   vector<dot_info> dots;
 

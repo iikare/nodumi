@@ -74,6 +74,8 @@ class gfx_controller {
   void unload_texture(texture& tex);
 
   render_target load_target(int width, int height);
+  // half float channels, for colors past 1
+  render_target load_light_target(int width, int height);
   void unload_target(render_target& target);
 
   void begin_target(const render_target& target);
@@ -83,6 +85,8 @@ class gfx_controller {
   void begin_invert_blend();
   // colors already multiplied by their alpha, where less alpha adds light
   void begin_premultiplied_blend();
+  void begin_add_blend();
+  void begin_replace_blend();
   void end_blend();
   void begin_scissor(int x, int y, int width, int height);
   void end_scissor();
@@ -102,6 +106,12 @@ class gfx_controller {
   // copies a target to the window
   void present(const render_target& target, int width, int height);
 
+  // shapes drawn while level is above 0 are also kept as light, scaled by it
+  void set_light(float level) { light = level; }
+  bool has_light() const { return !lit_vertices.empty(); }
+  // adds the kept shapes to the current target and lets go of them
+  void draw_light();
+
   // a texture whose texels around solid_uv are white, which shapes are drawn with
   void set_solid_texture(unsigned int id);
   void use_texture(unsigned int id);
@@ -120,6 +130,13 @@ class gfx_controller {
     out[2] = c;
     out[3] = d;
     vertex_count += 4;
+
+    if (light > 0) {
+      for (vertex lit : {a, b, c, d}) {
+        lit.col.a = static_cast<unsigned char>(lit.col.a * light);
+        lit_vertices.push_back(lit);
+      }
+    }
   }
   void solid_quad(const vec2& a, const vec2& b, const vec2& c, const vec2& d, const rgba& col) {
     solid_quad(a, b, c, d, col, col, col, col);
@@ -140,11 +157,16 @@ class gfx_controller {
   static constexpr float solid_uv = solid_block / 2.0f / solid_texture_size;
 
   texture create_texture(int width, int height, int filter);
+  // makes the target's texture ready to draw into
+  void attach_target(render_target& target);
   void set_blend(const blend_mode& mode);
   void bind_target();
 
   vector<vertex> vertices;
   int vertex_count = 0;
+
+  vector<vertex> lit_vertices;
+  float light = 0;
 
   const shader_program* default_shader = nullptr;
   const shader_program* shader = nullptr;

@@ -82,7 +82,6 @@ bool controller::init(vector<asset>& assetSet) {
   setShaderValue("SH_LEVEL", "thr_b", 1.0f);
 
   updateResolution();
-  shadow.init();
   particle.init();
 
   // a resize before the first frame scales the now line from this width
@@ -225,7 +224,8 @@ void controller::unloadData() {
   image.unloadData();
 
   voronoi.unloadData();
-  shadow.unload();
+  glow.unload();
+  gfx.unload_target(note_layer);
   gfx.unload_target(framebuffer);
   gfx.unload_texture(now_line_under);
   gfx.unload();
@@ -415,6 +415,9 @@ void controller::endFrame() {
 void controller::updateFrameBuffer() {
   gfx.unload_target(framebuffer);
   framebuffer = gfx.load_target(getWidth(), getHeight());
+  gfx.unload_target(note_layer);
+  note_layer = gfx.load_target(getWidth(), getHeight());
+  glow.update();
 }
 
 void controller::pushTextureMode(string rtex_id, render_target* rtex_ptr) {
@@ -567,7 +570,6 @@ void controller::updateDimension(double& nowLineX) {
   if (window.is_resized()) {
     updateResolution();
     updateFrameBuffer();
-    shadow.update();
 
     // keep the now line at the same fraction of the width, if both widths are known
     if (lastWidth > 0 && getWidth() > 0) {
@@ -725,6 +727,11 @@ void controller::criticalSection(bool enter) {
 
 void controller::optimizeBGColor() {
   bgColor2 = option.get(OPTION::DYNAMIC_LABEL) ? maximizeDeltaE(bgColor) : bgLight;
+}
+
+double controller::find_glow(const colorRGB& background) const {
+  // light can't be added to a light background
+  return std::clamp(1 - 1.6 * get_brightness(background), 0.0, image.exists() ? 0.6 : 1.0);
 }
 
 colorRGB controller::get_cell_color() const { return bgColor == bgDark ? bgColor2 : bgColor; }
@@ -1221,7 +1228,16 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
       }
     }
 
-    // 0x28-0x2F - reserved
+    // 0x28:[7:7] - glow (since v1e)
+    // 0x28:[6:6] - smooth edges (since v1e)
+    // 0x28:[5:0] - reserved
+    readByte();
+    if (mki_minor >= 'e') {
+      ctr.option.load(OPTION::GLOW, (byteBuf >> 7) & 0x1);
+      ctr.option.load(OPTION::SMOOTH_EDGES, (byteBuf >> 6) & 0x1);
+    }
+
+    // 0x29-0x2F - reserved
     readUntil(0x2F);
 
     // 0x30-0x3F - reserved
@@ -1617,7 +1633,15 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   writeRGB(bgSheet);
   writeByte(static_cast<float>(nowLineX / getWidth()));
 
-  // 0x28-0x2F - reserved
+  // 0x28:[7:7] - glow
+  // 0x28:[6:6] - smooth edges
+  // 0x28:[5:0] - reserved
+  uint8_t pref5 = 0;
+  pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::GLOW)) << 7);
+  pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SMOOTH_EDGES)) << 6);
+  writeByte(pref5);
+
+  // 0x29-0x2F - reserved
   writeUntil(0x2F);
 
   // 0x30-0x3F - reserved

@@ -1,50 +1,95 @@
 #version 330
+
 in vec2 fragTexCoord;
 in vec4 fragColor;
 
+// a layer with premultiplied alpha
 uniform sampler2D texture0;
 uniform vec2 u_resolution;
 
 out vec4 finalColor;
 
-#define FXAA_REDUCE_MIN (1.0/128.0)
-#define FXAA_REDUCE_MUL (1.0/8.0)
-#define FXAA_SPAN_MAX 8.0
+// least contrast of an edge, and relative to the brightest pixel near it
+const float contrast_min = 1.0f / 16.0f;
+const float contrast_ratio = 1.0f / 6.0f;
+// pixels between the samples along an edge
+const int step_count = 10;
+const float steps[step_count] = float[](1.0f, 1.0f, 1.0f, 1.0f, 1.5f, 2.0f, 2.0f, 2.0f, 4.0f, 8.0f);
+
+// alpha counts too, for the edges of dark shapes
+float find_luma(vec4 color) {
+  return 0.5f * (dot(color.rgb, vec3(0.299f, 0.587f, 0.114f)) + color.a);
+}
+
+float luma_at(vec2 st) {
+  return find_luma(textureLod(texture0, st, 0.0f));
+}
 
 void main() {
   vec2 st = fragTexCoord;
-  vec2 i_res = vec2(1.0)/u_resolution;
-  vec4 texColor = texture(texture0, st);
+  vec2 texel = 1.0f / u_resolution;
 
-  vec2 posOffset = vec2(1.0,1.0)*i_res;
-  vec3 sampleTL = texture2D(texture0, st - posOffset).xyz;
-  vec3 sampleTR = texture2D(texture0, st + vec2(posOffset.x, -posOffset.y)).xyz;
-  vec3 sampleBL = texture2D(texture0, st + vec2(-posOffset.x, posOffset.y)).xyz;
-  vec3 sampleBR = texture2D(texture0, st + posOffset).xyz;
-  vec3 sampleH = texture2D(texture0, st).xyz;
+  vec4 center = textureLod(texture0, st, 0.0f);
+  float luma_c = find_luma(center);
+  float luma_n = luma_at(st + texel * vec2(0.0f, 1.0f));
+  float luma_s = luma_at(st + texel * vec2(0.0f, -1.0f));
+  float luma_e = luma_at(st + texel * vec2(1.0f, 0.0f));
+  float luma_w = luma_at(st + texel * vec2(-1.0f, 0.0f));
 
-  vec3 luma = vec3(0.299, 0.587, 0.114);
+  float luma_max = max(luma_c, max(max(luma_n, luma_s), max(luma_e, luma_w)));
+  float luma_min = min(luma_c, min(min(luma_n, luma_s), min(luma_e, luma_w)));
+  float contrast = luma_max - luma_min;
+  if (contrast < max(contrast_min, luma_max * contrast_ratio)) {
+    finalColor = center;
+    return;
+  }
 
-  float lumaTL = dot(sampleTL, luma);
-  float lumaTR = dot(sampleTR, luma);
-  float lumaBL = dot(sampleBL, luma);
-  float lumaBR = dot(sampleBR, luma);
-  float lumaH  = dot(sampleH,  luma);
-  float lumaMin = min(lumaH, min(min(lumaTL, lumaTR), min(lumaBL, lumaBR)));
-  float lumaMax = max(lumaH, max(max(lumaTL, lumaTR), max(lumaBL, lumaBR))); 
-  
-  vec2 dir = vec2(-((lumaTL + lumaTR) - (lumaBL + lumaBR)), ((lumaTL + lumaBL) - (lumaTR + lumaBR)));
-  //dir.x = -((lumaTL + lumaTR) - (lumaBL + lumaBR));
-  //dir.y = ((lumaTL + lumaBL) - (lumaTR + lumaBR));
+  float luma_ne = luma_at(st + texel * vec2(1.0f, 1.0f));
+  float luma_nw = luma_at(st + texel * vec2(-1.0f, 1.0f));
+  float luma_se = luma_at(st + texel * vec2(1.0f, -1.0f));
+  float luma_sw = luma_at(st + texel * vec2(-1.0f, -1.0f));
 
-  float dirReduce = max((lumaTL + lumaTR + lumaBL + lumaBR)*(0.25*FXAA_REDUCE_MUL), FXAA_REDUCE_MIN);
-  float rcpDirMin = 1.0/(min(abs(dir.x), abs(dir.y)) + dirReduce);
-  dir = min(vec2(FXAA_SPAN_MAX),max(vec2(-FXAA_SPAN_MAX), dir*rcpDirMin))*i_res;
+  float bend_h = abs(luma_nw + luma_sw - 2.0f * luma_w) + 2.0f * abs(luma_n + luma_s - 2.0f * luma_c) +
+                 abs(luma_ne + luma_se - 2.0f * luma_e);
+  float bend_v = abs(luma_nw + luma_ne - 2.0f * luma_n) + 2.0f * abs(luma_w + luma_e - 2.0f * luma_c) +
+                 abs(luma_sw + luma_se - 2.0f * luma_s);
+  bool horizontal = bend_h >= bend_v;
 
-  vec3 rgbA = 0.5*(texture2D(texture0, st + dir*(1.0/3.0 - 0.5)).xyz + texture2D(texture0, st + dir*(2.0/3.0 - 0.5)).xyz);
-  vec3 rgbB = rgbA*0.5 + 0.25*(texture2D(texture0, st - dir*0.5).xyz + texture2D(texture0, st + dir*0.5).xyz);
+  // the steeper side of the pixel has the edge
+  float luma_low = horizontal ? luma_s : luma_w;
+  float luma_high = horizontal ? luma_n : luma_e;
+  float slope_low = abs(luma_low - luma_c);
+  float slope_high = abs(luma_high - luma_c);
+  bool low = slope_low >= slope_high;
+  float slope = 0.25f * max(slope_low, slope_high);
+  float luma_edge = 0.5f * ((low ? luma_low : luma_high) + luma_c);
+  vec2 across = (horizontal ? vec2(0.0f, texel.y) : vec2(texel.x, 0.0f)) * (low ? -1.0f : 1.0f);
+  vec2 along = horizontal ? vec2(texel.x, 0.0f) : vec2(0.0f, texel.y);
 
-  float lumaB = dot(rgbB, luma);
+  // walk both ways between the two rows of pixels, until the edge ends
+  vec2 start = st + 0.5f * across;
+  float dist_a = 0.0f;
+  float dist_b = 0.0f;
+  float end_a = 0.0f;
+  float end_b = 0.0f;
+  bool done_a = false;
+  bool done_b = false;
+  for (int i = 0; i < step_count && !(done_a && done_b); i++) {
+    if (!done_a) {
+      dist_a += steps[i];
+      end_a = luma_at(start - along * dist_a) - luma_edge;
+      done_a = abs(end_a) >= slope;
+    }
+    if (!done_b) {
+      dist_b += steps[i];
+      end_b = luma_at(start + along * dist_b) - luma_edge;
+      done_b = abs(end_b) >= slope;
+    }
+  }
 
-  finalColor = vec4(((lumaB < lumaMin) || (lumaB > lumaMax)) ? rgbA : rgbB, 1.0);
+  // only the side of the edge that the nearer end cuts into is shifted
+  float end_near = dist_a < dist_b ? end_a : end_b;
+  bool cut = (end_near < 0.0f) != (luma_c < luma_edge);
+  float shift = cut ? 0.5f - min(dist_a, dist_b) / (dist_a + dist_b) : 0.0f;
+  finalColor = textureLod(texture0, st + across * shift, 0.0f);
 }

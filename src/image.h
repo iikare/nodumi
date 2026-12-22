@@ -56,7 +56,7 @@ class imageController {
   double getMeanValue();
   int getNumColors();
 
-  bool exists() { return isLoaded; }
+  bool exists() const { return isLoaded; }
   bool movable() { return canMove; }
 
   int getX() { return position.x + offset.x; }

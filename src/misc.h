@@ -65,6 +65,8 @@ string getDirectory(const string& path);
 string toHex(int dec);
 
 colorRGB maximizeDeltaE(const colorRGB& ref);
+// from 0 to 1
+double get_brightness(const colorRGB& col);
 
 template <class T>
 vector<int> convertEnum(const vector<T>& ev) {

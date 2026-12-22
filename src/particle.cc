@@ -21,9 +21,6 @@ rgba to_bytes(const colorRGB& col) {
   return {to_byte(col.r), to_byte(col.g), to_byte(col.b), 255};
 }
 
-// from 0 to 1
-double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }
-
 colorRGB mix(const colorRGB& a, const colorRGB& b, double ratio) {
   return colorRGB(a.r + (b.r - a.r) * ratio, a.g + (b.g - a.g) * ratio, a.b + (b.b - a.b) * ratio);
 }
@@ -142,9 +139,7 @@ void particleController::update(bool emitting, double scroll, const colorRGB& ba
   constexpr double max_frame = 0.1;
   const double dt = std::min(ctr.window.get_frame_time(), max_frame);
 
-  // light can't be added to a light background
-  const double brightness = get_brightness(background);
-  glow = std::clamp(1 - 1.6 * brightness, 0.0, ctr.image.exists() ? 0.6 : 1.0);
+  glow = ctr.find_glow(background);
 
   if (emitting) {
     constexpr double onset_s = 0.1;
