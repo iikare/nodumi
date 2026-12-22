@@ -56,14 +56,19 @@ class image_palette {
 
   void find_groups(const vector<colorRGB>& image);
   void set_brightness(double level);
+  // share of the background it can be told apart from
   double find_readability(const colorLAB& col) const;
+  // finds the color for sounding notes, false if it wouldn't look like the same hue
+  static bool find_on_color(const colorLAB& off, double shift, colorLAB& on);
   vector<shade> make_shades(const note_style& style) const;
   // how different two pairs of colors are
   static double find_gap(const shade& a, const shade& b);
-  vector<shade> pick_shades(int n);
+  vector<shade> pick_shades(const vector<shade>& shades, int n);
 
   std::mt19937 rng;
   vector<hue_group> groups;
+  // each palette favors other hues
+  vector<double> hue_appeal;
   vector<palette_background> background;
   // the background at a brightness of the image
   vector<colorLAB> behind;
