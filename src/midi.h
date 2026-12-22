@@ -128,7 +128,7 @@ class midi {
   void addKeySignature(double position, const keySig& keySignature);
   void linkKeySignatures();
   keySig eventToKeySignature(int keySigType, bool isMinor, int tick);
-  int findKeySig();
+  void add_found_keys();
 
   // whether the notes ignore the beat of the file, as in a recording made without a click
   bool keeps_own_time() const;

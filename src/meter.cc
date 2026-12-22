@@ -39,6 +39,7 @@ constexpr double three_cost = 1.5;  // starting in three
 constexpr double meter_cost = 5;    // changing the meter
 constexpr double cut_cost = 9;      // cutting a bar short
 constexpr double silence_cost = 1;  // either after a silence
+constexpr double turn_cost = 2;     // falling out of line with a bar found before
 constexpr int silence = 3;          // beats without a note
 
 vector<beat_info> find_beat_info(const vector<beat_note>& notes, int count) {
@@ -122,7 +123,7 @@ double find_likeness(const vector<beat_info>& info, int beat, int other) {
 }
 }  // namespace
 
-vector<bar> find_bars(const vector<beat_note>& notes, int last_meter) {
+vector<bar> find_bars(const vector<beat_note>& notes, int last_meter, const bar& before) {
   if (notes.empty()) {
     return {};
   }
@@ -203,6 +204,12 @@ vector<bar> find_bars(const vector<beat_note>& notes, int last_meter) {
     silent = b.count > 0 ? 0 : silent + 1;
   }
 
+  for (int m = 0; m < 2; ++m) {
+    if (meters[m] == before.beats) {
+      const int place = (count - 1 - before.begin) % meters[m];
+      best[m * places + (place + meters[m]) % meters[m]] += turn_cost;
+    }
+  }
   int s = std::ranges::max_element(best) - best.begin();
   vector<int> found(count);
   for (int beat = count - 1; beat >= 0; --beat) {

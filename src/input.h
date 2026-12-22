@@ -7,6 +7,7 @@
 #include "../dpd/rtmidi/RtMidi.h"
 #include "beat.h"
 #include "classifier.h"
+#include "keys.h"
 #include "log.h"
 #include "meter.h"
 #include "midi.h"
@@ -61,7 +62,7 @@ class midiInput {
   void add_measures(double until);
   void follow_tempo();
   void end_rest();
-  int find_next_key() const;
+  int find_next_key();
   int find_open_tick() const;
   void find_live_bars();
   void start_bars();
@@ -71,7 +72,6 @@ class midiInput {
   void move_to_track(int idx, int hand);
 
   void resetStream();
-  void reset_keys();
 
   unique_ptr<RtMidiIn> midiIn;
   vector<unsigned char> msgQueue;
@@ -96,7 +96,8 @@ class midiInput {
   string port_name;
   vector<int> port_map;  // menu position to midi port, leaving out this app's own output
 
-  vector<pair<int, keySig>> match;
+  key_tracker keys;
+  int key_note = 0;  // the first not yet counted
 
   vector<int> unassigned;  // notes of this frame that still need a hand
   vector<int> undecided;   // notes with a first guess, decided again once the classifier can look ahead

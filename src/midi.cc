@@ -12,6 +12,7 @@
 #include "data.h"
 #include "define.h"
 #include "enum.h"
+#include "keys.h"
 #include "meter.h"
 #include "misc.h"
 #include "sheetctr.h"
@@ -192,36 +193,23 @@ keySig midi::eventToKeySignature(int keySigType, bool isMinor, int tick) {
   return keySig(keyType, isMinor, tick);
 }
 
-int midi::findKeySig() {
-  vector<pair<int, keySig>> match(KEYSIG_NONE - 2);
-
-  for (int ch = 0; auto& m : match) {
-    // exclude 7flat/sharp
-    int k_t = KEYSIG_C + ch;
-    if (any_of(k_t, KEYSIG_CSHARP, KEYSIG_CFLAT)) {
-      ch++;
-      k_t++;
-    }
-
-    m = make_pair(0, keySig(k_t, 0, 0));
-    ch++;
+void midi::add_found_keys() {
+  // notes just ahead of a barline count for the measure after it
+  vector<pitch_counts> counts(measureMap.size());
+  const int near_ticks = tpq / 8;
+  for (const note& n : notes) {
+    const auto after =
+        std::ranges::upper_bound(measureMap, n.tick + near_ticks, {}, &measureController::getTick);
+    ++counts[max<int>(0, after - measureMap.begin() - 1)][n.y % TONIC_COUNT];
   }
-
-  for (auto& m : match) {
-    for (const auto& n : notes) {
-      int y_norm = n.y + 12 * 12;
-      int ks_idx = (y_norm - m.second.getIndex()) % 12;
-
-      bool on_key = any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
-      on_key ? m.first++ : m.first--;
+  const vector<int> keys = find_keys(counts);
+  for (size_t m = 0; m < keys.size(); ++m) {
+    if (m == 0 || keys[m] != keys[m - 1]) {
+      const measureController& measure = measureMap[m];
+      keySignatureMap.push_back(make_pair(measure.getLocation(), keySig(keys[m], false, measure.getTick())));
     }
   }
-
-  // for (const auto& m : match) { logQ(m.first, "-", m.second.getLabel()); }
-  auto max_it = std::max_element(match.begin(), match.end(),
-                                 [&](const auto& a, const auto& b) { return a.first < b.first; });
-  return max_it->second.getKey();
-  // return KEYSIG_C;
+  linkKeySignatures();
 }
 
 void midi::build_time_index() {
@@ -605,19 +593,9 @@ void midi::load(MidiFile& midifile) {
     logW(LL_INFO, "no time signatures detected, adding default time signature");
     timeSignatureMap.push_back(make_pair(0, timeSig(4, 4, 0)));
   }
-  if (keySignatureMap.size() == 0) {
-    int detect_ks_t = findKeySig();
-    keySig detect_ks = keySig(detect_ks_t, 0, 0);
-
-    logW(LL_INFO, "no key signatures detected, adding closest match -", detect_ks.getLabel());
-
-    // keySignatureMap.push_back(make_pair(0,keySig(KEYSIG_C,0,0)));
-    keySignatureMap.push_back(make_pair(0, detect_ks));
-  }
-
   int cTick = 0;
   timeSig cTimeSig = timeSignatureMap[0].second;
-  keySig cKeySig = keySignatureMap[0].second;
+  keySig cKeySig = keySignatureMap.empty() ? keySig(KEYSIG_C, false, 0) : keySignatureMap[0].second;
   idx = 0;
 
   int measureNum = 1;
@@ -694,6 +672,11 @@ void midi::load(MidiFile& midifile) {
     // logQ(measure.getTick());
     itemStartSet.insert(make_pair(measure.getTick(), m++));
     // measure.clear();
+  }
+
+  if (keySignatureMap.empty()) {
+    add_found_keys();
+    logW(LL_INFO, "no key signatures detected, adding closest match -", keySignatureMap[0].second.getLabel());
   }
 
   // a key starts with the barline nearest to it

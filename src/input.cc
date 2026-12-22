@@ -32,7 +32,8 @@ midiInput::midiInput() : midiIn(nullptr), msgQueue(0), numPort(0), curPort(-1), 
     t.setNoteVector(&noteStream.notes);
   }
 
-  reset_keys();
+  keys.start();
+  key_note = 0;
   resetStream();
 }
 
@@ -100,7 +101,8 @@ void midiInput::resetInput(bool keepPort) {
   noteCount = 0;
   numOn = 0;
 
-  reset_keys();
+  keys.start();
+  key_note = 0;
 
   noteStream.clear();
   noteStream.notes.clear();
@@ -116,16 +118,6 @@ void midiInput::resetInput(bool keepPort) {
   }
 
   resetStream();
-}
-
-void midiInput::reset_keys() {
-  match.clear();
-  for (int key = KEYSIG_C; key < KEYSIG_NONE; ++key) {
-    // seven accidentals are always fewer in the key that sounds the same
-    if (!any_of(key, KEYSIG_CSHARP, KEYSIG_CFLAT)) {
-      match.push_back(make_pair(0, keySig(key, false, 0)));
-    }
-  }
 }
 
 void midiInput::resetStream() {
@@ -240,19 +232,6 @@ void midiInput::press_key(int key, int velocity) {
   n.duration = min_duration;
   n.tickDuration = 1;
   n.findSize(noteStream.getTickSet());
-
-  // each note counts for the keys it belongs to until enough others have followed
-  constexpr int keysig_match_limit = 32;
-  const auto count_key = [](int pitch, pair<int, keySig>& m, int sign) {
-    const int step = (pitch + TONIC_COUNT - m.second.getIndex()) % TONIC_COUNT;
-    m.first += any_of(step, 0, 2, 4, 5, 7, 9, 11) ? sign : -sign;
-  };
-  for (auto& m : match) {
-    count_key(key, m, 1);
-    if (noteCount >= keysig_match_limit) {
-      count_key(noteStream.notes[noteCount - keysig_match_limit].y, m, -1);
-    }
-  }
 
   // the partition finder requires the note to be present
   noteStream.notes.push_back(n);
@@ -421,7 +400,7 @@ void midiInput::find_live_bars() {
     played.push_back({(n.tick - bar_tick) / static_cast<double>(LIVE_TPQ),
                       n.tickDuration / static_cast<double>(LIVE_TPQ), n.y});
   }
-  live_bars = find_bars(played, bar_meter);
+  live_bars = find_bars(played, bar_meter, live_bars.empty() ? bar{} : live_bars.back());
 }
 
 void midiInput::start_bars() {
@@ -612,17 +591,14 @@ void midiInput::update() {
 
 int midiInput::find_tempo() const { return std::lround(60 / tracker.find_period()); }
 
-int midiInput::findKeySig() const {
-  const auto best = std::ranges::max_element(match, {}, &pair<int, keySig>::first);
-  return noteCount ? best->second.getKey() : KEYSIG_C;
-}
+int midiInput::findKeySig() const { return keys.find_key(); }
 
-int midiInput::find_next_key() const {
-  // the key only changes when another fits clearly better
-  constexpr int least_notes = 12;
-  constexpr int least_lead = 8;
-  const int current = measure_keys.empty() ? KEYSIG_C : measure_keys.back();
-  const auto best = std::ranges::max_element(match, {}, &pair<int, keySig>::first);
-  const auto now = std::ranges::find_if(match, [&](const auto& m) { return m.second.getKey() == current; });
-  return noteCount >= least_notes && best->first - now->first >= least_lead ? best->second.getKey() : current;
+int midiInput::find_next_key() {
+  // of a measure about to be added, from those before it
+  pitch_counts counts = {};
+  for (; key_note < noteCount; ++key_note) {
+    ++counts[noteStream.notes[key_note].y % TONIC_COUNT];
+  }
+  keys.add_measure(counts);
+  return keys.find_key();
 }
