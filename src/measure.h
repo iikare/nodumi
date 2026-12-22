@@ -59,7 +59,9 @@ class measureController {
   // adjustments for sheet rendering, rebuilt from the note lists by the sheet controller
   deque<sheetNote> displayNotes;
   vector<tuplet> tuplets;
-  std::array<int, 2> clefs = {CLEF_TREBLE, CLEF_BASS};  // of each stave
+  std::array<int, 2> clefs = {CLEF_TREBLE, CLEF_BASS};  // of each stave at the start
+  std::array<int, 2> last_clefs = clefs;
+  std::array<int, 2> clef_turns = {};  // between the notes around a change, as in sheetNote::displayBegin
 
   // when each beat starts and the last ends, in seconds times UNIT_TPS, only for live measures
   vector<double> beats;

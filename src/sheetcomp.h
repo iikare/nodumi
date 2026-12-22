@@ -158,6 +158,7 @@ struct sheetChordData {
   bool oob_high = false;  // notes too high or low for the stave
   bool oob_low = false;
   int arpeggio_x = 0;  // distance left of the anchor to the middle of a rolled chord's wavy line, 0 for none
+  int clef_x = 0;      // distance left of the anchor to a new clef before it, 0 for none
   int grace_x = 0;     // distance left of the anchor to the grace notes before it, 0 for none
 
   // the anchor is the left edge of the main notehead column

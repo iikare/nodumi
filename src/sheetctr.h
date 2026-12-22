@@ -234,7 +234,7 @@ class sheetController {
   static int find_natural_y(int key);  // staff position of a key, counting a black one with the key under it
   static int find_clef_shift(int stave, int clef);
   static bool is_usual_clef(int stave, int clef);
-  int find_line(const measureController& measure, const note& n, int stave) const;
+  int find_line(const measureController& measure, const sheetNote* n, int stave) const;
   int find_ledger_count(int sheet_y, int stave) const;
   int find_ledger_cost(int sheet_y, int stave) const;
   int find_octave_y(int sheet_y, int stave, int octave) const;
@@ -311,6 +311,7 @@ class sheetController {
   void drawKeySignature(const keySig& key, int x, const std::array<int, 2>& clefs);
   // draws the signatures at the start of a measure when visible, and finds their width
   int draw_signatures(const measureController& measure, int x, bool page_start, bool visible);
+  bool starts_clef(const sheetMeasure& dm, int stave, int ch) const;
   void draw_clefs(const std::array<int, 2>& clefs);
   void draw_small_clef(int clef, int stave, int x);
   // the measure after this one when a stave changes clef between them

@@ -368,8 +368,10 @@ int sheetController::find_clef_shift(int stave, int clef) {
 
 bool sheetController::is_usual_clef(int stave, int clef) { return find_clef_shift(stave, clef) == 0; }
 
-int sheetController::find_line(const measureController& measure, const note& n, int stave) const {
-  return n.sheetY + find_clef_shift(stave, measure.clefs[stave]);
+int sheetController::find_line(const measureController& measure, const sheetNote* n, int stave) const {
+  const bool turned = n->displayBegin >= measure.clef_turns[stave];
+  return ctr.getStream().notes[n->oriNote].sheetY +
+         find_clef_shift(stave, turned ? measure.last_clefs[stave] : measure.clefs[stave]);
 }
 
 int sheetController::find_ledger_count(int sheet_y, int stave) const {
@@ -416,8 +418,10 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
     }
   }
   // neither does one in the other stave's clef
-  const float crowded =
-      tracks.size() > 2 || !is_usual_clef(stave, dm.measure->clefs[stave]) ? octave_far_cost : 0.0f;
+  const float crowded = tracks.size() > 2 || !is_usual_clef(stave, dm.measure->clefs[stave]) ||
+                                !is_usual_clef(stave, dm.measure->last_clefs[stave])
+                            ? octave_far_cost
+                            : 0.0f;
   for (int ch = 0; ch < count; ++ch) {
     const auto& c = dm.chords[ch].second;
     for (unsigned int i = 0; i < c.size(); ++i) {
@@ -437,9 +441,8 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         }
       }
 
-      const int sheet_y = find_line(*dm.measure, stream.notes[n->oriNote], stave);
-      if (i > 0 && c[i - 1]->stave == stave &&
-          find_line(*dm.measure, stream.notes[c[i - 1]->oriNote], stave) == sheet_y) {
+      const int sheet_y = find_line(*dm.measure, n, stave);
+      if (i > 0 && c[i - 1]->stave == stave && find_line(*dm.measure, c[i - 1], stave) == sheet_y) {
         continue;
       }
       cost[ch][0] += find_ledger_cost(sheet_y, stave);
@@ -743,9 +746,11 @@ void sheetController::find_tracks(const midi& stream) {
 }
 
 void sheetController::find_clefs(midi& stream) {
-  // each stave takes the clef that leaves its hand the fewest ledger lines, where a change costs some and a
-  // tie across the barline rules one out
+  // each stave takes the clefs that leave its hand the fewest ledger lines, where a change costs some and a
+  // note held well past it rules one out
   constexpr float change_cost = 10;
+  constexpr float turn_cost = 14;  // for a change inside a measure
+  constexpr float off_beat_cost = 3;
   constexpr float first_cost = 6;
   constexpr float tie_cost = 40;
   constexpr float stray_cost = 1;        // a note that would go to the other stave
@@ -753,51 +758,119 @@ void sheetController::find_clefs(midi& stream) {
   constexpr float unusual_scale = 1.5f;  // what a clef is not meant for
   constexpr float bias = 0.5f;           // towards the usual clef
   constexpr float full_count = 12;       // notes past which a measure weighs no more
+  constexpr double least_kept = 2.0 / 3;  // of the length of a note cut short by a change
 
   auto& measures = stream.measureMap;
   const int measure_count = measures.size();
   for (auto& m : measures) {
     m.clefs = {CLEF_TREBLE, CLEF_BASS};
+    m.last_clefs = m.clefs;
+    m.clef_turns = {};
   }
   if (!is_by_hand()) {
     return;
   }
 
+  using clef_costs = std::array<float, 2>;
+  struct clef_note {
+    int begin;
+    double held;  // first place a change can cut it short
+    clef_costs cost;
+  };
+  // how a measure ending in some clef is best reached
+  struct clef_step {
+    int before = CLEF_TREBLE;
+    int first = CLEF_TREBLE;
+    int turn = 0;
+  };
+  vector<clef_note> notes;
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
-    vector<std::array<int, 2>> came(measure_count);
-    std::array<float, 2> best = {0, 0};
+    vector<std::array<clef_step, 2>> steps(measure_count);
+    clef_costs best = {0, 0};
     for (int m = 0; m < measure_count; ++m) {
-      std::array<float, 2> cost = {0, 0};
-      int notes = 0;
-      for (int idx : measures[m].notes) {
+      const measureController& measure = measures[m];
+      const int measure_begin = count_64ths(stream, measure.getTick());
+      const int beat = sheetMeasure::find_beat(measure.currentTime);
+      const double overhang = find_overhang(stream, measure);
+      const auto find_held = [&](int idx, int begin) {
+        if (std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end()) {
+          return std::numeric_limits<double>::max();
+        }
+        const double len = find_note_end(stream, stream.notes[idx]) - measure_begin - begin;
+        return begin + std::min(len - overhang, len * least_kept);
+      };
+
+      clef_costs cost = {0, 0};
+      notes.clear();
+      for (int idx : measure.notes) {
         const note& n = stream.notes[idx];
         if (find_hand(n) != stave) {
           continue;
         }
-        ++notes;
+        const int begin = find_note_begin(stream, measure, n);
+        clef_note c = {begin, find_held(idx, begin), {}};
         for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
           const int y = find_natural_y(n.y) + find_clef_shift(stave, clef);
           const int over = find_ledger_count(y, stave);
           const bool inward = stave == STAVE_TREBLE ? y < 2 : y > -2;
-          cost[clef] += inward                       ? over + (over < stray_ledgers ? 0 : stray_cost)
-                        : is_usual_clef(stave, clef) ? std::min<float>(over, octave_cost)
-                                                     : over * unusual_scale;
+          c.cost[clef] = inward                       ? over + (over < stray_ledgers ? 0 : stray_cost)
+                         : is_usual_clef(stave, clef) ? std::min<float>(over, octave_cost)
+                                                      : over * unusual_scale;
+          cost[clef] += c.cost[clef];
+        }
+        notes.push_back(c);
+      }
+      const float weight = std::min(1.0f, full_count / std::max<int>(1, notes.size()));
+      double held = 0;
+      bool tied = false;
+      for (int idx : measure.tie_in_notes) {
+        if (find_hand(stream.notes[idx]) == stave) {
+          tied = true;
+          held = std::max(held, find_held(idx, 0));
         }
       }
-      const float weight = std::min(1.0f, full_count / std::max(1, notes));
-      const bool tied = std::ranges::any_of(measures[m].tie_in_notes,
-                                            [&](int idx) { return find_hand(stream.notes[idx]) == stave; });
-      const std::array<float, 2> before = best;
+
+      clef_costs start = best;
+      std::array<int, 2> before = {CLEF_TREBLE, CLEF_BASS};
       for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
-        const bool usual = is_usual_clef(stave, clef);
         const int other = clef == CLEF_TREBLE ? CLEF_BASS : CLEF_TREBLE;
-        const float change = before[other] + change_cost + (tied ? tie_cost : 0);
-        const bool changes = m > 0 && change < before[clef];
-        came[m][clef] = changes ? other : clef;
-        best[clef] = (m == 0    ? (usual ? 0 : first_cost)
-                      : changes ? change
-                                : before[clef]) +
-                     cost[clef] * weight + (usual ? 0 : bias);
+        const float change = best[other] + change_cost + (tied ? tie_cost : 0);
+        if (m == 0) {
+          start[clef] = is_usual_clef(stave, clef) ? 0 : first_cost;
+        }
+        else if (change < best[clef]) {
+          start[clef] = change;
+          before[clef] = other;
+        }
+      }
+      for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
+        best[clef] = start[clef] + cost[clef] * weight + (is_usual_clef(stave, clef) ? 0 : bias);
+        steps[m][clef] = {before[clef], clef, 0};
+      }
+
+      // a change inside the measure goes right before a note
+      if (std::max(cost[CLEF_TREBLE], cost[CLEF_BASS]) * weight <= turn_cost) {
+        continue;
+      }
+      std::ranges::sort(notes, {}, &clef_note::begin);
+      clef_costs passed = {0, 0};
+      for (unsigned int i = 0; i < notes.size(); ++i) {
+        const int turn = notes[i].begin;
+        if (i > 0 && turn > notes[i - 1].begin && held <= turn) {
+          const float turn_total = turn_cost + bias + (turn * unit_64th % beat == 0 ? 0 : off_beat_cost);
+          for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
+            const int first = clef == CLEF_TREBLE ? CLEF_BASS : CLEF_TREBLE;
+            const float total =
+                start[first] + turn_total + (passed[first] + cost[clef] - passed[clef]) * weight;
+            if (total < best[clef]) {
+              best[clef] = total;
+              steps[m][clef] = {before[first], first, (notes[i - 1].begin + turn) * unit_64th / 2};
+            }
+          }
+        }
+        held = std::max(held, notes[i].held);
+        passed[CLEF_TREBLE] += notes[i].cost[CLEF_TREBLE];
+        passed[CLEF_BASS] += notes[i].cost[CLEF_BASS];
       }
     }
     int clef =
@@ -805,8 +878,11 @@ void sheetController::find_clefs(midi& stream) {
             ? CLEF_BASS
             : CLEF_TREBLE;
     for (int m = measure_count - 1; m >= 0; --m) {
-      measures[m].clefs[stave] = clef;
-      clef = came[m][clef];
+      const clef_step& step = steps[m][clef];
+      measures[m].last_clefs[stave] = clef;
+      measures[m].clefs[stave] = step.first;
+      measures[m].clef_turns[stave] = step.turn;
+      clef = step.before;
     }
   }
 }
@@ -1349,6 +1425,15 @@ void sheetController::build_display_notes(measureController& measure) {
     return found ? std::min(len, (*next)[2]) : len;
   };
 
+  // where the stave of each hand changes clef
+  std::array<int, 2> clef_begin = {len, len};
+  for (const auto& o : onsets) {
+    const int hand = find_hand(stream.notes[o.note]);
+    if (measure.clefs[hand] != measure.last_clefs[hand] && o.begin >= measure.clef_turns[hand]) {
+      clef_begin[hand] = std::min(clef_begin[hand], o.begin);
+    }
+  }
+
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
     const note& src = stream.notes[idx];
@@ -1385,6 +1470,9 @@ void sheetController::build_display_notes(measureController& measure) {
     }
     // a held live note may have only just crossed the barline
     end = std::min(len, std::max(end, begin + (tie_in ? note_units[NOTE_16] : unit_64th)));
+    if (begin < clef_begin[hand]) {
+      end = std::min(end, clef_begin[hand]);
+    }
     write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out});
   };
 
@@ -1568,13 +1656,13 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
   const midi& stream = ctr.getStream();
   const auto find_ledgers = [&](const sheetNote* n, int stave) {
     // an octave line counts as one ledger line
-    const int line = find_line(*dm.measure, stream.notes[n->oriNote], stave);
+    const int line = find_line(*dm.measure, n, stave);
     return std::min(find_ledger_count(line, stave),
                     find_ledger_count(find_octave_y(line, stave, 1), stave) + 1);
   };
   // how far a note reaches into the gap when the other stave is nearer, in steps
   const auto find_reach = [&](const sheetNote* n) {
-    const int line = find_line(*dm.measure, stream.notes[n->oriNote], n->stave);
+    const int line = find_line(*dm.measure, n, n->stave);
     const int reach = n->stave == STAVE_TREBLE ? 2 - line : line + 2;
     return find_ledgers(n, find_other_stave(n->stave)) < find_ledgers(n, n->stave) ? reach : 0;
   };
@@ -1649,7 +1737,7 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     float lower_high = std::numeric_limits<float>::max();
     int over[2][2] = {};
     for (const sheetNote* n : c.second) {
-      const float y = findStaveY(find_line(*dm.measure, stream.notes[n->oriNote], n->stave), n->stave);
+      const float y = findStaveY(find_line(*dm.measure, n, n->stave), n->stave);
       if (n->stave == STAVE_TREBLE) {
         upper_low = std::max(upper_low, y);
       }
@@ -1752,7 +1840,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   }
   auto place = [&](sheetNote* n, int ch) {
     n->octaves = ch >= 0 ? octave[n->stave][ch] : 0;
-    n->sheet_y = find_octave_y(find_line(measure, stream.notes[n->oriNote], n->stave), n->stave, n->octaves);
+    n->sheet_y = find_octave_y(find_line(measure, n, n->stave), n->stave, n->octaves);
     n->out_of_bounds = n->sheet_y > getStaveRenderLimit().first || n->sheet_y < getStaveRenderLimit().second;
   };
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
@@ -2656,6 +2744,13 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
       left = cd.grace_x;
     }
 
+    // a new clef stands left of all of them
+    cd.clef_x = 0;
+    if (starts_clef(dm, STAVE_TREBLE, ch) || starts_clef(dm, STAVE_BASS, ch)) {
+      cd.clef_x = left + sigSpacing + small_clef_width;
+      left = cd.clef_x;
+    }
+
     // rests are centered on the notehead column
     for (int part = 0; part < part_count; ++part) {
       if (cd.rests[part] < 0) {
@@ -2762,10 +2857,29 @@ int sheetController::draw_signatures(const measureController& measure, int x, bo
 const measureController* sheetController::find_clef_change(int measure) const {
   const auto& measures = ctr.getStream().measureMap;
   if (measure + 1 >= static_cast<int>(measures.size()) ||
-      measures[measure].clefs == measures[measure + 1].clefs) {
+      measures[measure].last_clefs == measures[measure + 1].clefs) {
     return nullptr;
   }
   return &measures[measure + 1];
+}
+
+bool sheetController::starts_clef(const sheetMeasure& dm, int stave, int ch) const {
+  // the first notes of the stave after its clef changes
+  const measureController& measure = *dm.measure;
+  const int turn = measure.clef_turns[stave];
+  const auto is_after = [&](int c) {
+    return dm.chords[c].first >= turn &&
+           std::ranges::find(dm.chords[c].second, stave, &sheetNote::stave) != dm.chords[c].second.end();
+  };
+  if (measure.clefs[stave] == measure.last_clefs[stave] || !is_after(ch)) {
+    return false;
+  }
+  for (int c = ch - 1; c >= 0 && dm.chords[c].first >= turn; --c) {
+    if (is_after(c)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void sheetController::draw_clefs(const std::array<int, 2>& clefs) {
@@ -3108,6 +3222,13 @@ void sheetController::drawSheetPage() {
     offset = std::lround(cursor);
 
     draw_measure(dm, measure_x, offset);
+    for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
+      for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+        if (dm.s_chordData[ch].clef_x > 0 && starts_clef(dm, stave, ch)) {
+          draw_small_clef(dm.measure->last_clefs[stave], stave, chord_x[ch] - dm.s_chordData[ch].clef_x);
+        }
+      }
+    }
     for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
       add_octave_span(dm, stave, open_octave[stave], offset);
     }
@@ -3115,7 +3236,7 @@ void sheetController::drawSheetPage() {
     // a new clef goes before the barline
     if (const measureController* next_measure = find_clef_change(m - 1); next_measure != nullptr) {
       for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
-        if (next_measure->clefs[stave] != dm.measure->clefs[stave]) {
+        if (next_measure->clefs[stave] != dm.measure->last_clefs[stave]) {
           draw_small_clef(next_measure->clefs[stave], stave, offset);
         }
       }
