@@ -259,7 +259,7 @@ class controller {
   static constexpr int sheetSymbolWidth = sheetSideMargin + 42;
 
   static constexpr int prefWidth = 500;
-  static constexpr int prefHeight = 254;
+  static constexpr int prefHeight = 282;
 
   static constexpr int fileWidth = 500;
   static constexpr int fileHeight = 254;
