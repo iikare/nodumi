@@ -601,7 +601,7 @@ This feature is accessible via
 \subsection{Neural Track Separation}
 \label{subsec:lstm}
 
-Using a small transformer network (dependent on \mi{libtorch}, available only on Linux, and requiring compile-time support), left/right hand detection can be done for live MIDI input and for single-track MIDI files. It is enabled by the \textit{Use Neural Classifier} preference. A live note gets a hand as soon as it arrives, which is settled about 40 ms later, once the rest of a chord has been heard. A file is classified when it is loaded, with every note in view. This is primarily intended for use with instruments such as piano, organ, etc. If the program is compiled without \mi{libtorch} support, this feature will fall back to a heuristic-based algorithm for track separation, if enabled via the corresponding
+Using a small transformer network (dependent on \mi{libtorch}, available only on Linux, and requiring compile-time support), left/right hand detection can be done for live MIDI input and for single-track MIDI files. It is enabled by the \textit{Use Neural Classifier} preference. A live note gets a hand as soon as it arrives, which is settled about 40 ms later, once the rest of a chord has been heard. A file is classified as a whole, when it is loaded or the preference is changed. This is primarily intended for use with instruments such as piano, organ, etc. If the program is compiled without \mi{libtorch} support, this feature will fall back to a heuristic-based algorithm for track separation, if enabled via the corresponding
 \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{option}}.
 
 \section{Color Selection}
@@ -834,6 +834,7 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x11[4:4]}                  & Limit FPS \\
   \mi{0x11[3:3]}                  & Quantization (live) \\
   \mi{0x11[2:2]}                  & Quantization (file) \\
+  \mi{0x11[1:1]}                  & Neural Classifier (since version \mi{1d}) \\
   \mi{0x12[7:2]}                  & Hand Range (semitones) \\
   \mi{0x12[1:0]}                  & CIE Distance Function \\
   \mi{0x13}                       & Darken Level \\
@@ -842,7 +843,11 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x19[7:2]}                  & Shadow Distance \\
   \mi{0x19[1:0]}                  & Quantization Grid (live, $\log_2$ of 64\textsuperscript{ths}) \\
   \mi{0x1A[1:0]}                  & Quantization Grid (file, $\log_2$ of 64\textsuperscript{ths}) \\
-  \mi{0x1B-0x2F}                  & \mi{[reserved]} \\
+  \mi{0x1B-0x1D}                  & \textit{Now}-Line Color (since version \mi{1d}) \\
+  \mi{0x1E-0x20}                  & Measure Line Color (since version \mi{1d}) \\
+  \mi{0x21-0x23}                  & Sheet Music Color (since version \mi{1d}) \\
+  \mi{0x24-0x27}                  & \textit{Now}-Line Position (float, fraction of width, since version \mi{1d}) \\
+  \mi{0x28-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
 \rcend
