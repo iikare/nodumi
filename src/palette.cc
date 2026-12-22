@@ -53,12 +53,13 @@ colorRGB to_rgb(const colorLAB& col) {
 }  // namespace
 
 image_palette::image_palette(const vector<colorRGB>& image, vector<palette_background> background,
-                             double min_brightness)
+                             double min_brightness, int track_count)
     : rng(std::random_device{}()), background(std::move(background)) {
   constexpr size_t max_points = 512;
   std::ranges::shuffle(this->background, rng);
   this->background.resize(min(this->background.size(), max_points));
   find_groups(image);
+  find_gradient_hues(image);
 
   std::uniform_real_distribution<double> hue_jitter(0, 0.5);
   for (size_t i = 0; i < groups.size(); i++) {
@@ -69,13 +70,15 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   struct choice {
     double score;
     double level;
+    const note_style* style;
     vector<shade> shades;
   };
   // no need to darken the image further above this
   constexpr double enough = 0.85;
+  constexpr int gradient_sample = 12;
   vector<choice> choices;
   for (const note_style& style : styles) {
-    choice best = {-1, 1, {}};
+    choice best = {-1, 1, &style, {}};
     for (const double level : {1.0, 0.9, 0.8, 0.7}) {
       // darkening only helps light notes
       if (level < 1 && (level < min_brightness || style.is_dark())) {
@@ -86,11 +89,24 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
       if (found.empty()) {
         continue;
       }
-      const vector<shade> pair = pick_shades(found, 2);
-      const double readability = min(pair[0].readability, pair[1].readability);
-      const double score = readability - 0.1 * (1 - level);
+      const vector<shade> sample =
+          track_count > max_picked ? make_gradient(style, gradient_sample) : pick_shades(found, 2);
+      double readability = 0;
+      if (track_count > max_picked) {
+        for (const shade& s : sample) {
+          readability += s.readability / sample.size();
+        }
+      }
+      else {
+        readability = min(sample[0].readability, sample[1].readability);
+      }
+      double score = readability - 0.1 * (1 - level);
+      if (track_count > max_picked) {
+        // colorful gradients are easier to tell apart
+        score += 0.4 * min(find_length(sample) / 100, 1.0);
+      }
       if (score > best.score) {
-        best = {score, level, std::move(found)};
+        best = {score, level, &style, std::move(found)};
       }
       if (readability > enough) {
         break;
@@ -105,7 +121,7 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
     groups = {{colorLAB(50, 0, 0), 1}};
     hue_appeal = {0};
     set_brightness(1);
-    choices.push_back({0, 1, make_shades(styles[0])});
+    choices.push_back({0, 1, &styles[0], make_shades(styles[0])});
   }
 
   // styles that are nearly as readable as the best one get their turn as well
@@ -119,6 +135,8 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   }
   choice& chosen = choices[std::discrete_distribution<int>(odds.begin(), odds.end())(rng)];
   brightness = chosen.level;
+  chosen_style = chosen.style;
+  set_brightness(brightness);
   shades = std::move(chosen.shades);
 }
 
@@ -295,17 +313,13 @@ double image_palette::find_gap(const shade& a, const shade& b) {
 }
 
 vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& shades, int n) {
-  const double wanted_gap = n <= 3 ? 18 : n <= 5 ? 14 : 9;
-  // with many colors, telling them apart comes first
-  const double appeal_scale = n <= 3 ? 1 : n <= 5 ? 0.7 : 0.3;
-
+  constexpr double wanted_gap = 18;
   std::uniform_real_distribution<double> shade_jitter(0, 0.1);
   double best_readability = 0;
   vector<double> appeal;
   for (const shade& s : shades) {
     best_readability = max(best_readability, s.readability);
-    appeal.push_back(appeal_scale *
-                     (0.5 * s.readability + s.appeal + hue_appeal[s.group] + shade_jitter(rng)));
+    appeal.push_back(0.5 * s.readability + s.appeal + hue_appeal[s.group] + shade_jitter(rng));
   }
 
   vector<shade> picked;
@@ -321,7 +335,7 @@ vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& sha
         if (shades[i].readability < min_ratio * best_readability) {
           continue;
         }
-        const double value = 2 * min(gaps[i] / 18, 1.0) + appeal[i];
+        const double value = 2 * min(gaps[i] / wanted_gap, 1.0) + appeal[i];
         if (value > best_value) {
           best_value = value;
           best = i;
@@ -342,24 +356,162 @@ vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& sha
   return picked;
 }
 
-void image_palette::make_colors(int n, vector<colorRGB>& on, vector<colorRGB>& off) {
-  // no more than this can be told apart
-  constexpr int max_distinct = 64;
-  vector<shade> picked = pick_shades(shades, std::clamp(n, 1, max_distinct));
-  std::ranges::shuffle(picked, rng);
+void image_palette::find_gradient_hues(const vector<colorRGB>& image) {
+  constexpr int bin_count = 24;
+  // fainter than this, a hue can't be seen
+  constexpr double min_seen = 3;
+  constexpr double min_bin_cover = 0.02;
+  // for neighboring bins together
+  constexpr double min_run_cover = 0.08;
 
-  for (size_t i = 1; i < picked.size(); i++) {
-    const auto farthest =
-        std::max_element(picked.begin() + i, picked.end(), [&](const shade& a, const shade& b) {
-          return find_gap(picked[i - 1], a) < find_gap(picked[i - 1], b);
-        });
-    std::iter_swap(picked.begin() + i, farthest);
+  vector<vector<colorLAB>> bins(bin_count);
+  for (const colorRGB& color : image) {
+    const colorLAB col(color);
+    if (find_chroma(col) > min_seen) {
+      const double turn = find_hue(col) / (2 * M_PI) + 1;
+      bins[static_cast<int>(turn * bin_count) % bin_count].push_back(col);
+    }
+  }
+  const auto is_used = [&](int bin) { return bins[bin % bin_count].size() >= min_bin_cover * image.size(); };
+
+  // starts at the largest gap between hues
+  int start = 0;
+  int largest_gap = 0;
+  int gap = 0;
+  for (int i = 0; i < 2 * bin_count; i++) {
+    if (!is_used(i)) {
+      gap++;
+      continue;
+    }
+    if (gap > largest_gap && i >= bin_count) {
+      largest_gap = gap;
+      start = i % bin_count;
+    }
+    gap = 0;
+  }
+
+  // each palette favors other hues
+  std::uniform_real_distribution<double> stretch(0.5, 1.8);
+  const double vividness = std::uniform_real_distribution<double>(1.1, 1.5)(rng);
+  // colors between distant hues are close to grey
+  constexpr double gap_scale = 0.5;
+  for (int i = 0; i < bin_count;) {
+    int end = i;
+    size_t cover = 0;
+    while (end < bin_count && is_used(start + end)) {
+      cover += bins[(start + end) % bin_count].size();
+      end++;
+    }
+    const bool is_kept = cover >= min_run_cover * image.size();
+    for (int j = i; j < end && is_kept; j++) {
+      vector<colorLAB>& bin = bins[(start + j) % bin_count];
+      double a = 0;
+      double b = 0;
+      vector<double> chromas;
+      for (const colorLAB& col : bin) {
+        a += col.a;
+        b += col.b;
+        chromas.push_back(find_chroma(col));
+      }
+      // its most vivid part, vivid enough to be recognized
+      const auto vivid = chromas.begin() + chromas.size() * 98 / 100;
+      std::nth_element(chromas.begin(), vivid, chromas.end());
+      const double scale = std::clamp(vividness * *vivid, 30.0, 60.0) / max(std::hypot(a, b), 1e-6);
+      const bool after_gap = j == i && !gradient_hues.empty();
+      gradient_hues.push_back({a * scale, b * scale, stretch(rng) * (after_gap ? gap_scale : 1)});
+    }
+    i = max(end, i + 1);
+  }
+
+  if (gradient_hues.size() < 2) {
+    // from grey to the only hue
+    gradient_hues.insert(gradient_hues.begin(), {0, 0, 1});
+  }
+  if (rng() % 2 == 0) {
+    std::ranges::reverse(gradient_hues);
+    // each stretch is stored with the later hue
+    for (size_t i = gradient_hues.size() - 1; i > 0; i--) {
+      gradient_hues[i].stretch = gradient_hues[i - 1].stretch;
+    }
+  }
+}
+
+vector<image_palette::shade> image_palette::make_gradient(const note_style& style, int n) const {
+  constexpr int steps = 128;
+
+  vector<double> stops = {0};
+  for (size_t i = 1; i < gradient_hues.size(); i++) {
+    const auto& [a, b, stretch] = gradient_hues[i];
+    const double length = std::hypot(a - gradient_hues[i - 1].a, b - gradient_hues[i - 1].b);
+    stops.push_back(stops.back() + max(length * stretch, 1e-3));
+  }
+
+  vector<shade> path;
+  vector<double> distance;
+  size_t next = 1;
+  for (int i = 0; i <= steps; i++) {
+    const double ratio = static_cast<double>(i) / steps;
+    const double at = ratio * stops.back();
+    while (next + 1 < stops.size() && stops[next] < at) {
+      next++;
+    }
+    double a = gradient_hues[0].a;
+    double b = gradient_hues[0].b;
+    if (next < stops.size()) {
+      const double part = std::clamp((at - stops[next - 1]) / (stops[next] - stops[next - 1]), 0.0, 1.0);
+      a = std::lerp(gradient_hues[next - 1].a, gradient_hues[next].a, part);
+      b = std::lerp(gradient_hues[next - 1].b, gradient_hues[next].b, part);
+    }
+    shade s = {};
+    // higher tracks are lighter
+    const double l = std::lerp(style.first_l, style.last_l, ratio);
+    for (double drop = 0; drop <= 12; drop += 2) {
+      s.off = fit_color(l - drop, a, b);
+      if (find_on_color(s.off, style.on_shift, s.on)) {
+        break;
+      }
+    }
+    // half even for the eye, half following the stretches
+    distance.push_back(
+        path.empty() ? 0 : distance.back() + deltaE(path.back().off, s.off) + stops.back() / steps);
+    path.push_back(s);
+  }
+
+  vector<shade> result;
+  size_t index = 0;
+  for (int i = 0; i < n; i++) {
+    const double at = n > 1 ? distance.back() * i / (n - 1) : 0;
+    while (index + 1 < path.size() && distance[index] < at) {
+      index++;
+    }
+    result.push_back(path[index]);
+    result.back().readability =
+        0.7 * find_readability(path[index].off) + 0.3 * find_readability(path[index].on);
+  }
+  return result;
+}
+
+double image_palette::find_length(const vector<shade>& gradient) {
+  double length = 0;
+  for (size_t i = 1; i < gradient.size(); i++) {
+    length += deltaE(gradient[i - 1].off, gradient[i].off);
+  }
+  return length;
+}
+
+void image_palette::make_colors(int n, vector<colorRGB>& on, vector<colorRGB>& off) {
+  vector<shade> picked;
+  if (n > max_picked) {
+    picked = make_gradient(*chosen_style, n);
+  }
+  else {
+    picked = pick_shades(shades, max(n, 1));
+    std::ranges::shuffle(picked, rng);
   }
 
   on.clear();
   off.clear();
-  for (int i = 0; i < n; i++) {
-    const shade& s = picked[i % picked.size()];
+  for (const shade& s : picked) {
     on.push_back(to_rgb(s.on));
     off.push_back(to_rgb(s.off));
   }

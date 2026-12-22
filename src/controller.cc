@@ -703,7 +703,7 @@ void controller::color_from_image(bool image_shown, const colorRGB& paper) {
   if (image_shown) {
     background = image.find_background(paper, level);
   }
-  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1);
+  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1, count_track_colors());
 
   vector<colorRGB> track_on;
   vector<colorRGB> track_off;
