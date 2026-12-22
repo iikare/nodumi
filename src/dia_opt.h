@@ -17,8 +17,8 @@ class dialogOption {
   // basic check box
   dialogOption(DIA_OPT t, OPTION opt_t, const vector<string>& label);
 
-  // check box with subboxes OR slider
-  dialogOption(DIA_OPT t, OPTION opt_t, OPTION sub_opt_t, const vector<string>& label,
+  // check box with a row of subboxes per suboption, labels past the first go right of the rows
+  dialogOption(DIA_OPT t, OPTION opt_t, const vector<OPTION>& sub_opts_t, const vector<string>& label,
                const vector<string>& val, const vector<int>& res);
 
   // multiple sliders (implicitly slider w/one parent condition)
@@ -41,12 +41,11 @@ class dialogOption {
 
   // the label counts as part of the box
   bool on_check_box() const;
-  // index of the subbox or slider under the pointer, -1 if none
+  // index of the subbox, counted row by row, or slider under the pointer, -1 if none
   int find_hovered_item() const;
 
   DIA_OPT type;
   OPTION link_opt;
-  OPTION link_sub_opt;
   vector<OPTION> link_sub_opt_set;
 
   bool sliderActive = false;
@@ -71,6 +70,7 @@ class dialogOption {
   static constexpr int boxW = 30;
   static constexpr int boxH = 30;
   static constexpr int boxSpacing = 5;
+  static constexpr int boxRowSpacing = 4;
 
   static constexpr int sliderLineSize = 180;
   static constexpr int sliderLineDashSize = 4;

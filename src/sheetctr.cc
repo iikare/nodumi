@@ -320,9 +320,7 @@ int sheetController::to_units(const midi& stream, int ticks) const {
   return static_cast<int>(std::lround(ticks * 16.0 / std::max(1, stream.getTPQ())));
 }
 
-bool sheetController::is_quantized() const {
-  return ctr.option.get(ctr.getLiveState() ? OPTION::SET_QUANTIZE_LIVE : OPTION::SET_QUANTIZE_MIDI);
-}
+bool sheetController::is_quantized() const { return ctr.option.get(OPTION::SET_QUANTIZE); }
 
 int sheetController::find_grid(const midi& stream) const {
   // the grid set for live play or for files, or else the finest one for a file and quarters while playing live

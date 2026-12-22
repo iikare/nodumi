@@ -53,16 +53,14 @@ void dialogController::init() {
   dia_opts.find(PREF::P1)->second.push_back(dialogOption(DIA_OPT::CHECK_ONLY, OPTION::TRACK_DIVISION_LIVE,
                                                          ctr.text.getStringSet("PREF_TRACK_DIVIDE_LIVE")));
   dia_opts.find(PREF::P1)->second.push_back(
-      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_HAND_RANGE, OPTION::HAND_RANGE,
+      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_HAND_RANGE, {OPTION::HAND_RANGE},
                    ctr.text.getStringSet("PREF_HAND_RANGE"), {"8", "9", "10", "11"}, {12, 14, 16, 17}));
   dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::USE_LSTM, ctr.text.getStringSet("PREF_USE_LSTM")));
   dia_opts.find(PREF::P1)->second.push_back(
-      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_QUANTIZE_MIDI, OPTION::QUANTIZE_MIDI,
-                   ctr.text.getStringSet("PREF_QUANTIZE_MIDI"), {"64", "32", "16", "8"}, {1, 2, 4, 8}));
-  dia_opts.find(PREF::P1)->second.push_back(
-      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_QUANTIZE_LIVE, OPTION::QUANTIZE_LIVE,
-                   ctr.text.getStringSet("PREF_QUANTIZE_LIVE"), {"64", "32", "16", "8"}, {1, 2, 4, 8}));
+      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_QUANTIZE, {OPTION::QUANTIZE_MIDI, OPTION::QUANTIZE_LIVE},
+                   ctr.text.getStringSet("PREF_QUANTIZE", "PREF_QUANTIZE_MIDI", "PREF_QUANTIZE_LIVE"),
+                   {"64", "32", "16", "8"}, {1, 2, 4, 8}));
   dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::LIMIT_FPS, ctr.text.getStringSet("PREF_LIMIT_FPS")));
   dia_opts.find(PREF::P1)->second.push_back(
@@ -87,7 +85,7 @@ void dialogController::init() {
                                                          {{"0", "255"}}, {{0, 255}}));
   auto cie_opt_vec = vector<cie2k::TYPE>{cie2k::TYPE::CIE_00, cie2k::TYPE::CIE_94, cie2k::TYPE::CIE_76};
   dia_opts.find(PREF::P3)->second.push_back(
-      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_CIE_FUNCTION, OPTION::CIE_FUNCTION,
+      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_CIE_FUNCTION, {OPTION::CIE_FUNCTION},
                    ctr.text.getStringSet("PREF_CIE_FUNCTION"), {"00", "94", "76"}, convertEnum(cie_opt_vec)));
   dia_opts.find(PREF::P3)->second.push_back(dialogOption(
       OPTION::USE_LEVEL_CONTROL, {OPTION::LEVEL_CONTROL_R, OPTION::LEVEL_CONTROL_G, OPTION::LEVEL_CONTROL_B},

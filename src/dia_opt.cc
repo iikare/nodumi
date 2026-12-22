@@ -22,10 +22,10 @@ dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<string>& label)
   }
 }
 
-dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, OPTION sub_opt_t, const vector<string>& label,
-                           const vector<string>& val, const vector<int>& res) {
+dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<OPTION>& sub_opts_t,
+                           const vector<string>& label, const vector<string>& val, const vector<int>& res) {
   if (t != DIA_OPT::SUBBOX) {
-    logW(LL_CRIT, "invalid constructor for dialog option of type", t, "- expecting", DIA_OPT::SLIDER);
+    logW(LL_CRIT, "invalid constructor for dialog option of type", t, "- expecting", DIA_OPT::SUBBOX);
     return;
   }
 
@@ -40,7 +40,7 @@ dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, OPTION sub_opt_t, const vect
 
   type = t;
   link_opt = opt_t;
-  link_sub_opt = sub_opt_t;
+  link_sub_opt_set = sub_opts_t;
   text = label;
   value = val;
   result = res;
@@ -80,10 +80,13 @@ int dialogOption::find_hovered_item() const {
   const int y_start = y + boxOffset;
 
   if (type == DIA_OPT::SUBBOX) {
-    for (unsigned int v = 0; v < value.size(); ++v) {
-      const int box_x = x_start + v * (boxW + boxSpacing);
-      if (pointInBox(getMousePosition(), {box_x, y_start, boxW, boxH})) {
-        return v;
+    for (unsigned int row = 0; row < link_sub_opt_set.size(); ++row) {
+      const int box_y = y_start + row * (boxH + boxRowSpacing);
+      for (unsigned int v = 0; v < value.size(); ++v) {
+        const int box_x = x_start + v * (boxW + boxSpacing);
+        if (pointInBox(getMousePosition(), {box_x, box_y, boxW, boxH})) {
+          return row * value.size() + v;
+        }
       }
     }
   }
@@ -117,7 +120,7 @@ void dialogOption::process() {
     return;
   }
   if (type == DIA_OPT::SUBBOX) {
-    ctr.option.set(link_sub_opt, result[item]);
+    ctr.option.set(link_sub_opt_set[item / value.size()], result[item % value.size()]);
   }
   else {
     sliderActive = true;
@@ -137,7 +140,7 @@ int dialogOption::get_height() {
     case CHECK_ONLY:
       return itemRectSize + 4;
     case SUBBOX:
-      return itemRectSize + 4 + boxW + 4;
+      return itemRectSize + 4 + link_sub_opt_set.size() * (boxH + boxRowSpacing);
     case SLIDER:
       return itemRectSize + boxW + max(0, static_cast<int>(value_set.size() - 1) * sliderVerticalSpacing);
     default:
@@ -186,40 +189,37 @@ void dialogOption::renderBox() {
     return;
   }
 
-  int x_start = x + boxOffset;
-  int y_start = y + boxOffset;
-
   constexpr int num_size = 15;
 
-  bool opt_status = ctr.option.get(link_opt);
+  const bool is_active = ctr.option.get(link_opt) && !ctr.option.invalid(link_opt);
 
-  for (unsigned int v = 0; v < value.size(); ++v) {
-    //  8: 12
-    //  9: 14
-    // 10: 16
-    // 11: 17
+  for (unsigned int row = 0; row < link_sub_opt_set.size(); ++row) {
+    int x_start = x + boxOffset;
+    const int y_start = y + boxOffset + row * (boxH + boxRowSpacing);
 
-    bool opt_selected = result[v] == ctr.option.get(link_sub_opt);
-    bool inv_status = ctr.option.invalid(link_opt);
-    // logQ(conv_range,ctr.option.get(link_sub_opt));
+    for (unsigned int v = 0; v < value.size(); ++v) {
+      const bool opt_selected = result[v] == ctr.option.get(link_sub_opt_set[row]);
 
-    colorRGB& col = opt_selected ? ctr.bgMenu : ctr.bgDark;
-    vec2 rtSize = measureTextEx(value[v], num_size);
-    float rtX = x_start + boxH / 2.0 - rtSize.x / 2 - 1;
-    float rtY = y_start + boxH / 2.0 - rtSize.y / 2 + 1 + (result[v] == 12 ? 1 : 0);
+      const colorRGB& col = opt_selected ? ctr.bgMenu : ctr.bgDark;
+      const vec2 rtSize = measureTextEx(value[v], num_size);
+      const float rtX = x_start + boxH / 2.0 - rtSize.x / 2 - 1;
+      const float rtY = y_start + boxH / 2.0 - rtSize.y / 2 + 1 + (result[v] == 12 ? 1 : 0);
 
-    bool is_active = opt_status && !inv_status;
+      if (opt_selected) {
+        drawRectangle(x_start, y_start, boxW, boxH, is_active ? ctr.bgOpt2 : ctr.bgMenuShade);
+      }
+      else {
+        drawRectangleLines(x_start, y_start, boxW, boxH, 2, is_active ? ctr.bgDark : ctr.bgMenuShade);
+      }
 
-    if (opt_selected) {
-      drawRectangle(x_start, y_start, boxW, boxH, is_active ? ctr.bgOpt2 : ctr.bgMenuShade);
+      x_start += boxW + boxSpacing;
+
+      drawTextEx(value[v], {rtX, rtY}, col, 255, num_size);
     }
-    else {
-      drawRectangleLines(x_start, y_start, boxW, boxH, 2, is_active ? ctr.bgDark : ctr.bgMenuShade);
+    if (row + 1 < text.size()) {
+      const float label_y = y_start + boxH / 2.0 - measureTextEx(text[row + 1], itemFontSize).y / 2;
+      drawTextEx(text[row + 1], x_start, label_y, ctr.bgDark, 255, itemFontSize);
     }
-
-    x_start += boxW + boxSpacing;
-
-    drawTextEx(value[v], {rtX, rtY}, col, 255, num_size);
   }
 }
 

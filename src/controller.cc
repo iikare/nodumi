@@ -1181,8 +1181,8 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     // 0x11:[6:6] - now line overlay blend mode
     // 0x11:[5:5] - use level control
     // 0x11:[4:4] - limit fps
-    // 0x11:[3:3] - set quantization (live)
-    // 0x11:[2:2] - set quantization (midi)
+    // 0x11:[3:3] - set quantization, as [2:2]
+    // 0x11:[2:2] - set quantization
     // 0x11:[1:1] - neural track classifier (since v1d)
     // 0x11:[0:0] - reserved
     readByte();
@@ -1190,8 +1190,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     ctr.option.load(OPTION::NOW_LINE_USE_OVERLAY, (byteBuf >> 6) & 0x1);
     ctr.option.load(OPTION::USE_LEVEL_CONTROL, (byteBuf >> 5) & 0x1);
     ctr.option.load(OPTION::LIMIT_FPS, (byteBuf >> 4) & 0x1);
-    ctr.option.load(OPTION::SET_QUANTIZE_LIVE, (byteBuf >> 3) & 0x1);
-    ctr.option.load(OPTION::SET_QUANTIZE_MIDI, (byteBuf >> 2) & 0x1);
+    ctr.option.load(OPTION::SET_QUANTIZE, (byteBuf >> 2) & 0x1);
     if (mki_minor >= 'd') {
       ctr.option.load(OPTION::USE_LSTM, ctr.input.lstm_enabled() && (byteBuf >> 1) & 0x1);
     }
@@ -1612,8 +1611,8 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x11:[6:6] - now line overlay blend mode
   // 0x11:[5:5] - use level control
   // 0x11:[4:4] - limit fps
-  // 0x11:[3:3] - set quantization (live)
-  // 0x11:[2:2] - set quantization (midi)
+  // 0x11:[3:3] - set quantization, as [2:2]
+  // 0x11:[2:2] - set quantization
   // 0x11:[1:1] - neural track classifier (since v1d)
   // 0x11:[0:0] - reserved
   uint8_t pref2 = 0;
@@ -1621,8 +1620,8 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) << 6);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::USE_LEVEL_CONTROL)) << 5);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::LIMIT_FPS)) << 4);
-  pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE_LIVE)) << 3);
-  pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE_MIDI)) << 2);
+  pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE)) << 3);
+  pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_QUANTIZE)) << 2);
   pref2 |= (static_cast<uint8_t>(ctr.option.get(OPTION::USE_LSTM)) << 1);
 
   writeByte(pref2);

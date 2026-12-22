@@ -472,7 +472,7 @@ Dotted values, accidentals, ledger lines, \textit{8va}/\textit{8vb} lines for pa
 and grace notes are also notated.
 
 Since MIDI files record performances rather than notation, note timings are first snapped to a grid. The grid is set
-separately for files and for live input by the \textit{Quantization Threshold} preferences
+separately for files and for live input by the \textit{Quantization Threshold} preference
 (see Section \textcolor{lcol}{\hyperref[subsec:quantize]{\ref{subsec:quantize}}}). Files with a single note track are split
 into two hands as described under \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}.
 During live input, pages fill from left to right and turn once full, and measures are laid out in 4/4 at a fixed tempo.
@@ -842,8 +842,8 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x11[6:6]}                  & Overlay Blend Mode \\
   \mi{0x11[5:5]}                  & Level Control \\
   \mi{0x11[4:4]}                  & Limit FPS \\
-  \mi{0x11[3:3]}                  & Quantization (live) \\
-  \mi{0x11[2:2]}                  & Quantization (file) \\
+  \mi{0x11[3:3]}                  & Quantization (same as \mi{0x11[2:2]}) \\
+  \mi{0x11[2:2]}                  & Quantization \\
   \mi{0x11[1:1]}                  & Neural Classifier (since version \mi{1d}) \\
   \mi{0x12[7:2]}                  & Hand Range (semitones) \\
   \mi{0x12[1:0]}                  & CIE Distance Function \\

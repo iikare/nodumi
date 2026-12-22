@@ -28,9 +28,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::LEVEL_CONTROL_G)] = 255;
   opts[static_cast<int>(OPTION::LEVEL_CONTROL_B)] = 255;
   opts[static_cast<int>(OPTION::LIMIT_FPS)] = true;
-  opts[static_cast<int>(OPTION::SET_QUANTIZE_LIVE)] = true;
+  opts[static_cast<int>(OPTION::SET_QUANTIZE)] = true;
   opts[static_cast<int>(OPTION::QUANTIZE_LIVE)] = 4;  // in 64ths
-  opts[static_cast<int>(OPTION::SET_QUANTIZE_MIDI)] = true;
   opts[static_cast<int>(OPTION::QUANTIZE_MIDI)] = 2;
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
   opts[static_cast<int>(OPTION::GLOW)] = false;
@@ -46,8 +45,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::USE_LSTM:
     case OPTION::SET_DARKEN_IMAGE:
     case OPTION::SET_CIE_FUNCTION:
-    case OPTION::SET_QUANTIZE_LIVE:
-    case OPTION::SET_QUANTIZE_MIDI:
+    case OPTION::SET_QUANTIZE:
     case OPTION::PARTICLE:
     case OPTION::SCALE_VELOCITY:
     case OPTION::SHADOW:
@@ -127,9 +125,8 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::CIE_FUNCTION:
     case OPTION::SHADOW_DISTANCE:
     case OPTION::SHADOW_ANGLE:
-    case OPTION::SET_QUANTIZE_LIVE:
+    case OPTION::SET_QUANTIZE:
     case OPTION::QUANTIZE_LIVE:
-    case OPTION::SET_QUANTIZE_MIDI:
     case OPTION::QUANTIZE_MIDI:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
@@ -189,11 +186,11 @@ void optionController::update_file(OPTION opt) {
         ctr.divide_tracks();
       }
       break;
-    case OPTION::SET_QUANTIZE_MIDI:
+    case OPTION::SET_QUANTIZE:
       ctr.rebuild_sheet();
       break;
     case OPTION::QUANTIZE_MIDI:
-      if (get(OPTION::SET_QUANTIZE_MIDI)) {
+      if (get(OPTION::SET_QUANTIZE)) {
         ctr.rebuild_sheet();
       }
       break;
