@@ -35,9 +35,12 @@ vec3 find_line(vec3 fg, vec2 st) {
   if (luma > 0.625f) {
     return 0.4f * under;
   }
-  // overlay leaves black as it is
-  float lift = 0.12f * (1.0f - smoothstep(0.0f, 0.25f, find_luma(under)));
-  return blend(fg, under + lift);
+  // mixed with white until it stands out as much as on light colors
+  const float contrast = 0.55f;
+  vec3 line = blend(fg, under);
+  float line_luma = find_luma(line);
+  float missing = min(find_luma(under) + contrast, 1.0f) - line_luma;
+  return mix(line, vec3(1.0f), clamp(missing / max(1.0f - line_luma, 1e-3f), 0.0f, 1.0f));
 }
 
 void main() {
