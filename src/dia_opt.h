@@ -39,6 +39,7 @@ class dialogOption {
 
   void updateSliderValue(int index = -1);
 
+  // the label counts as part of the box
   bool on_check_box() const;
   // index of the subbox or slider under the pointer, -1 if none
   int find_hovered_item() const;
@@ -65,6 +66,7 @@ class dialogOption {
   static constexpr int itemRectInnerSize = 12;
   static constexpr int itemFontSize = 18;
 
+  static constexpr int labelOffset = itemRectSize + 4;
   static constexpr int boxOffset = itemRectSize + 4;
   static constexpr int boxW = 30;
   static constexpr int boxH = 30;

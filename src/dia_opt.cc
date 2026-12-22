@@ -68,7 +68,8 @@ dialogOption::dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector
 }
 
 bool dialogOption::on_check_box() const {
-  return pointInBox(getMousePosition(), {x, y, itemRectSize, itemRectSize});
+  const int label_width = measureTextEx(text[0], itemFontSize).x;
+  return pointInBox(getMousePosition(), {x, y, labelOffset + label_width, itemRectSize});
 }
 
 int dialogOption::find_hovered_item() const {
@@ -177,7 +178,7 @@ void dialogOption::render(int in_x, int in_y) {
   }
 
   // first element must exist
-  drawTextEx(text[0], in_x + itemRectSize + 4, in_y + 5, ctr.bgDark, 255, itemFontSize);
+  drawTextEx(text[0], in_x + labelOffset, in_y + 5, ctr.bgDark, 255, itemFontSize);
 }
 
 void dialogOption::renderBox() {
