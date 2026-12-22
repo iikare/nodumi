@@ -416,7 +416,7 @@ void controller::updateFrameBuffer() {
   gfx.unload_target(framebuffer);
   framebuffer = gfx.load_target(getWidth(), getHeight());
   gfx.unload_target(note_layer);
-  note_layer = gfx.load_target(getWidth(), getHeight());
+  note_layer = gfx.load_smooth_target(getWidth(), getHeight());
   glow.update();
 }
 

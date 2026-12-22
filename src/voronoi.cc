@@ -47,11 +47,11 @@ void voronoiController::grow_site_table() {
   }
 }
 
-int voronoiController::add_site(float x, float y, const colorRGB& col) {
+int voronoiController::add_site(float x, float y, int column, const colorRGB& col) {
   if (site_table.size() < 2 * (site_pixel.size() + 1)) {
     grow_site_table();
   }
-  const int64_t pixel = (static_cast<int64_t>(std::lround(x)) << 32) | static_cast<uint32_t>(std::lround(y));
+  const int64_t pixel = (static_cast<int64_t>(column) << 32) | static_cast<uint32_t>(std::lround(y));
   const vec2 site = {x / ctr.getWidth(), 1 - y / ctr.getHeight()};
 
   const size_t mask = site_table.size() - 1;

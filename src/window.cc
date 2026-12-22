@@ -211,14 +211,34 @@ void window_controller::end_frame() {
   read_events();
 }
 
+double window_controller::find_steady_time(double measured) {
+  if (idle || !fps_limited) {
+    time_debt = 0;
+    return measured;
+  }
+  // frames stay on screen for whole refresh intervals, so the rest is noise in the measurement
+  constexpr double max_noise = 0.75;
+  constexpr double payback = 0.05;
+  const double interval = frame_ns / static_cast<double>(SDL_NS_PER_SECOND);
+  time_debt += measured;
+  const double count = time_debt / interval;
+  const double steady = interval * (std::abs(count - 1) < max_noise ? 1 : std::round(count));
+  time_debt -= steady;
+  // evens out over time with a display that isn't at exactly its reported rate
+  const double extra = payback * time_debt;
+  time_debt -= extra;
+  return std::max(steady + extra, 0.0);
+}
+
 void window_controller::count_frame() {
   const Uint64 now = SDL_GetTicksNS();
-  frame_time = (now - frame_start) / static_cast<double>(SDL_NS_PER_SECOND);
+  const double measured = (now - frame_start) / static_cast<double>(SDL_NS_PER_SECOND);
+  frame_time = find_steady_time(measured);
   frame_start = now;
 
   constexpr double fps_interval = 0.5;
   fps_frames++;
-  fps_seconds += frame_time;
+  fps_seconds += measured;
   if (fps_seconds >= fps_interval) {
     fps = SDL_lround(fps_frames / fps_seconds);
     fps_frames = 0;

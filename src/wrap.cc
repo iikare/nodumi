@@ -248,6 +248,25 @@ void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsi
   emit_rect(x, y, w, h, to_rgba(col, alpha));
 }
 
+void draw_column_smooth(float x, float y, float h, const colorRGB& col, unsigned char alpha,
+                        const colorRGB& under) {
+  constexpr double gamma = 2.2;
+  const double base = get_brightness(under);
+  const double line = base + (get_brightness(col) - base) * alpha / 255;
+  // two half covered columns give off as much light as a full one
+  const auto find_alpha = [&](double part) {
+    if (std::abs(line - base) < 0.01) {
+      return alpha * part;
+    }
+    const double light = part * std::pow(line, gamma) + (1 - part) * std::pow(base, gamma);
+    return alpha * (std::pow(light, 1 / gamma) - base) / (line - base);
+  };
+  const float left = std::floor(x);
+  const float right_part = x - left;
+  drawRectangle(left, y, 1, h, col, std::lround(find_alpha(1 - right_part)));
+  drawRectangle(left + 1, y, 1, h, col, std::lround(find_alpha(right_part)));
+}
+
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col) {
   const rgba color = to_rgba(col);
   if (width > w || width > h) {
@@ -265,6 +284,10 @@ void drawTextEx(const string& msg, const vec2& pos, const colorRGB& col, unsigne
 }
 void drawTextEx(const string& msg, int x, int y, const colorRGB& col, unsigned char alpha, int size,
                 const string& font) {
+  draw_text_smooth(msg, x, y, col, alpha, size, font);
+}
+void draw_text_smooth(const string& msg, float x, int y, const colorRGB& col, unsigned char alpha, int size,
+                      const string& font) {
   font_face& face = ctr.getFont(font, size);
   const rgba color = to_rgba(col, alpha);
   float pen_x = x;
@@ -409,8 +432,7 @@ void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, f
 
 void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
                        float alphaB) {
-  emit_rect(static_cast<int>(a.x), static_cast<int>(a.y - thick / 2.0), static_cast<int>(b.x - a.x),
-            static_cast<int>(thick), to_rgba(col, alphaB), to_rgba(col, alphaA));
+  emit_rect(a.x, static_cast<int>(a.y - thick / 2.0), b.x - a.x, static_cast<int>(thick), to_rgba(col, alphaB), to_rgba(col, alphaA));
 }
 
 void drawTextureEx(const texture& tex, const vec2& pos, float scale) {

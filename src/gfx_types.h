@@ -27,4 +27,9 @@ struct texture {
 struct render_target {
   unsigned int id = 0;
   texture tex;
+
+  // drawn into instead while smooth is set, 0 without multisampling
+  unsigned int sample_id = 0;
+  unsigned int sample_buffer = 0;
+  bool smooth = false;
 };

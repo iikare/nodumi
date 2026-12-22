@@ -143,6 +143,43 @@ render_target gfx_controller::load_target(int width, int height) {
   return target;
 }
 
+render_target gfx_controller::load_smooth_target(int width, int height) {
+  render_target target = load_target(width, height);
+
+  constexpr int wanted_samples = 8;
+  int max_samples = 0;
+  glGetIntegerv(GL_MAX_SAMPLES, &max_samples);
+  glGenRenderbuffers(1, &target.sample_buffer);
+  glBindRenderbuffer(GL_RENDERBUFFER, target.sample_buffer);
+  glRenderbufferStorageMultisample(GL_RENDERBUFFER, std::min(wanted_samples, max_samples), GL_RGBA8, width,
+                                   height);
+  glGenFramebuffers(1, &target.sample_id);
+  glBindFramebuffer(GL_FRAMEBUFFER, target.sample_id);
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, target.sample_buffer);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+    logW(LL_WARN, "no multisampling at size", width, "x", height);
+    glDeleteFramebuffers(1, &target.sample_id);
+    glDeleteRenderbuffers(1, &target.sample_buffer);
+    target.sample_id = 0;
+    target.sample_buffer = 0;
+  }
+  bind_target();
+  return target;
+}
+
+void gfx_controller::resolve(const render_target& target) {
+  if (!target.smooth) {
+    return;
+  }
+  flush();
+  const int width = target.tex.width;
+  const int height = target.tex.height;
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, target.sample_id);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.id);
+  glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  bind_target();
+}
+
 render_target gfx_controller::load_light_target(int width, int height) {
   render_target target;
   target.tex = create_texture(width, height, GL_LINEAR);
@@ -173,6 +210,10 @@ void gfx_controller::unload_target(render_target& target) {
     current_target = nullptr;
   }
   glDeleteFramebuffers(1, &target.id);
+  if (target.sample_id != 0) {
+    glDeleteFramebuffers(1, &target.sample_id);
+    glDeleteRenderbuffers(1, &target.sample_buffer);
+  }
   unload_texture(target.tex);
   target = {};
 }
@@ -182,7 +223,7 @@ void gfx_controller::bind_target() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     return;
   }
-  glBindFramebuffer(GL_FRAMEBUFFER, current_target->id);
+  glBindFramebuffer(GL_FRAMEBUFFER, current_target->smooth ? current_target->sample_id : current_target->id);
   glViewport(0, 0, current_target->tex.width, current_target->tex.height);
 }
 

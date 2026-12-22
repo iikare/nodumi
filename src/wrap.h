@@ -16,6 +16,9 @@ void clearBackground(const colorRGB& col);
 void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha = 255);
 
 void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha = 255);
+// one pixel wide, shared between two columns where x falls between them; under is the background color
+void draw_column_smooth(float x, float y, float h, const colorRGB& col, unsigned char alpha,
+                        const colorRGB& under);
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col);
 void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha = 255);
 void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col);
@@ -28,6 +31,8 @@ void drawTextEx(const string& msg, const vec2& pos, const colorRGB& col, unsigne
                 int size = 14, const string& font = DEFAULT_FONT);
 void drawTextEx(const string& msg, int x, int y, const colorRGB& col, unsigned char alpha = 255, int size = 14,
                 const string& font = DEFAULT_FONT);
+void draw_text_smooth(const string& msg, float x, int y, const colorRGB& col, unsigned char alpha = 255, int size = 14,
+                      const string& font = DEFAULT_FONT);
 
 void drawSymbol(int sym, int size, int x, int y, const colorRGB& col, unsigned char alpha = 255,
                 const string& font = GLYPH_FONT);

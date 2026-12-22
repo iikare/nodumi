@@ -74,6 +74,10 @@ class gfx_controller {
   void unload_texture(texture& tex);
 
   render_target load_target(int width, int height);
+  // can also be drawn into with several samples per pixel
+  render_target load_smooth_target(int width, int height);
+  // makes what was drawn into a smooth target readable
+  void resolve(const render_target& target);
   // half float channels, for colors past 1
   render_target load_light_target(int width, int height);
   void unload_target(render_target& target);

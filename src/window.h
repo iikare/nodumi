@@ -85,6 +85,7 @@ class window_controller {
   void handle_event(const SDL_Event& event);
   void update_refresh_rate();
   void count_frame();
+  double find_steady_time(double measured);
   void drop_input();
   void resize_to(int w, int h);
   void update_restore();
@@ -113,6 +114,8 @@ class window_controller {
   Uint64 frame_ns = 0;
   Uint64 frame_start = 0;
   double frame_time = 0;
+  // seconds measured but not yet given out as frame time
+  double time_debt = 0;
   int fps = 0;
   int fps_frames = 0;
   double fps_seconds = 0;

@@ -91,9 +91,19 @@ int main(int argc, char* argv[]) {
   bool clickOnTmp = false;
 
   // screen space conversion functions
-  // the scroll moves in whole pixels, so everything shifts together instead of each element rounding alone
-  const auto convertSSX = [&](double value) {
-    return nowLineX + value * zoomLevel - round(ctr.timeOffset * zoomLevel);
+  // without smooth edges the scroll moves in whole pixels, so everything shifts together instead of each
+  // element rounding alone; paused, whole pixels keep text sharp
+  const auto is_scroll_smooth = [&]() {
+    return (ctr.is_playing() || ctr.getLiveState()) && ctr.option.get(OPTION::SMOOTH_EDGES);
+  };
+  const auto find_scroll = [&]() {
+    const double scroll = ctr.timeOffset * zoomLevel;
+    return is_scroll_smooth() ? scroll : round(scroll);
+  };
+  const auto convertSSX = [&](double value) { return nowLineX + value * zoomLevel - find_scroll(); };
+  // for what falls on the same pixel, which has to stay the same while scrolling
+  const auto find_column = [&](double value) {
+    return static_cast<int>(lround(nowLineX + value * zoomLevel - round(ctr.timeOffset * zoomLevel)));
   };
 
   const auto convertSSY = [&](int value) {
@@ -105,9 +115,7 @@ int main(int argc, char* argv[]) {
   const auto shown_zoom = [&]() { return zoomLevel * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
 
   // inverse of convertSSX
-  const auto inverse_ssx = [&](double x) {
-    return (x - nowLineX + round(ctr.timeOffset * zoomLevel)) / zoomLevel;
-  };
+  const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / zoomLevel; };
 
   // index ranges of notes within some pixels of the screen, live notes are all included
   const auto find_near_notes = [&](double margin) {
@@ -400,7 +408,7 @@ int main(int argc, char* argv[]) {
 
             const int colorID = getColorSetIndex(i);
             const auto& col = (on ? colorSetOn : colorSetOff)[colorID];
-            const int site = ctr.voronoi.add_site(cX, cY, col);
+            const int site = ctr.voronoi.add_site(cX, cY, find_column(notes[i].x), col);
 
             // particles and dots only come from notes that start near the screen
             if (cX > -0.2 * ctr.getWidth() && cX < 1.2 * ctr.getWidth()) {
@@ -438,7 +446,6 @@ int main(int argc, char* argv[]) {
       const auto& numbered = stream.find_numbered_measures(zoomLevel, measureSpacing + 10);
       for (unsigned int i = stream.find_first_measure(inverse_ssx(measure_left)); i < stream.measureMap.size();
            i++) {
-        float measureLineWidth = 1;
         float measureLineOpacityRatio = 0.5;
         int measureLineY = ctr.menuHeight + (ctr.renderSheet ? ctr.barHeight : 0);
         double measureLineX = convertSSX(stream.measureMap[i].getLocation());
@@ -464,15 +471,19 @@ int main(int argc, char* argv[]) {
             // inverted lines fade faster, as a half inverted one is gray, and only one goes on each pixel
             // column, as two there would undo each other
             measureLineOpacityRatio = line_ratio;
-            if (static_cast<int>(measureLineX) == last_line_column) {
+            if (find_column(stream.measureMap[i].getLocation()) == last_line_column) {
               measureLineOpacityRatio = 0;
             }
           }
           if ((!nowLine || fabs(nowLineX - measureLineX) > 3) && measureLineOpacityRatio > 0) {
-            drawLineEx(static_cast<int>(measureLineX), measureLineY, static_cast<int>(measureLineX),
-                       ctr.getHeight(), measureLineWidth, ctr.bgMeasure,
-                       255 * measureLineOpacityRatio * line_ratio);
-            last_line_column = static_cast<int>(measureLineX);
+            // voronoi lines invert what is under them
+            const bool inverted = displayMode == DISPLAY_VORONOI;
+            const colorRGB under = inverted ? ctr.get_cell_color() : ctr.bgColor;
+            const colorRGB line = inverted ? colorRGB(255 - under.r, 255 - under.g, 255 - under.b) : ctr.bgMeasure;
+            const double line_x = is_scroll_smooth() ? measureLineX : trunc(measureLineX);
+            draw_column_smooth(line_x - 1, measureLineY, ctr.getHeight() - measureLineY, line,
+                               255 * measureLineOpacityRatio * line_ratio, under);
+            last_line_column = find_column(stream.measureMap[i].getLocation());
           }
         }
 
@@ -521,7 +532,8 @@ int main(int argc, char* argv[]) {
             }
 
             int measureTextY = ctr.menuHeight + 4 + (ctr.renderSheet ? ctr.barHeight : 0);
-            drawTextEx(to_string(i + 1), measureLineX + 4, measureTextY, ctr.bgColor2, measureLineTextAlpha);
+            const double number_x = is_scroll_smooth() ? measureLineX + 4 : trunc(measureLineX + 4);
+            draw_text_smooth(to_string(i + 1), number_x, measureTextY, ctr.bgColor2, measureLineTextAlpha);
           }
         }
       }
@@ -562,9 +574,10 @@ int main(int argc, char* argv[]) {
     }
 
     const bool shadow = ctr.option.get(OPTION::SHADOW) && displayMode != DISPLAY_VORONOI;
-    // the other modes only draw upright rectangles, or smooth their own edges
-    const bool smooth_edges = ctr.option.get(OPTION::SMOOTH_EDGES) &&
-                              any_of(displayMode, DISPLAY_LINE, DISPLAY_PULSE, DISPLAY_BALL, DISPLAY_LOOP);
+    // voronoi dots smooth their own edges
+    const bool smooth_edges = ctr.option.get(OPTION::SMOOTH_EDGES) && displayMode != DISPLAY_VORONOI;
+    ctr.note_layer.smooth = smooth_edges && ctr.note_layer.sample_id != 0;
+    const bool use_fxaa = smooth_edges && !ctr.note_layer.smooth;
     const bool use_layer = shadow || smooth_edges || ctr.option.get(OPTION::GLOW);
     if (use_layer) {
       ctr.pushTextureMode("FB_NOTES", &ctr.note_layer);
@@ -586,6 +599,16 @@ int main(int argc, char* argv[]) {
         note_ranges = find_near_notes(note_margin);
       }
     }
+
+    // sides can fall inside a pixel, while the top and bottom stay sharp
+    const auto draw_bar = [&](float x, float y, float w, float h, const colorRGB& col) {
+      if (!ctr.note_layer.smooth) {
+        drawRectangle(floor(x), y, ceil(w), h, col);
+        return;
+      }
+      const float top = round(y);
+      drawRectangle(x, top, max(w, 1.0f), round(y + h) - top, col);
+    };
 
     // note rendering
     for (const auto& [first, last] : note_ranges) {
@@ -640,7 +663,7 @@ int main(int argc, char* argv[]) {
               ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
             }
 
-            drawRectangle(floor(cX), cY, ceil(cW), cH, col);
+            draw_bar(cX, cY, cW, cH, col);
           } break;
           case DISPLAY_VORONOI:
             // the dots, hovering and particles were all worked out with the cells, the dots just go over the
@@ -962,7 +985,7 @@ int main(int argc, char* argv[]) {
                 ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
               }
 
-              drawRectangle(cX, cY, cW, cH, col);
+              draw_bar(cX, cY, cW, cH, col);
             }
             break;
         }
@@ -1025,6 +1048,7 @@ int main(int argc, char* argv[]) {
 
     if (use_layer) {
       ctr.popTextureMode();
+      ctr.gfx.resolve(ctr.note_layer);
 
       if (shadow) {
         ctr.beginShaderMode("SH_SHADOW");
@@ -1038,11 +1062,11 @@ int main(int argc, char* argv[]) {
       ctr.glow.render(ctr.find_glow(displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor));
 
       ctr.gfx.begin_premultiplied_blend();
-      if (smooth_edges) {
+      if (use_fxaa) {
         ctr.beginShaderMode("SH_FXAA");
       }
       draw_target(ctr.note_layer, {0, 0});
-      if (smooth_edges) {
+      if (use_fxaa) {
         ctr.endShaderMode();
       }
       ctr.gfx.end_blend();

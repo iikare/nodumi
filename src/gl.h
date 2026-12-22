@@ -11,6 +11,7 @@
   X(PFNGLBINDTEXTUREPROC, glBindTexture)                         \
   X(PFNGLBINDVERTEXARRAYPROC, glBindVertexArray)                 \
   X(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate)             \
+  X(PFNGLBINDRENDERBUFFERPROC, glBindRenderbuffer)               \
   X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer)                 \
   X(PFNGLBUFFERDATAPROC, glBufferData)                           \
   X(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus)   \
@@ -23,6 +24,7 @@
   X(PFNGLDELETEBUFFERSPROC, glDeleteBuffers)                     \
   X(PFNGLDELETEFRAMEBUFFERSPROC, glDeleteFramebuffers)           \
   X(PFNGLDELETEPROGRAMPROC, glDeleteProgram)                     \
+  X(PFNGLDELETERENDERBUFFERSPROC, glDeleteRenderbuffers)         \
   X(PFNGLDELETESHADERPROC, glDeleteShader)                       \
   X(PFNGLDELETETEXTURESPROC, glDeleteTextures)                   \
   X(PFNGLDELETEVERTEXARRAYSPROC, glDeleteVertexArrays)           \
@@ -30,9 +32,11 @@
   X(PFNGLDRAWELEMENTSPROC, glDrawElements)                       \
   X(PFNGLENABLEPROC, glEnable)                                   \
   X(PFNGLENABLEVERTEXATTRIBARRAYPROC, glEnableVertexAttribArray) \
+  X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, glFramebufferRenderbuffer) \
   X(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D)       \
   X(PFNGLGENBUFFERSPROC, glGenBuffers)                           \
   X(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers)                 \
+  X(PFNGLGENRENDERBUFFERSPROC, glGenRenderbuffers)               \
   X(PFNGLGENTEXTURESPROC, glGenTextures)                         \
   X(PFNGLGENVERTEXARRAYSPROC, glGenVertexArrays)                 \
   X(PFNGLGETINTEGERVPROC, glGetIntegerv)                         \
@@ -46,6 +50,7 @@
   X(PFNGLMAPBUFFERRANGEPROC, glMapBufferRange)                   \
   X(PFNGLREADPIXELSPROC, glReadPixels)                           \
   X(PFNGLUNMAPBUFFERPROC, glUnmapBuffer)                         \
+  X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, glRenderbufferStorageMultisample) \
   X(PFNGLSCISSORPROC, glScissor)                                 \
   X(PFNGLSHADERSOURCEPROC, glShaderSource)                       \
   X(PFNGLTEXIMAGE2DPROC, glTexImage2D)                           \

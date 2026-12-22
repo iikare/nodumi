@@ -19,7 +19,7 @@ class voronoiController {
   // later note on the same pixel replaces the earlier one, as its dot is drawn over it and two sites in one
   // spot would turn their whole cell into border, and returns the site's index
   void clear_sites();
-  int add_site(float x, float y, const colorRGB& col);
+  int add_site(float x, float y, int column, const colorRGB& col);
 
   // adds a note's dot, centered on the site add_site gave back for it
   // light as in gfx_controller::set_light
