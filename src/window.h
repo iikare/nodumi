@@ -49,9 +49,9 @@ class window_controller {
   int get_hidden_rows() const { return hidden_rows; }
   void set_cursor(SDL_SystemCursor shape);
 
-  // how much one notch zooms the notes
-  static constexpr double notch_scale = 4 / 3.0;
-  static constexpr double fine_notch_scale = 10 / 9.0;
+  // how much one notch zooms the notes; 2 notches or 6 fine ones double it, which keeps scrolling even
+  static constexpr double notch_scale = 1.4142135623730951;
+  static constexpr double fine_notch_scale = 1.122462048309373;
 
   bool should_close() const { return close_requested; }
   bool is_resized() const { return resized; }

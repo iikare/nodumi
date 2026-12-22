@@ -45,7 +45,8 @@ int main(int argc, char* argv[]) {
   // program-wide variables
 
   // scaling settings, zoom in pixels per time unit
-  double note_zoom = 0.125 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+  // one pixel per frame at 60 FPS, so measure lines move evenly
+  double note_zoom = 0.12 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
   // cells are harder to follow than notes
   double voronoi_zoom = note_zoom / 2;
   // song time passed per second an arrow key is held
@@ -114,6 +115,9 @@ int main(int argc, char* argv[]) {
                                   static_cast<double>(value - MIN_NOTE_IDX + 3) / (NOTE_RANGE + 4));
   };
 
+  const auto find_notch = [](bool fine) {
+    return fine ? window_controller::fine_notch_scale : window_controller::notch_scale;
+  };
   // zoom as shown, in pixels per 1 / ZOOM_TPS seconds
   const auto shown_zoom = [&]() { return find_zoom() * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
 
@@ -458,7 +462,10 @@ int main(int argc, char* argv[]) {
           break;
         }
         // whole pixels keep the color of lines constant and numbers sharp while notes scroll between pixels
-        const int line_column = ctr.option.get(OPTION::SMOOTH_EDGES) ? lround(measureLineX) : measureLineX;
+        // lines are often exactly between two pixels at half a pixel per frame, where rounding would flicker
+        constexpr double tie_offset = 0.1;
+        const int line_column =
+            ctr.option.get(OPTION::SMOOTH_EDGES) ? lround(measureLineX - tie_offset) : measureLineX;
         double line_ratio = 1.0;
         if (i && i + 1 < stream.measureMap.size()) {
           double m_space = convertSSX(stream.measureMap[i + 1].getLocation()) - measureLineX;
@@ -1372,22 +1379,21 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::NAV_ZOOM_WHEEL: {
         const bool fine = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
-        const double notch = fine ? window_controller::fine_notch_scale : window_controller::notch_scale;
         const float wheel = ctr.window.get_wheel();
         // same limits as with the keys
         if (wheel > 0 ? shown_zoom() < 1.2 : shown_zoom() > 0.00001) {
-          find_zoom() *= pow(notch, wheel);
+          find_zoom() *= pow(find_notch(fine), wheel);
         }
         break;
       }
       case ACTION::NAV_ZOOM_IN:
         if (shown_zoom() > 0.00001) {
-          find_zoom() *= (ctr.pendingActionValue ? 0.9 : 0.75);
+          find_zoom() /= find_notch(ctr.pendingActionValue);
         }
         break;
       case ACTION::NAV_ZOOM_OUT:
         if (shown_zoom() < 1.2) {
-          find_zoom() *= 1.0 / (ctr.pendingActionValue ? 0.9 : 0.75);
+          find_zoom() *= find_notch(ctr.pendingActionValue);
         }
         break;
       case ACTION::NAV_HOME:
