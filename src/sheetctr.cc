@@ -513,20 +513,21 @@ int sheetController::find_next_struck(int idx) const {
   const midi& stream = ctr.getStream();
   const note& n = stream.notes[idx];
   int next = -1;
-  for (int m = std::max(0, n.measure); m <= n.measure + 1 && m < static_cast<int>(stream.measureMap.size()); ++m) {
-    for (int j : stream.measureMap[m].notes) {
-      const note& o = stream.notes[j];
-      if (o.track == n.track && o.x > n.x + grace_min_lead && std::abs(o.y - n.y) <= 12 &&
-          (next < 0 || o.x < stream.notes[next].x)) {
-        next = j;
-      }
+  for (int j = idx + 1; j < static_cast<int>(stream.notes.size()); ++j) {
+    const note& o = stream.notes[j];
+    if (o.x < n.x || o.x > n.x + grace_max_lead) {
+      break;
+    }
+    if (o.track == n.track && o.x > n.x + grace_min_lead && std::abs(o.y - n.y) <= 12) {
+      next = j;
+      break;
     }
   }
   if (next < 0) {
     return -1;
   }
   const note& o = stream.notes[next];
-  return o.x - (n.x + n.duration) <= grace_join && o.x - n.x <= grace_max_lead ? next : -1;
+  return o.x - (n.x + n.duration) <= grace_join ? next : -1;
 }
 
 int sheetController::find_prev_struck(int idx) const {
@@ -534,13 +535,13 @@ int sheetController::find_prev_struck(int idx) const {
   const midi& stream = ctr.getStream();
   const note& n = stream.notes[idx];
   int prev = -1;
-  for (int m = std::max(0, n.measure - 1); m <= n.measure && m < static_cast<int>(stream.measureMap.size()); ++m) {
-    for (int j : stream.measureMap[m].notes) {
-      const note& o = stream.notes[j];
-      if (o.track == n.track && o.x < n.x - grace_min_lead && std::abs(o.y - n.y) <= 12 &&
-          (prev < 0 || o.x > stream.notes[prev].x)) {
-        prev = j;
-      }
+  for (int j = idx - 1; j >= 0; --j) {
+    const note& o = stream.notes[j];
+    if (o.x > n.x || (prev >= 0 ? o.x < stream.notes[prev].x : o.x < n.x - grace_max_lead)) {
+      break;
+    }
+    if (o.track == n.track && o.x < n.x - grace_min_lead && std::abs(o.y - n.y) <= 12) {
+      prev = j;
     }
   }
   return prev >= 0 && find_next_struck(prev) == idx ? prev : -1;
@@ -794,8 +795,8 @@ void sheetController::find_clefs(midi& stream) {
 }
 
 double sheetController::find_64th_time(const midi& stream, const measureController& measure) const {
-  if (measure.duration > 0) {
-    return measure.duration / find_measure_count(stream, measure);
+  if (!measure.beats.empty()) {
+    return (measure.beats.back() - measure.beats.front()) / find_measure_count(stream, measure);
   }
   const double tempo = std::max(1, stream.getTempo(measure.getLocation()));
   return 60.0 / tempo / 16 * UNIT_TPS;

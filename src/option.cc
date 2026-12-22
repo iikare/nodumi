@@ -34,6 +34,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
   opts[static_cast<int>(OPTION::GLOW)] = false;
   opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
+  opts[static_cast<int>(OPTION::FOLLOW_TEMPO)] = true;
 }
 
 void optionController::invert(OPTION opt) {
@@ -55,6 +56,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
     case OPTION::GPU_ENCODER:
+    case OPTION::FOLLOW_TEMPO:
       set(opt, !get(opt));
       break;
     default:
@@ -131,6 +133,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
     case OPTION::GPU_ENCODER:
+    case OPTION::FOLLOW_TEMPO:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();

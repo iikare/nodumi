@@ -232,6 +232,7 @@ enum class OPTION {
   SMOOTH_EDGES,
   GLOW,
   GPU_ENCODER,
+  FOLLOW_TEMPO,
   NONE
 };
 

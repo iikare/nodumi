@@ -89,6 +89,7 @@
                         {"PREF_P3",                             "Image"}, \
                         {"PREF_TRACK_DIVIDE_LIVE",              "Adaptive Track Division (live)"}, \
                         {"PREF_TRACK_DIVIDE_MIDI",              "Adaptive Track Division (file)"}, \
+                        {"PREF_FOLLOW_TEMPO",                   "Follow Tempo (live)"}, \
                         {"PREF_HAND_RANGE",                     "Custom Hand Range"}, \
                         {"PREF_USE_LSTM",                       "Use Neural Classifier"}, \
                         {"PREF_QUANTIZE",                       "Quantization Threshold"}, \

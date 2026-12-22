@@ -41,10 +41,6 @@ class measureController {
   void clear();
 
   double getLocation() const { return location; }
-  void set_length(double time, int ticks) {
-    duration = time;
-    tickLength = ticks;
-  }
   int getNumber() const { return number; }
   int getTick() const { return tick; }
   int getTickLen() const { return tickLength; }
@@ -65,8 +61,8 @@ class measureController {
   vector<tuplet> tuplets;
   std::array<int, 2> clefs = {CLEF_TREBLE, CLEF_BASS};  // of each stave
 
-  // seconds times UNIT_TPS, only for live measures
-  double duration = 0;
+  // when each beat starts and the last ends, in seconds times UNIT_TPS, only for live measures
+  vector<double> beats;
 
   // transient qualities not present in measure itself
   timeSig currentTime;

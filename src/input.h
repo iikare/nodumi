@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "../dpd/rtmidi/RtMidi.h"
+#include "beat.h"
 #include "classifier.h"
 #include "log.h"
 #include "midi.h"
@@ -34,6 +35,7 @@ class midiInput {
   vector<int> classify_file(const vector<note>& notes);
 
   int findKeySig() const;
+  int find_tempo() const;
 
   int getNoteCount() { return noteCount; }
   vector<string> getPorts();
@@ -54,7 +56,10 @@ class midiInput {
 
   // the measures around the present are set out again each frame until they can't change anymore
   void set_out_measures();
-  void add_measure(double location);
+  void add_measure(const vector<double>& beats);
+  void add_measures(double until);
+  void follow_tempo();
+  void end_rest();
   int find_next_key() const;
   double find_tick(double x) const;
   bool use_classifier();
@@ -75,7 +80,11 @@ class midiInput {
   double frame_begin = 0;  // time at the start of the frame
   int open_measure = 0;    // the first measure that can still change
   int open_note = 0;       // and its first note
+  vector<int> open_ties;   // and those held into that measure
   vector<int> measure_keys;
+  static constexpr int measure_beats = 4;
+  beat_tracker tracker;
+  bool resting = false;  // whether the last measure lasts until the next note
   bool notes_changed = false;
   string port_name;
   vector<int> port_map;  // menu position to midi port, leaving out this app's own output
