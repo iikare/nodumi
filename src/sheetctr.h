@@ -220,6 +220,7 @@ class sheetController {
   double find_64th_time(const midi& stream, const measureController& measure) const;
   double find_overhang(const midi& stream, const measureController& measure) const;
   int find_hand(const note& n) const;
+  void cut_held_notes(midi& stream, const vector<int>& tied, int first_note) const;
   void place_onsets(measureController& measure, vector<note_onset>& onsets) const;
   int fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
               int end, double real_end) const;
@@ -236,8 +237,8 @@ class sheetController {
   bool is_under_line(const sheetMeasure& dm, int first, int last, int part) const;
   float find_stem_edge(const sheetMeasure& dm, int first, int last, int part, bool top) const;
   bool starts_moved(const sheetMeasure& dm, int stave) const;
-  int find_value_count(double count, int type) const;
-  int find_raw_value_count(double count, int type) const;
+  int find_value_count(double count) const;
+  int find_raw_value_count(double count) const;
   void find_rolls(vector<note_onset>& onsets) const;
   bool is_grace_length(int idx) const;
   int find_next_struck(int idx) const;
@@ -401,6 +402,7 @@ class sheetController {
   static constexpr float tie_end_width = 0.5f;
   static constexpr int tie_tolerance = 2;  // overhang in 64ths that is clipped instead of tied
   static constexpr double legato_overlap = 0.08 * UNIT_TPS;  // and in played music
+  static constexpr double held_ratio = 1.4;  // least length of a held note against the time to the next
   static constexpr double value_tolerance = 0.125;  // relative error allowed when snapping to one value
   static constexpr float natural_scale = 26.0f;  // width of a quarter note when nothing is stretched
   static constexpr float max_scale = natural_scale * 1.75f;  // stretch limit, so short pages stay ragged

@@ -312,8 +312,8 @@ int sheetController::find_note_begin(const midi& stream, const measureController
   return std::clamp(pos, 0, (find_measure_count(stream, measure) - 1) / grid * grid);
 }
 
-int sheetController::find_value_count(double count, int type) const {
-  const int value = find_raw_value_count(count, type);
+int sheetController::find_value_count(double count) const {
+  const int value = find_raw_value_count(count);
   if (!is_quantized()) {
     return value;
   }
@@ -322,12 +322,14 @@ int sheetController::find_value_count(double count, int type) const {
   return std::max(grid, static_cast<int>(std::lround(static_cast<double>(value) / grid)) * grid);
 }
 
-int sheetController::find_raw_value_count(double count, int type) const {
+int sheetController::find_raw_value_count(double count) const {
   const auto value_count = [](int value) { return note_units[value] / unit_64th; };
 
-  // very short notes keep their rounded-up value
-  if (count <= value_count(NOTE_16_DOT)) {
-    return value_count(std::clamp(type, static_cast<int>(NOTE_16_DOT), static_cast<int>(NOTE_64)));
+  // very short notes are rounded up
+  for (int value = NOTE_64; value >= NOTE_16_DOT; --value) {
+    if (count <= value_count(value)) {
+      return value_count(value);
+    }
   }
 
   // a close single value absorbs shortened or overlapping performed notes
@@ -499,7 +501,7 @@ int sheetController::find_note_end(const midi& stream, const note& n) const {
   }
   const measureController& measure = stream.measureMap[n.measure];
   return count_64ths(stream, measure.getTick()) + find_note_begin(stream, measure, n) +
-         find_value_count(to_64ths(stream, n.tickDuration), n.type);
+         find_value_count(to_64ths(stream, n.written_ticks));
 }
 
 bool sheetController::is_grace_length(int idx) const {
@@ -841,6 +843,8 @@ void sheetController::link_measures(midi& stream, int first_measure, int first_n
     }
   }
 
+  cut_held_notes(stream, measures[first_measure].tie_in_notes, first_note);
+
   const int note_count = stream.notes.size();
   int at = first_measure;
   for (int i = first_note; i < note_count; ++i) {
@@ -870,7 +874,7 @@ void sheetController::link_measures(midi& stream, int first_measure, int first_n
 
   const auto link = [&](const note& n, int from) {
     const int end = find_note_end(stream, n);
-    const double played_end = to_64ths(stream, n.tick + n.tickDuration);
+    const double played_end = to_64ths(stream, n.tick + n.written_ticks);
     for (int m = from; m + 1 < count; ++m) {
       // slight overhang from legato playing is clipped instead of tied
       const int bar_end = count_64ths(stream, measures[m].getTick() + measures[m].getTickLen());
@@ -900,6 +904,145 @@ int sheetController::find_hand(const note& n) const {
   }
   constexpr int middle_c = 60;
   return n.y >= middle_c ? 0 : 1;
+}
+
+void sheetController::cut_held_notes(midi& stream, const vector<int>& tied, int first_note) const {
+  // a hand holding down the notes of a figure is written as its lowest or highest line held and the other
+  // notes each until the next, starting with the notes tied into the first ones
+  auto& notes = stream.notes;
+  const int count = notes.size();
+  for (int i = first_note; i < count; ++i) {
+    notes[i].written_ticks = notes[i].tickDuration;
+  }
+  for (int i : tied) {
+    notes[i].written_ticks = notes[i].tickDuration;
+  }
+  if (!is_played()) {
+    return;
+  }
+
+  struct held_note {
+    int idx;
+    int strike;
+    int next_tick;  // where the next strike is, or -1
+    double next_x;
+    bool can_be_low;
+    bool can_be_high;
+  };
+  struct strike_info {
+    int number = 0;
+    int tick = 0;
+    double begin = 0;
+    double last = 0;
+    int top = 0;
+  };
+  std::array<vector<held_note>, 2> held;
+  std::array<strike_info, 2> strikes;
+
+  const auto cut = [&](const held_note& h, int tick) {
+    note& n = notes[h.idx];
+    if (h.idx >= first_note || std::ranges::find(tied, h.idx) != tied.end()) {
+      n.written_ticks = std::clamp(tick - n.tick, 1, n.tickDuration);
+    }
+  };
+  // one held little longer than the time to the next is only played legato
+  const auto release = [&](const held_note& h) {
+    const note& n = notes[h.idx];
+    if (h.next_tick >= 0 && n.duration < held_ratio * (h.next_x - n.x)) {
+      cut(h, h.next_tick);
+    }
+  };
+
+  int first = first_note;
+  for (int i : tied) {
+    first = std::min(first, i);
+  }
+  for (int i = first; i < count; ++i) {
+    const note& n = notes[i];
+    const int hand = find_hand(n);
+    vector<held_note>& all = held[hand];
+    strike_info& strike = strikes[hand];
+    const auto rings = [&](const held_note& h) {
+      return h.strike != strike.number || notes[h.idx].x + notes[h.idx].duration >= n.x + roll_hold;
+    };
+    const bool together = n.x - strike.last <= chord_spread;
+    const bool rolled = n.x - strike.last <= roll_step && n.x - strike.begin <= roll_span &&
+                        n.y > strike.top && std::ranges::all_of(all, rings);
+    if (strike.number == 0 || (!together && !rolled)) {
+      strike = {strike.number + 1, n.tick, n.x, n.x, n.y};
+      std::erase_if(all, [&](const held_note& h) {
+        const bool ended = notes[h.idx].x + notes[h.idx].duration <= n.x + legato_overlap;
+        if (ended) {
+          release(h);
+        }
+        return ended;
+      });
+      for (held_note& h : all) {
+        if (h.next_tick < 0) {
+          h.next_tick = n.tick;
+          h.next_x = n.x;
+        }
+      }
+    }
+    strike.last = n.x;
+    strike.top = std::max(strike.top, n.y);
+
+    // a note played above one leaves it only the lowest line and one below only the highest, unless a note
+    // from before has that already
+    for (held_note& h : all) {
+      if (h.strike != strike.number) {
+        h.can_be_low = h.can_be_low && n.y > notes[h.idx].y;
+        h.can_be_high = h.can_be_high && n.y < notes[h.idx].y;
+      }
+    }
+    const auto is_older = [&](const held_note& a, const held_note& b) { return a.strike < b.strike; };
+    const auto has_line = [&](const held_note& h) {
+      if (h.strike == strike.number) {
+        return true;
+      }
+      const auto takes = [&](bool low) {
+        return std::ranges::any_of(all, [&](const held_note& o) {
+          return is_older(o, h) && (low ? notes[o.idx].y < notes[h.idx].y : notes[o.idx].y > notes[h.idx].y);
+        });
+      };
+      return (h.can_be_low && !takes(true)) || (h.can_be_high && !takes(false));
+    };
+    for (unsigned int k = 0; k < all.size();) {
+      if (has_line(all[k])) {
+        ++k;
+        continue;
+      }
+      cut(all[k], strike.tick);
+      all.erase(all.begin() + k);
+      k = 0;
+    }
+
+    // a note between two held lines takes the place of the later one
+    int below = 0;
+    int above = 0;
+    for (const held_note& h : all) {
+      if (h.strike != strike.number) {
+        int& side = notes[h.idx].y < n.y ? below : above;
+        side = std::max(side, h.strike);
+      }
+    }
+    if (below > 0 && above > 0) {
+      const bool cuts_low = below > above || (below == above && hand == 0);
+      std::erase_if(all, [&](const held_note& h) {
+        const bool is_cut = h.strike != strike.number && (notes[h.idx].y < n.y) == cuts_low;
+        if (is_cut) {
+          cut(h, strike.tick);
+        }
+        return is_cut;
+      });
+    }
+    all.push_back({i, strike.number, -1, 0, true, true});
+  }
+  for (const auto& all : held) {
+    for (const held_note& h : all) {
+      release(h);
+    }
+  }
 }
 
 void sheetController::place_onsets(measureController& measure, vector<note_onset>& onsets) const {
@@ -978,7 +1121,7 @@ int sheetController::fit_end(const measureController& measure, const vector<note
       if (played < t.actual || real_end - t.end() < std::max(part / 2, 2 * unit_64th)) {
         return t.begin + std::clamp(played, first + 1, t.actual) * part;
       }
-      end = t.end() + find_value_count((real_end - t.end()) / unit_64th, NOTE_16) * unit_64th;
+      end = t.end() + find_value_count((real_end - t.end()) / unit_64th) * unit_64th;
       continue;
     }
     if (!t.has_inside(end)) {
@@ -1153,12 +1296,12 @@ void sheetController::build_display_notes(measureController& measure) {
       // the notes of a chord last as if struck with its first, and one continued from another measure until
       // it ends
       const int from = o.lead >= 0 && !o.keeps_length ? stream.notes[o.lead].tick : src.tick;
-      const double played = to_64ths(stream, src.tick + src.tickDuration - from);
+      const double played = to_64ths(stream, src.tick + src.written_ticks - from);
       const double real_end =
-          tie_in ? to_64ths(stream, src.tick + src.tickDuration - measure.getTick()) * unit_64th
+          tie_in ? to_64ths(stream, src.tick + src.written_ticks - measure.getTick()) * unit_64th
                  : begin + played * unit_64th;
       end = tie_in ? (find_note_end(stream, src) - bar_begin) * unit_64th
-                   : begin + find_value_count(played, src.type) * unit_64th;
+                   : begin + find_value_count(played) * unit_64th;
       end = std::min(len, fit_end(measure, onsets, hand, begin, end, real_end));
     }
     // a key played again well before a note's rounded end cuts that note short, on the sixteenth grid if it can

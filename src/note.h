@@ -19,6 +19,7 @@ class note {
     size = 0;
     tick = 0;
     tickDuration = 0;
+    written_ticks = 0;
     track = 0;
     measure = 0;
 
@@ -38,6 +39,7 @@ class note {
   int size;
   int tick;
   int tickDuration;
+  int written_ticks;  // how much of it is written on the sheet
   int track;
   int measure;
   double duration;
