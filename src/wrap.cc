@@ -46,8 +46,12 @@ void emit_quad_strip(const vec2* points, int count, const rgba& color) {
 }
 
 // emit_quad_strip with the edges softened the way draw_aa_strip does the sheet: each rung is pulled in by
-// half the fringe and a one pixel fringe fades out past it, since the render texture has no msaa
+// half the fringe and a one pixel fringe fades out past it, for targets with no msaa
 void emit_smooth_quad_strip(const vec2* points, int count, const rgba& color) {
+  if (ctr.gfx.has_smooth_target()) {
+    emit_quad_strip(points, count, color);
+    return;
+  }
   constexpr int max_rungs = 25;
   constexpr float feather = 1.0f;
   const int rungs = std::min(count / 2, max_rungs);

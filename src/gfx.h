@@ -83,6 +83,8 @@ class gfx_controller {
   void unload_target(render_target& target);
 
   void begin_target(const render_target& target);
+  // whether the current target smooths the edges of what is drawn into it
+  bool has_smooth_target() const { return current_target != nullptr && current_target->smooth; }
   void begin_shader(const shader_program& prog);
   void end_shader();
   // inverts what is under by the drawn color, and keeps the target's alpha
