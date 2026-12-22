@@ -136,8 +136,8 @@ re: clean
 	@$(MAKE) --no-print-directory
 
 f: clean
-	@$(MAKE) rel=a relp=begin torch=y --no-print-directory
-	@$(MAKE) arch=win rel=a relp=end --no-print-directory
+	@$(MAKE) arch=win rel=a relp=begin --no-print-directory
+	@$(MAKE) rel=a relp=end torch=y --no-print-directory
 
 pre:
 	@./tool/generate.sh ON

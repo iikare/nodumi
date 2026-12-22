@@ -1,10 +1,10 @@
 #!/bin/zsh
 
-# SDL3 library cross-compile script
+# cross-compile script
 echo
-read -q "e?cross compile SDL3? (y/n) "
+read -q "sdl?cross compile SDL3? (y/n) "
 echo
-if [[ $e =~ ^[Yy]$ ]]
+if [[ $sdl =~ ^[Yy]$ ]]
 then
   sdldir=./dpd/SDL
   sdlout=./dpd/SDL-win
