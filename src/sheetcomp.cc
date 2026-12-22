@@ -210,6 +210,56 @@ void sheetMeasure::find_voices(int len) {
   }
 }
 
+void sheetMeasure::cut_ties() {
+  // a tied note stops at the next note of its part when that starts inside one of its pieces, unless it goes
+  // on after the measure
+  const auto find_chord = [&](int pos) {
+    return std::ranges::lower_bound(chords, pos, {}, [](const auto& c) { return c.first; });
+  };
+  bool emptied = false;
+  for (auto chord = chords.begin(); chord != chords.end(); ++chord) {
+    for (sheetNote* n : chord->second) {
+      if (!n->tie_out) {
+        continue;
+      }
+      const auto follows = [&](const sheetNote* m) {
+        return !m->tie_in && m->stave == n->stave && m->voice == n->voice;
+      };
+      const auto end = find_chord(chord->first + note_len(n));
+      if (std::none_of(chord + 1, end,
+                       [&](const auto& c) { return std::ranges::any_of(c.second, follows); })) {
+        continue;
+      }
+      vector<sheetNote*> rest;
+      const sheetNote* last = n;
+      while (last != nullptr && last->tie_out) {
+        const auto at = find_chord(last->displayBegin + note_len(last));
+        last = nullptr;
+        if (at != chords.end()) {
+          const auto piece = std::ranges::find(at->second, n->oriNote, &sheetNote::oriNote);
+          if (piece != at->second.end()) {
+            rest.push_back(*piece);
+            last = *piece;
+          }
+        }
+      }
+      if (last == nullptr) {
+        continue;
+      }
+      n->tie_out = false;
+      for (sheetNote* piece : rest) {
+        piece->visible = false;
+        auto& at = find_chord(piece->displayBegin)->second;
+        std::erase(at, piece);
+        emptied = emptied || at.empty();
+      }
+    }
+  }
+  if (emptied) {
+    std::erase_if(chords, [](const auto& c) { return c.second.empty(); });
+  }
+}
+
 void sheetMeasure::close_gaps(int len, bool open, bool played) {
   // a note stopping within a rest of the next one in its part is held until it, when that makes one
   // value, and a played one is written as an eighth or as half the way to the next one at least
@@ -240,26 +290,35 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
     auto in_line = [&](const sheetNote* n) { return n->stave == stave && n->voice == voice; };
 
     int next = open ? -1 : len;
+    int next_tuplet = -1;
     for (int ch = static_cast<int>(chords.size()) - 1; ch >= 0; --ch) {
       const int pos = chords[ch].first;
       bool present = false;
+      int tuplet_here = -1;
       for (sheetNote* n : chords[ch].second) {
         if (!in_line(n)) {
           continue;
         }
         present = true;
+        tuplet_here = max(tuplet_here, n->tuplet);
         const int units = note_len(n);
         if (n->tie_out || pos + units == next) {
           continue;
         }
-        if (n->tuplet >= 0) {
+        // the next note can start inside a tuplet this one lasts through
+        const bool joins = n->tuplet < 0 && next_tuplet >= 0 && pos + units > next &&
+                           pos >= measure->tuplets[next_tuplet].begin;
+        if (n->tuplet >= 0 || joins) {
           // one in a tuplet is only cut short
-          const tuplet& t = measure->tuplets[n->tuplet];
+          const int index = joins ? next_tuplet : n->tuplet;
+          const tuplet& t = measure->tuplets[index];
           const note_value value = find_exact_value(t.to_written(next - pos));
           if (pos + units > next && next <= t.end() && value.type != NOTE_NONE) {
             n->display_type = value.type;
             n->dots = value.dots;
             n->units = next - pos;
+            n->tuplet = index;
+            tuplet_here = index;
           }
           continue;
         }
@@ -268,11 +327,11 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         note_value value = find_exact_value(held);
         // or as long as one value can be
         for (const note_value& v : note_values) {
-          if (value.type == NOTE_NONE && held > units && v.dots <= 1 && v.count * unit_64th < held) {
+          if (value.type == NOTE_NONE && v.dots <= 1 && v.count * unit_64th < held) {
             value = v;
           }
         }
-        if (value.count * unit_64th < min(units, held)) {
+        if (units <= room && value.count * unit_64th < units) {
           continue;
         }
         held = value.count * unit_64th;
@@ -285,6 +344,7 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
       }
       if (present) {
         next = pos;
+        next_tuplet = tuplet_here;
       }
     }
   }

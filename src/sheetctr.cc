@@ -1372,7 +1372,8 @@ void sheetController::build_display_notes(measureController& measure) {
       const bool can_stay = ctr.getLiveState() && !onsets.empty() && is_grace_length(idx);
       if ((leads_here || can_stay) &&
           std::ranges::find(before.displayNotes, idx, &sheetNote::oriNote) == before.displayNotes.end()) {
-        graces.push_back(make_pair(idx, main));
+        graces.push_back(make_pair(
+            idx, leads_here ? main : std::ranges::min_element(onsets, {}, &note_onset::begin)->note));
       }
     }
   }
@@ -1437,12 +1438,12 @@ void sheetController::build_display_notes(measureController& measure) {
       clef_begin[hand] = std::min(clef_begin[hand], o.begin);
     }
   }
-
   for (int hand = STAVE_TREBLE; hand <= STAVE_BASS; ++hand) {
     if (measure.clefs[hand] != measure.last_clefs[hand]) {
       measure.clef_turns[hand] = clef_begin[hand];
     }
   }
+
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
     const note& src = stream.notes[idx];
@@ -1929,6 +1930,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   }
 
   const bool open = ctr.getLiveState() && &measure == &stream.measureMap.back();
+  dm.cut_ties();
   dm.close_gaps(len, open, is_played());
   dm.find_rests(len, open);
 
@@ -2872,8 +2874,6 @@ const measureController* sheetController::find_clef_change(int measure) const {
   return &measures[measure + 1];
 }
 
-bool sheetController::starts_clef(const sheetMeasure& dm, int stave, int ch) const {
-  // the first notes of the stave after its clef changes
 std::array<int, 2> sheetController::find_end_clefs(const sheetMeasure& dm) const {
   // a stave with no notes after its clef changes takes the new one at the barline
   std::array<int, 2> clefs = dm.measure->clefs;
@@ -2887,6 +2887,8 @@ std::array<int, 2> sheetController::find_end_clefs(const sheetMeasure& dm) const
   return clefs;
 }
 
+bool sheetController::starts_clef(const sheetMeasure& dm, int stave, int ch) const {
+  // the first notes of the stave after its clef changes
   const measureController& measure = *dm.measure;
   const int turn = measure.clef_turns[stave];
   const auto is_after = [&](int c) {
@@ -3257,9 +3259,9 @@ void sheetController::drawSheetPage() {
 
     // a new clef goes before the barline
     if (const measureController* next_measure = find_clef_change(m - 1); next_measure != nullptr) {
-      for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
-        if (next_measure->clefs[stave] != dm.measure->last_clefs[stave]) {
       const std::array<int, 2> clefs = find_end_clefs(dm);
+      for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+        if (next_measure->clefs[stave] != clefs[stave]) {
           draw_small_clef(next_measure->clefs[stave], stave, offset);
         }
       }

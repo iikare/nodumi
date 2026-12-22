@@ -174,6 +174,7 @@ class sheetMeasure {
 
   void buildChordMap(deque<sheetNote>& vecNote);
   void find_voices(int len);
+  void cut_ties();
   void close_gaps(int len, bool open, bool played);
   void find_rests(int len, bool open);
   void build_stem_groups(int len);
