@@ -3186,6 +3186,20 @@ void sheetController::drawSheetPage() {
     scale = lo;
   }
 
+  // a measure too long for the page is pressed together
+  float squeeze = 1;
+  const float over = page_width(0) - available;
+  if (over > 0) {
+    float least = 0;
+    for (int m = measureRange.first; m <= measureRange.second; ++m) {
+      for (const auto& cd : displayMeasure[m - 1].s_chordData) {
+        least += cd.min_space;
+      }
+    }
+    squeeze = least > 0 ? std::max(0.0f, 1 - over / least) : 1;
+    scale = 0;
+  }
+
   open_ties.clear();
   drawn_ties.clear();
   head_boxes.clear();
@@ -3241,7 +3255,7 @@ void sheetController::drawSheetPage() {
       if (has_begin || ch == 0) {
         add_playhead_stop(begin, chord_x[ch] + head_width_exact / 2);
       }
-      cursor += std::max(dm.s_chordData[ch].ideal * scale, static_cast<float>(dm.s_chordData[ch].min_space));
+      cursor += std::max(dm.s_chordData[ch].ideal * scale, dm.s_chordData[ch].min_space * squeeze);
     }
     offset = std::lround(cursor);
 
