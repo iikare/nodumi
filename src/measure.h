@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <deque>
 #include <vector>
 
@@ -58,6 +59,7 @@ class measureController {
   // adjustments for sheet rendering, rebuilt from the note lists by the sheet controller
   deque<sheetNote> displayNotes;
   vector<tuplet> tuplets;
+  std::array<int, 2> clefs = {CLEF_TREBLE, CLEF_BASS};  // of each stave
 
   // transient qualities not present in measure itself
   timeSig currentTime;

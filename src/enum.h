@@ -157,6 +157,8 @@ enum keySignatureType {
 
 enum staveType { STAVE_TREBLE, STAVE_BASS, STAVE_NONE };
 
+enum clefType { CLEF_TREBLE, CLEF_BASS };
+
 enum displayDirectionType { DISP_UP, DISP_DOWN, DISP_NONE };
 
 enum flagType { FLAGTYPE_STEM, FLAGTYPE_8, FLAGTYPE_16, FLAGTYPE_32, FLAGTYPE_64, FLAGTYPE_NONE };

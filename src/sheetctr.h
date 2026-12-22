@@ -165,6 +165,8 @@ class sheetController {
   float last_page_width = 0;
   vector<int> live_separator;  // page breaks already settled while playing live
   bool is_performance = false;  // played freely around the beat, not written on it
+  bool two_hands = false;       // each of two tracks holds what one hand plays
+  int upper_track = 1;          // the right hand's
   vector<sheetMeasure> displayMeasure;
 
   // per-frame scratch space, kept to avoid reallocating every frame
@@ -180,6 +182,7 @@ class sheetController {
   vector<measure_label> measure_labels;
   vector<octave_span> octave_spans;
   float staff_end = 0;
+  bool open_end = false;  // the staves run on past the last barline of the page
 
   struct playhead_stop {
     double time;
@@ -199,19 +202,26 @@ class sheetController {
   bool is_quantized() const;
   int find_grid() const;
   void find_performance(const midi& stream);
+  bool is_played() const;
+  void find_tracks(const midi& stream);
+  void find_clefs(midi& stream);
+  bool is_by_hand() const;  // two tracks, one for each stave
   double find_64th_time(const midi& stream, const measureController& measure) const;
   bool is_early(const midi& stream, int measure, const note& n) const;
-  int find_hand(const midi& stream, const note& n) const;
+  int find_hand(const note& n) const;
   void place_onsets(measureController& measure, vector<note_onset>& onsets) const;
   int fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
               int end, double real_end) const;
   void write_note(measureController& measure, const written_note& w) const;
   int find_note_begin(const midi& stream, const measureController& measure, const note& n) const;
   int find_note_end(const midi& stream, const note& n) const;
+  static int find_natural_y(int key);  // staff position of a key, counting a black one with the key under it
+  static int find_clef_shift(int stave, int clef);
+  static bool is_usual_clef(int stave, int clef);
+  int find_line(const measureController& measure, const note& n, int stave) const;
   int find_ledger_count(int sheet_y, int stave) const;
   int find_octave_y(int sheet_y, int stave, int octave) const;
   void find_octaves(sheetMeasure& dm, int stave, int prev, vector<int>& state) const;
-  bool is_moved(const sheetNote* n) const;
   bool is_under_line(const sheetMeasure& dm, int first, int last, int part) const;
   float find_stem_edge(const sheetMeasure& dm, int first, int last, int part, bool top) const;
   bool starts_moved(const sheetMeasure& dm, int stave) const;
@@ -223,6 +233,8 @@ class sheetController {
   int find_prev_struck(int idx) const;
   int find_grace_main(int idx) const;
   void build_display_notes(measureController& measure);
+  void assign_staves_by_pitch(sheetMeasure& dm) const;
+  void assign_staves_by_hand(sheetMeasure& dm) const;
   sheetMeasure layout_measure(measureController& measure, const std::array<bool, 2>& one_voice, int (&crowded)[2]);
   void place_rests(sheetMeasure& dm);
   float find_other_voice_bound(const sheetMeasure& dm, int first, int last, int part, int dir);
@@ -276,7 +288,13 @@ class sheetController {
   void draw_octave_line(const octave_span& span);
 
   void drawTimeSignature(const timeSig& time, int x);
-  void drawKeySignature(const keySig& key, int x);
+  void drawKeySignature(const keySig& key, int x, const std::array<int, 2>& clefs);
+  // draws the signatures at the start of a measure when visible, and finds their width
+  int draw_signatures(const measureController& measure, int x, bool page_start, bool visible);
+  void draw_clefs(const std::array<int, 2>& clefs);
+  void draw_small_clef(int clef, int stave, int x);
+  // the measure after this one when a stave changes clef between them
+  const measureController* find_clef_change(int measure) const;
 
   int getKeyWidth(const keySig& key);
   int getTimeWidth(const timeSig& time);
@@ -287,7 +305,7 @@ class sheetController {
 
   void findKeyData(const keySig& key, int& symbol, int& prevAcc, int& prevType);
   int findTimePartWidth(const int part);
-  int findStaveY(int sheetY, int stave);
+  int findStaveY(int sheetY, int stave) const;
   float findMeasureWidth(int measureNum, bool includeSig = false, float scale = natural_scale);
   pair<int, int> findSheetPageLimit(int measureNum) const;
 
@@ -308,6 +326,7 @@ class sheetController {
 
   // padding for thin "1" doesnt' work on second "1" (i.e. 11, 21, etc)
   // or singular "1"
+  static constexpr int time_one_pad = 2;  // a one stands closer to the digit after it
   static constexpr int timeWidths[10] = {16, 14, 15, 15, 18, 15, 16, 15, 16, 16};
 
   static constexpr int sharpWidths[8] = {0, 10, 21, 30, 42, 54, 64, 75};
@@ -381,6 +400,8 @@ class sheetController {
   static constexpr float rest_clearance = 3.0f;  // between a voice's rest and the other voice's noteheads
   static constexpr int rest_shift_max = 6;       // furthest a rest moves past the other voice, in spaces
   static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices
+  static constexpr int small_clef_width = 19;
+  static constexpr int stray_ledgers = 3;  // ledger lines into the gap that send a note to the other stave
   static constexpr int absorb_top = 1;           // highest sheetY a low treble part may have to move to the bass
   static constexpr int absorb_gap = 8;           // least distance to the treble notes over it, past an octave
   static constexpr int absorb_near = 4;          // and to those just before or after it

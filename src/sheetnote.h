@@ -20,6 +20,7 @@ struct sheetNote {
   bool tie_outside;  // tied around the noteheads rather than between them
   int voice;  // 0 for the upper (or only) voice of the stave, 1 for the lower
   int sheet_y;  // staff position as drawn, an octave nearer the stave under an 8va or 8vb line
+  bool moved;   // under an 8va or 8vb line
   int arpeggio;  // the rolled chord this piece starts, or -1
   int grace_of;  // the note this grace note leads into, drawn small before it, or -1 for a note taking time
   int units;     // how long this piece lasts, in parts of a 64th

@@ -15,7 +15,6 @@ namespace {
 constexpr int fifths_per_step[TONIC_COUNT] = {0, -5, 2,  -3, 4,  -1,
                                               6, 1,  -4, 3,  -2, 5};  // by semitones over a tonic
 constexpr int letter_of_fifth[7] = {0, 4, 1, 5, 2, 6, 3};             // c g d a e b f
-constexpr int letter_semitones[7] = {0, 2, 4, 5, 7, 9, 11};
 
 constexpr int min_fifth = -15;  // f double flat
 constexpr int max_fifth = 19;   // b double sharp

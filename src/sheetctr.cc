@@ -28,67 +28,34 @@ void sheetController::drawTimeSignature(const timeSig& time, int x) {
     drawRing({static_cast<float>(x), static_cast<float>(y)}, 0, 2, {255, 0, 0});
   }
 
-  if (time.getTop() < 0 || time.getTop() > 99 || time.getBottom() < 0 || time.getBottom() > 99) {
-    logW(LL_WARN, "complex time signature detected with meter", time.getTop(), "/", time.getBottom());
-    return;
-  }
-
   x = x + getTimeWidth(timeSig(time.getTop(), time.getBottom(), 0)) / 2;
 
   // the given x-coordinate is the spatial center of the time signature
   // the given y-coordinate is the top line of the upper staff
 
-  auto drawSingleSig = [&](int val, int yOffset) {
-    const int point = SYM_TIME_0 + val;
-    const int halfDist = (getGlyphWidth(point) + 1) / 2;
-
-    drawSymbol(point, fSize, x - halfDist, y + yOffset, col);
-  };
-  auto drawDoubleSig = [&](int val, int yOffset) {
-    int padding = 0;
-
-    int numL = val / 10;
-    int numR = val % 10;
-
-    if (numL == 1) {
-      padding = -2;
+  const auto draw_number = [&](int number, int y_offset) {
+    const string digits = std::to_string(number);
+    const auto find_symbol = [](char digit) { return SYM_TIME_0 + digit - '0'; };
+    const bool narrow = digits.size() > 1 && digits[0] == '1';
+    int width = digits.size() > 1 ? 0 : 1;
+    for (char digit : digits) {
+      width += getGlyphWidth(find_symbol(digit));
     }
-
-    const int pointL = SYM_TIME_0 + numL;
-    const int widthL = getGlyphWidth(pointL);
-    const int pointR = SYM_TIME_0 + numR;
-    const int widthR = getGlyphWidth(pointR);
-
-    const int leftPos = x - (padding + widthL + widthR) / 2;
-    const int rightPos = leftPos + widthL + padding;
-
-    drawSymbol(pointL, fSize, leftPos, y + yOffset, col);
-
-    drawSymbol(pointR, fSize, rightPos, y + yOffset, col);
+    int left = x - (width - (narrow ? time_one_pad : 0)) / 2;
+    for (unsigned int i = 0; i < digits.size(); ++i) {
+      drawSymbol(find_symbol(digits[i]), fSize, left, y + y_offset, col);
+      left += getGlyphWidth(find_symbol(digits[i])) - (i == 0 && narrow ? time_one_pad : 0);
+    }
   };
 
-  if (time.getTop() > 9) {  // two-digit top
-    drawDoubleSig(time.getTop(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin - ctr.barWidth * 2 + 1);
-    drawDoubleSig(time.getTop(),
-                  (ctr.sheetHeight - 200) / 2 - ctr.barMargin + ctr.barSpacing - ctr.barWidth * 2 + 1);
-  }
-  else {
-    drawSingleSig(time.getTop(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin - ctr.barWidth * 2 + 1);
-    drawSingleSig(time.getTop(),
-                  (ctr.sheetHeight - 200) / 2 - ctr.barMargin + ctr.barSpacing - ctr.barWidth * 2 + 1);
-  }
-
-  if (time.getBottom() > 9) {  // two-digit bottom
-    drawDoubleSig(time.getBottom(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin + 1);
-    drawDoubleSig(time.getBottom(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin + ctr.barSpacing + 1);
-  }
-  else {
-    drawSingleSig(time.getBottom(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin + 1);
-    drawSingleSig(time.getBottom(), (ctr.sheetHeight - 200) / 2 - ctr.barMargin + ctr.barSpacing + 1);
+  const int bottom_y = (ctr.sheetHeight - 200) / 2 - ctr.barMargin + 1;
+  for (int stave_y : {0, static_cast<int>(ctr.barSpacing)}) {
+    draw_number(time.getTop(), bottom_y + stave_y - ctr.barWidth * 2);
+    draw_number(time.getBottom(), bottom_y + stave_y);
   }
 }
 
-void sheetController::drawKeySignature(const keySig& key, int x) {
+void sheetController::drawKeySignature(const keySig& key, int x, const std::array<int, 2>& clefs) {
   const int y = ctr.barMargin + ctr.barWidth * 2;
   const colorRGB col = ctr.bgSheetNote;
 
@@ -146,12 +113,17 @@ void sheetController::drawKeySignature(const keySig& key, int x) {
     // logQ(getGlyphWidth(symbol) + index*accConstSpacing+accSpacing[index]);
 
     const int key_x = x + index * accConstSpacing + accSpacing[index];
-    const float treble_y = y - ctr.barSpacing + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index];
+    // everything sits a line lower in bass clef
+    const auto find_y = [&](int stave) {
+      return y + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index] -
+             (stave == STAVE_TREBLE ? ctr.barSpacing : 0) +
+             (clefs[stave] == CLEF_BASS ? ctr.barWidth + 1 : 0);
+    };
+    const float treble_y = find_y(STAVE_TREBLE);
     drawSymbol(symbol, fSize, key_x, treble_y, col);
     add_obstacle(key_x, key_x + getSymbolWidth(symbol), treble_y + glyph_baseline - find_acc_height(symbol),
                  treble_y + glyph_baseline + find_acc_depth(symbol));
-    drawSymbol(symbol, fSize, x + index * accConstSpacing + accSpacing[index],
-               y + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index] + 1 + ctr.barWidth, col);
+    drawSymbol(symbol, fSize, key_x, find_y(STAVE_BASS), col);
   };
 
   int drawLimit = symbol == SYM_ACC_NATURAL ? prevAcc : key.getSize();
@@ -161,7 +133,7 @@ void sheetController::drawKeySignature(const keySig& key, int x) {
   }
 }
 
-int sheetController::findStaveY(int sheetY, int stave) {
+int sheetController::findStaveY(int sheetY, int stave) const {
   if (stave == STAVE_TREBLE) {
     return ctr.barMargin + ctr.barWidth * 7 - ctr.barWidth / 2 * sheetY;
   }
@@ -210,17 +182,12 @@ int sheetController::getTimeWidth(const timeSig& time) {
 }
 
 int sheetController::findTimePartWidth(const int part) {
-  // error checking already done earlier
-  if (part < 10) {
-    return timeWidths[part];
+  const string digits = std::to_string(part);
+  int width = digits.size() > 1 && digits[0] == '1' ? -time_one_pad : 0;
+  for (char digit : digits) {
+    width += timeWidths[digit - '0'];
   }
-
-  // account for shortening of "1" glyph in range 10-19
-  if (part / 10 == 1) {
-    return timeWidths[part / 10] - 2 + timeWidths[part % 10];
-  }
-
-  return timeWidths[part / 10] + timeWidths[part % 10];
+  return width;
 }
 
 void sheetController::findKeyData(const keySig& key, int& symbol, int& prevAcc, int& prevType) {
@@ -386,6 +353,24 @@ int sheetController::find_raw_value_count(double count, int type) const {
   return std::max(sixteenth, static_cast<int>(std::lround(count / sixteenth)) * sixteenth);
 }
 
+int sheetController::find_natural_y(int key) {
+  constexpr int steps[TONIC_COUNT] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6};
+  return (key / TONIC_COUNT - 5) * 7 + steps[key % TONIC_COUNT];
+}
+
+int sheetController::find_clef_shift(int stave, int clef) {
+  if (stave == STAVE_TREBLE) {
+    return clef == CLEF_TREBLE ? 0 : 12;
+  }
+  return clef == CLEF_BASS ? 0 : -12;
+}
+
+bool sheetController::is_usual_clef(int stave, int clef) { return find_clef_shift(stave, clef) == 0; }
+
+int sheetController::find_line(const measureController& measure, const note& n, int stave) const {
+  return n.sheetY + find_clef_shift(stave, measure.clefs[stave]);
+}
+
 int sheetController::find_ledger_count(int sheet_y, int stave) const {
   const int top = stave == STAVE_TREBLE ? 10 : -2;
   const int bottom = stave == STAVE_TREBLE ? 2 : -10;
@@ -420,7 +405,9 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       }
     }
   }
-  const float crowded = tracks.size() > 2 ? octave_far_cost : 0.0f;
+  // neither does one in the other stave's clef
+  const float crowded =
+      tracks.size() > 2 || !is_usual_clef(stave, dm.measure->clefs[stave]) ? octave_far_cost : 0.0f;
   for (int ch = 0; ch < count; ++ch) {
     const auto& c = dm.chords[ch].second;
     for (unsigned int i = 0; i < c.size(); ++i) {
@@ -440,8 +427,9 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         }
       }
 
-      const int sheet_y = stream.notes[n->oriNote].sheetY;
-      if (i > 0 && c[i - 1]->stave == stave && stream.notes[c[i - 1]->oriNote].sheetY == sheet_y) {
+      const int sheet_y = find_line(*dm.measure, stream.notes[n->oriNote], stave);
+      if (i > 0 && c[i - 1]->stave == stave &&
+          find_line(*dm.measure, stream.notes[c[i - 1]->oriNote], stave) == sheet_y) {
         continue;
       }
       const int moved = find_octave_y(sheet_y, stave, 1);
@@ -689,7 +677,120 @@ void sheetController::find_performance(const midi& stream) {
         places, [&](double place) { return std::abs(at - std::round(at / place) * place) <= error; });
     ++checked;
   }
-  is_performance = ctr.getLiveState() || fitting < least_fitting * checked;
+  is_performance = fitting < least_fitting * checked;
+}
+
+bool sheetController::is_played() const { return ctr.getLiveState() || is_performance; }
+
+void sheetController::find_tracks(const midi& stream) {
+  // two tracks are two hands when few of their chords are too wide for one
+  constexpr double widest = 17;  // semitones
+  constexpr double most_wide = 0.1;
+  struct chord {
+    double begin = std::numeric_limits<double>::lowest();
+    int low = 0;
+    int high = 0;
+  };
+  two_hands = stream.getTrackCount() == 2;
+  if (!two_hands) {
+    return;
+  }
+  double pitch[2] = {0, 0};
+  int count[2] = {0, 0};
+  for (int track = 0; track < 2; ++track) {
+    int chords = 0;
+    int wide = 0;
+    chord last;
+    const auto close = [&]() {
+      chords += last.high > last.low;
+      wide += last.high - last.low > widest;
+    };
+    for (const note& n : stream.notes) {
+      if (n.track != track) {
+        continue;
+      }
+      pitch[track] += n.y;
+      ++count[track];
+      if (n.x - last.begin > chord_spread) {
+        close();
+        last = {n.x, n.y, n.y};
+      }
+      last.low = std::min(last.low, n.y);
+      last.high = std::max(last.high, n.y);
+    }
+    close();
+    two_hands = two_hands && count[track] > 0 && wide <= most_wide * count[track];
+  }
+  upper_track = two_hands && pitch[0] / count[0] > pitch[1] / count[1] ? 0 : 1;
+}
+
+void sheetController::find_clefs(midi& stream) {
+  // each stave takes the clef that leaves its hand the fewest ledger lines, where a change costs some and a
+  // tie across the barline rules one out
+  constexpr float change_cost = 10;
+  constexpr float first_cost = 6;
+  constexpr float tie_cost = 40;
+  constexpr float stray_cost = 1;        // a note that would go to the other stave
+  constexpr float octave_cost = 1.5f;    // or under an octave line
+  constexpr float unusual_scale = 1.5f;  // what a clef is not meant for
+  constexpr float bias = 0.5f;           // towards the usual clef
+  constexpr float full_count = 12;       // notes past which a measure weighs no more
+
+  auto& measures = stream.measureMap;
+  const int measure_count = measures.size();
+  for (auto& m : measures) {
+    m.clefs = {CLEF_TREBLE, CLEF_BASS};
+  }
+  if (!is_by_hand()) {
+    return;
+  }
+
+  for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+    vector<std::array<int, 2>> came(measure_count);
+    std::array<float, 2> best = {0, 0};
+    for (int m = 0; m < measure_count; ++m) {
+      std::array<float, 2> cost = {0, 0};
+      int notes = 0;
+      for (int idx : measures[m].notes) {
+        const note& n = stream.notes[idx];
+        if (find_hand(n) != stave) {
+          continue;
+        }
+        ++notes;
+        for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
+          const int y = find_natural_y(n.y) + find_clef_shift(stave, clef);
+          const int over = find_ledger_count(y, stave);
+          const bool inward = stave == STAVE_TREBLE ? y < 2 : y > -2;
+          cost[clef] += inward                       ? over + (over < stray_ledgers ? 0 : stray_cost)
+                        : is_usual_clef(stave, clef) ? std::min<float>(over, octave_cost)
+                                                     : over * unusual_scale;
+        }
+      }
+      const float weight = std::min(1.0f, full_count / std::max(1, notes));
+      const bool tied = std::ranges::any_of(measures[m].tie_in_notes,
+                                            [&](int idx) { return find_hand(stream.notes[idx]) == stave; });
+      const std::array<float, 2> before = best;
+      for (int clef = CLEF_TREBLE; clef <= CLEF_BASS; ++clef) {
+        const bool usual = is_usual_clef(stave, clef);
+        const int other = clef == CLEF_TREBLE ? CLEF_BASS : CLEF_TREBLE;
+        const float change = before[other] + change_cost + (tied ? tie_cost : 0);
+        const bool changes = m > 0 && change < before[clef];
+        came[m][clef] = changes ? other : clef;
+        best[clef] = (m == 0    ? (usual ? 0 : first_cost)
+                      : changes ? change
+                                : before[clef]) +
+                     cost[clef] * weight + (usual ? 0 : bias);
+      }
+    }
+    int clef =
+        best[CLEF_BASS] < best[CLEF_TREBLE] || (best[CLEF_BASS] == best[CLEF_TREBLE] && stave == STAVE_BASS)
+            ? CLEF_BASS
+            : CLEF_TREBLE;
+    for (int m = measure_count - 1; m >= 0; --m) {
+      measures[m].clefs[stave] = clef;
+      clef = came[m][clef];
+    }
+  }
 }
 
 double sheetController::find_64th_time(const midi& stream, const measureController& measure) const {
@@ -704,8 +805,7 @@ bool sheetController::is_early(const midi& stream, int measure, const note& n) c
   }
   const measureController& m = stream.measureMap[measure];
   const double left = to_64ths(stream, m.getTick() + m.getTickLen() - n.tick);
-  const double near =
-      is_performance ? std::min(early_max_count, early_max_time / find_64th_time(stream, m)) : 0;
+  const double near = is_played() ? std::min(early_max_count, early_max_time / find_64th_time(stream, m)) : 0;
   return left <= std::max(near, find_grid() / 2.0 - 0.01);
 }
 
@@ -714,6 +814,7 @@ void sheetController::link_ties(midi& stream) {
   const int count = measures.size();
 
   find_performance(stream);
+  find_tracks(stream);
 
   for (auto& m : measures) {
     m.notes.clear();
@@ -761,12 +862,18 @@ void sheetController::link_ties(midi& stream) {
       measures[k].tie_out_notes.push_back(n.number);
     }
   }
+
+  find_clefs(stream);
 }
 
-int sheetController::find_hand(const midi& stream, const note& n) const {
+bool sheetController::is_by_hand() const {
+  return ctr.getLiveState() ? ctr.option.get(OPTION::TRACK_DIVISION_LIVE) : two_hands;
+}
+
+int sheetController::find_hand(const note& n) const {
   // two tracks are two hands, and anything else is split at middle c
-  if (ctr.getLiveState() || stream.getTrackCount() == 2) {
-    return n.track;
+  if (is_by_hand()) {
+    return n.track == upper_track ? 0 : 1;
   }
   constexpr int middle_c = 60;
   return n.y >= middle_c ? 0 : 1;
@@ -781,11 +888,11 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
 
   rhythm_options opt;
   opt.grid = grid;
-  opt.exact = !is_performance;
-  opt.spread = is_performance ? std::clamp(strike_spread / time_64th, 0.5, 1.5) : 0.25;
+  opt.exact = !is_played();
+  opt.spread = is_played() ? std::clamp(strike_spread / time_64th, 0.5, 1.5) : 0.25;
   const double together =
-      is_performance ? std::max(roll_min_step, std::min(chord_spread, 0.75 * grid * time_64th)) / time_64th
-                     : 0.25;
+      is_played() ? std::max(roll_min_step, std::min(chord_spread, 0.75 * grid * time_64th)) / time_64th
+                  : 0.25;
 
   measure.tuplets.clear();
   vector<pair<double, int>> order;
@@ -795,7 +902,7 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     order.clear();
     for (unsigned int i = 0; i < onsets.size(); ++i) {
       const note& lead = stream.notes[onsets[i].lead >= 0 ? onsets[i].lead : onsets[i].note];
-      if (find_hand(stream, stream.notes[onsets[i].note]) == hand) {
+      if (find_hand(stream.notes[onsets[i].note]) == hand) {
         order.push_back(make_pair(to_64ths(stream, lead.tick - measure.getTick()), i));
       }
     }
@@ -864,7 +971,7 @@ int sheetController::fit_end(const measureController& measure, const vector<note
     };
     try_end(t.end());
     for (const note_onset& o : onsets) {
-      if (t.has_inside(o.begin) && find_hand(stream, stream.notes[o.note]) == hand) {
+      if (t.has_inside(o.begin) && find_hand(stream.notes[o.note]) == hand) {
         try_end(o.begin);
       }
     }
@@ -1014,7 +1121,7 @@ void sheetController::build_display_notes(measureController& measure) {
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
     const note& src = stream.notes[idx];
-    const int hand = find_hand(stream, src);
+    const int hand = find_hand(src);
     const int begin = o.begin;
     const bool tie_out = std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end();
     int end = len;
@@ -1142,15 +1249,8 @@ void sheetController::lay_out_page(midi& stream, int measure) {
   }
 }
 
-sheetMeasure sheetController::layout_measure(measureController& measure, const std::array<bool, 2>& one_voice,
-                                             int (&crowded)[2]) {
+void sheetController::assign_staves_by_pitch(sheetMeasure& dm) const {
   const midi& stream = ctr.getStream();
-
-  sheetMeasure dm;
-  dm.setParent(measure);
-  dm.one_voice[STAVE_TREBLE] = one_voice[STAVE_TREBLE];
-  dm.one_voice[STAVE_BASS] = one_voice[STAVE_BASS];
-  dm.buildChordMap(measure.displayNotes);
 
   // each note goes on the stave of its pitch, a middle c by its place in the chord
   for (const auto& c : dm.chords) {
@@ -1181,7 +1281,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     int sheet_y;
   };
   vector<piece> pieces;
-  pieces.reserve(measure.displayNotes.size());
+  pieces.reserve(dm.measure->displayNotes.size());
   for (const auto& c : dm.chords) {
     for (const sheetNote* n : c.second) {
       pieces.push_back({n, n->oriNote, c.first, c.first + note_len(n), stream.notes[n->oriNote].sheetY});
@@ -1230,6 +1330,130 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   for (sheetNote* n : absorbed) {
     n->stave = STAVE_BASS;
   }
+}
+
+void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
+  // each hand has its stave, and notes reaching far into the gap go to the other one when they are nearer to
+  // it
+  const midi& stream = ctr.getStream();
+  const auto find_ledgers = [&](const sheetNote* n, int stave) {
+    return find_ledger_count(find_line(*dm.measure, stream.notes[n->oriNote], stave), stave);
+  };
+  // how far a note reaches into the gap when the other stave is nearer, in steps
+  const auto find_reach = [&](const sheetNote* n) {
+    const int line = find_line(*dm.measure, stream.notes[n->oriNote], n->stave);
+    const int reach = n->stave == STAVE_TREBLE ? 2 - line : line + 2;
+    return find_ledgers(n, find_other_stave(n->stave)) < find_ledgers(n, n->stave) ? reach : 0;
+  };
+  const auto strays = [&](const sheetNote* n) { return find_reach(n) >= 2 * stray_ledgers; };
+
+  // a chord moves with most of its notes unless it is too wide, and the notes of a beat only move when most
+  // of them stray or some would meet the other stave
+  struct struck {
+    vector<sheetNote*> notes;
+    int beat;
+    int stray;
+    int reach;
+  };
+  const int beat_len = sheetMeasure::find_beat(dm.measure->currentTime);
+  vector<struck> hands[2];
+  for (const auto& c : dm.chords) {
+    struck chord[2];
+    for (sheetNote* n : c.second) {
+      const int hand = find_hand(stream.notes[n->oriNote]);
+      n->stave = hand == 0 ? STAVE_TREBLE : STAVE_BASS;
+      if (!n->tie_in) {
+        chord[hand].notes.push_back(n);
+      }
+    }
+    for (int hand = 0; hand < 2; ++hand) {
+      if (chord[hand].notes.empty()) {
+        continue;
+      }
+      chord[hand].beat = c.first / beat_len;
+      chord[hand].stray = std::ranges::count_if(chord[hand].notes, strays);
+      chord[hand].reach = 0;
+      for (const sheetNote* n : chord[hand].notes) {
+        chord[hand].reach = std::max(chord[hand].reach, find_reach(n));
+      }
+      hands[hand].push_back(chord[hand]);
+    }
+  }
+
+  constexpr int wide = 10;  // steps
+  for (auto& chords : hands) {
+    for (unsigned int first = 0, last = 0; first < chords.size(); first = last) {
+      int stray = 0;
+      int total = 0;
+      int reach = 0;
+      for (last = first; last < chords.size() && chords[last].beat == chords[first].beat; ++last) {
+        stray += chords[last].stray;
+        total += chords[last].notes.size();
+        reach = std::max(reach, chords[last].reach);
+      }
+      if (stray == 0 || (2 * stray <= total && reach < 2 * stray_ledgers + 2)) {
+        continue;
+      }
+      for (unsigned int i = first; i < last; ++i) {
+        auto& notes = chords[i].notes;
+        const int low = stream.notes[notes.front()->oriNote].sheetY;
+        const int high = stream.notes[notes.back()->oriNote].sheetY;
+        const int other = find_other_stave(notes.front()->stave);
+        const int count = notes.size();
+        const bool splits = high - low > wide;
+        for (sheetNote* n : notes) {
+          const bool nearer = find_ledgers(n, other) <= find_ledgers(n, n->stave);
+          const bool goes = splits ? strays(n) : 2 * chords[i].stray > count || (2 * stray > total && nearer);
+          n->stave = goes ? other : n->stave;
+        }
+      }
+    }
+  }
+
+  // where the hands cross between the staves, the one nearer to the other stave goes there
+  for (const auto& c : dm.chords) {
+    float upper_low = std::numeric_limits<float>::lowest();
+    float lower_high = std::numeric_limits<float>::max();
+    int over[2][2] = {};
+    for (const sheetNote* n : c.second) {
+      const float y = findStaveY(find_line(*dm.measure, stream.notes[n->oriNote], n->stave), n->stave);
+      if (n->stave == STAVE_TREBLE) {
+        upper_low = std::max(upper_low, y);
+      }
+      else {
+        lower_high = std::min(lower_high, y);
+      }
+      over[n->stave][STAVE_TREBLE] += find_ledgers(n, STAVE_TREBLE);
+      over[n->stave][STAVE_BASS] += find_ledgers(n, STAVE_BASS);
+    }
+    if (upper_low + 2 * head_half <= lower_high ||
+        std::ranges::any_of(c.second, [](const sheetNote* n) { return n->tie_in; })) {
+      continue;
+    }
+    const int to_bass = over[STAVE_TREBLE][STAVE_BASS] - over[STAVE_TREBLE][STAVE_TREBLE];
+    const int to_treble = over[STAVE_BASS][STAVE_TREBLE] - over[STAVE_BASS][STAVE_BASS];
+    for (sheetNote* n : c.second) {
+      n->stave = to_treble <= to_bass ? STAVE_TREBLE : STAVE_BASS;
+    }
+  }
+}
+
+sheetMeasure sheetController::layout_measure(measureController& measure, const std::array<bool, 2>& one_voice,
+                                             int (&crowded)[2]) {
+  const midi& stream = ctr.getStream();
+
+  sheetMeasure dm;
+  dm.setParent(measure);
+  dm.one_voice[STAVE_TREBLE] = one_voice[STAVE_TREBLE];
+  dm.one_voice[STAVE_BASS] = one_voice[STAVE_BASS];
+  dm.buildChordMap(measure.displayNotes);
+
+  if (is_by_hand()) {
+    assign_staves_by_hand(dm);
+  }
+  else {
+    assign_staves_by_pitch(dm);
+  }
 
   // a tie never switches staves, so a continued note stays where it started
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
@@ -1261,9 +1485,9 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     }
   }
 
-  // notes rendering on the same position share a stave
+  // notes on the same line share a stave, unless each hand has its own
   for (const auto& c : dm.chords) {
-    for (unsigned int ct = 1; ct < c.second.size(); ++ct) {
+    for (unsigned int ct = is_by_hand() ? c.second.size() : 1; ct < c.second.size(); ++ct) {
       if (stream.notes[c.second[ct]->oriNote].sheetY == stream.notes[c.second[ct - 1]->oriNote].sheetY) {
         c.second[ct]->stave = c.second[ct - 1]->stave;
       }
@@ -1294,7 +1518,8 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     find_octaves(dm, stave, prev ? prev->octave_out[stave] : 0, octave[stave]);
   }
   auto place = [&](sheetNote* n, int ch) {
-    n->sheet_y = find_octave_y(stream.notes[n->oriNote].sheetY, n->stave, ch < 0 ? 0 : octave[n->stave][ch]);
+    n->moved = ch >= 0 && octave[n->stave][ch] != 0;
+    n->sheet_y = find_octave_y(find_line(measure, stream.notes[n->oriNote], n->stave), n->stave, n->moved);
     n->out_of_bounds = n->sheet_y > getStaveRenderLimit().first || n->sheet_y < getStaveRenderLimit().second;
   };
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
@@ -1374,7 +1599,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   }
 
   const bool open = ctr.getLiveState() && &measure == &stream.measureMap.back();
-  dm.close_gaps(len, open);
+  dm.close_gaps(len, open, is_played());
   dm.find_rests(len, open);
 
   dm.build_stem_groups(len);
@@ -1485,7 +1710,7 @@ bool sheetController::clears_other_voice(const sheetMeasure& dm, int first, int 
 bool sheetController::is_under_line(const sheetMeasure& dm, int first, int last, int part) const {
   for (int ch = first; ch <= last; ++ch) {
     for (const sheetNote* n : dm.chords[ch].second) {
-      if (in_part(n, part) && is_moved(n)) {
+      if (in_part(n, part) && n->moved) {
         return true;
       }
     }
@@ -2157,22 +2382,11 @@ int sheetController::find_measure_fixed(int measureNum, bool includeSig) {
   sheetMeasure& dm = displayMeasure[measureNum];
 
   int width = sigSpacing * 2;  // default side spacing
-
-  for (const auto& ts : dm.measure->timeSignatures) {
-    width += getTimeWidth(ts);
-    width += sigSpacing;
-  }
-  for (const auto& ks : dm.measure->keySignatures) {
-    if (ks.getPrev() != nullptr || ks.getAcc() != 0) {
-      width += getKeyWidth(ks);
-      width += sigSpacing;
-    }
+  if (find_clef_change(measureNum) != nullptr) {
+    width += small_clef_width + sigSpacing;
   }
 
-  if (dm.measure->keySignatures.empty() && includeSig) {
-    width += getKeyWidth(dm.measure->currentKey);
-    width += sigSpacing;
-  }
+  width += draw_signatures(*dm.measure, 0, includeSig, false);
 
   // double bar line on time/key changes
   if (!dm.measure->keySignatures.empty() || !dm.measure->timeSignatures.empty()) {
@@ -2187,6 +2401,57 @@ int sheetController::find_measure_fixed(int measureNum, bool includeSig) {
   }
 
   return width;
+}
+
+int sheetController::draw_signatures(const measureController& measure, int x, bool page_start, bool visible) {
+  // the last of several in a measure stands for all of them, and a page starts with its key either way
+  int width = 0;
+  const bool changes = !measure.keySignatures.empty();
+  const keySig& key = changes ? measure.keySignatures.back() : measure.currentKey;
+  if (key.getAcc() != 0 ? changes || page_start : changes && key.getPrev() != nullptr) {
+    if (visible) {
+      drawKeySignature(key, x, measure.clefs);
+    }
+    width += getKeyWidth(key) + sigSpacing;
+  }
+  if (!measure.timeSignatures.empty()) {
+    const timeSig& time = measure.timeSignatures.back();
+    if (visible) {
+      drawTimeSignature(time, x + width);
+    }
+    width += getTimeWidth(time) + sigSpacing;
+  }
+  return width;
+}
+
+const measureController* sheetController::find_clef_change(int measure) const {
+  const auto& measures = ctr.getStream().measureMap;
+  if (measure + 1 >= static_cast<int>(measures.size()) ||
+      measures[measure].clefs == measures[measure + 1].clefs) {
+    return nullptr;
+  }
+  return &measures[measure + 1];
+}
+
+void sheetController::draw_clefs(const std::array<int, 2>& clefs) {
+  const float top = ctr.menuHeight + ctr.barMargin;
+  for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+    const bool treble = clefs[stave] == CLEF_TREBLE;
+    const float y = top + (stave == STAVE_TREBLE ? 0 : ctr.barSpacing) - (treble ? 47 : 67);
+    drawSymbol(treble ? SYM_CLEF_TREBLE : SYM_CLEF_BASS, 155, clef_x, y, ctr.bgSheetNote);
+  }
+  if (clefs[STAVE_TREBLE] == CLEF_TREBLE) {
+    add_obstacle(clef_x, clef_x + clef_width, findStaveY(4, STAVE_TREBLE) - clef_height,
+                 findStaveY(10, STAVE_TREBLE));
+  }
+}
+
+void sheetController::draw_small_clef(int clef, int stave, int x) {
+  // drawn from the line it names, a g or an f
+  const int line = clef == CLEF_TREBLE ? 4 : 8;
+  const int y = findStaveY(line - (stave == STAVE_TREBLE ? 0 : 12), stave);
+  drawSymbol(clef == CLEF_TREBLE ? SYM_CLEF_TREBLE_S : SYM_CLEF_BASS_S, fSize, x, y - glyph_baseline,
+             ctr.bgSheetNote);
 }
 
 float sheetController::find_content_width(const sheetMeasure& dm, float scale) {
@@ -2238,18 +2503,20 @@ void sheetController::draw_layer() {
   // bg
   drawRectangle(0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight, ctr.bgSheet);
 
+  const bool has_page = findSheetPageLimit(ctr.getCurrentMeasure()).first > 0 &&
+                        (!ctr.getLiveState() || stream.measureMap.size() == getDisplayMeasureCount());
   drawSymbol(SYM_STAFF_BRACE, 480, 17.0f, float(ctr.menuHeight + ctr.barMargin) - 120, ctr.bgSheetNote);
-  drawSymbol(SYM_CLEF_TREBLE, 155, 40.0f, ctr.menuHeight + ctr.barMargin - 47, ctr.bgSheetNote);
-  drawSymbol(SYM_CLEF_BASS, 155, 40.0f, float(ctr.menuHeight + ctr.barSpacing + ctr.barMargin - 67),
-             ctr.bgSheetNote);
+
+  if (!has_page) {
+    draw_clefs({CLEF_TREBLE, CLEF_BASS});
+  }
 
   // the page decides where the staves end, so they are drawn after it
   const float full_end = ctr.getWidth() - ctr.sheetSideMargin;
   staff_end = full_end;
-  if (stream.measureMap.size() != 0) {
-    if (!ctr.getLiveState() || stream.measureMap.size() == getDisplayMeasureCount()) {
-      drawSheetPage();
-    }
+  open_end = false;
+  if (has_page) {
+    drawSheetPage();
   }
 
   // stave lines
@@ -2264,7 +2531,7 @@ void sheetController::draw_layer() {
   //// end lines
   drawLineEx(ctr.sheetSideMargin, ctr.menuHeight + ctr.barMargin, ctr.sheetSideMargin,
              ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
-  if (staff_end == full_end) {
+  if (staff_end == full_end && !open_end) {
     drawLineEx(full_end, ctr.menuHeight + ctr.barMargin, full_end,
                ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
   }
@@ -2367,6 +2634,14 @@ void sheetController::drawSheetPage() {
   for (int m = measureRange.first; m <= measureRange.second; ++m) {
     fixed_width += find_measure_fixed(m - 1, m == measureRange.first);
   }
+  // a page ends with the signatures of the next one when they change there
+  const measureController* next_page = !ctr.getLiveState() && measureRange.second < ctr.getMeasureCount()
+                                           ? &stream.measureMap[measureRange.second]
+                                           : nullptr;
+  const int next_width = next_page != nullptr ? draw_signatures(*next_page, 0, false, false) : 0;
+  if (next_width > 0) {
+    fixed_width += next_width + sigSpacing * 2;
+  }
   auto page_width = [&](float scale) {
     float width = fixed_width;
     for (int m = measureRange.first; m <= measureRange.second; ++m) {
@@ -2405,9 +2680,10 @@ void sheetController::drawSheetPage() {
   label_obstacles.clear();
   measure_labels.clear();
   octave_spans.clear();
-  add_obstacle(clef_x, clef_x + clef_width, findStaveY(4, STAVE_TREBLE) - clef_height, findStaveY(10, STAVE_TREBLE));
+  draw_clefs(displayMeasure[measureRange.first - 1].measure->clefs);
 
   int barline_x = offset;
+  int music_end = ctr.getWidth() - ctr.sheetSideMargin;
   int open_octave[2] = {-1, -1};
   for (int m = measureRange.first; m <= measureRange.second; ++m) {
     const sheetMeasure& dm = displayMeasure[m - 1];
@@ -2417,22 +2693,7 @@ void sheetController::drawSheetPage() {
       offset += sigSpacing;
     }
 
-    if (m == measureRange.first && dm.measure->keySignatures.empty()) {
-      drawKeySignature(dm.measure->currentKey, offset);
-      offset += getKeyWidth(dm.measure->currentKey);
-    }
-    else {
-      for (const auto& ks : dm.measure->keySignatures) {
-        if (dm.measure->currentKey.getAcc() != 0) {
-          drawKeySignature(ks, offset);
-          offset += getKeyWidth(ks) + sigSpacing;
-        }
-      }
-      for (const auto& ts : dm.measure->timeSignatures) {
-        drawTimeSignature(ts, offset);
-        offset += getTimeWidth(ts) + sigSpacing;
-      }
-    }
+    offset += draw_signatures(*dm.measure, offset, m == measureRange.first, true);
 
     const int measure_x = offset;
     measure_labels.push_back({m, measure_x + sigSpacing / 20.0f, static_cast<float>(barline_x),
@@ -2477,22 +2738,38 @@ void sheetController::drawSheetPage() {
       add_octave_span(dm, stave, open_octave[stave], offset);
     }
 
+    // a new clef goes before the barline
+    if (const measureController* next_measure = find_clef_change(m - 1); next_measure != nullptr) {
+      for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+        if (next_measure->clefs[stave] != dm.measure->clefs[stave]) {
+          draw_small_clef(next_measure->clefs[stave], stave, offset);
+        }
+      }
+      offset += small_clef_width + sigSpacing;
+    }
+
     // end of measure spacing
     offset += sigSpacing;
 
     // end of measure bars (except the end)
-    if (m != measureRange.second) {
+    if (m != measureRange.second || next_width > 0) {
       drawLineEx(offset, ctr.menuHeight + ctr.barMargin, offset,
                  ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
       barline_x = offset;
       // double bar line on time/key changes
-      if (!displayMeasure[m].measure->keySignatures.empty() ||
-          !displayMeasure[m].measure->timeSignatures.empty()) {
+      const measureController& next_measure = stream.measureMap[m];
+      if (!next_measure.keySignatures.empty() || !next_measure.timeSignatures.empty()) {
         offset += sigSpacing;
         drawLineEx(offset, ctr.menuHeight + ctr.barMargin, offset,
                    ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
         barline_x = offset;
       }
+    }
+
+    if (m == measureRange.second && next_width > 0) {
+      music_end = barline_x;
+      offset += sigSpacing + draw_signatures(*next_page, offset + sigSpacing, false, true);
+      open_end = true;
     }
 
     // thicker double bar on final measure
@@ -2512,7 +2789,7 @@ void sheetController::drawSheetPage() {
   }
 
   // ties continuing onto the next page run to the end of the system
-  const float system_end = std::min<float>(offset, ctr.getWidth() - ctr.sheetSideMargin) - 2;
+  const float system_end = std::min(offset, music_end) - 2;
   for (const auto& t : open_ties) {
     const float x1 = std::max(t.x + tie_min_len, system_end);
     draw_tie(t.x, x1, t.y, t.up, t.flip_y, t.head_note, t.note, t.top, t.bottom);
@@ -2580,16 +2857,12 @@ float sheetController::find_playhead_x() {
   return last.x + (after->x - last.x) * (ctr.timeOffset - last.time) / (after->time - last.time);
 }
 
-bool sheetController::is_moved(const sheetNote* n) const {
-  return n->sheet_y != ctr.getStream().notes[n->oriNote].sheetY;
-}
-
 bool sheetController::starts_moved(const sheetMeasure& dm, int stave) const {
   // whether the first notes of the stave sit under a line
   for (const auto& c : dm.chords) {
     for (const sheetNote* n : c.second) {
       if (n->stave == stave) {
-        return is_moved(n);
+        return n->moved;
       }
     }
   }
@@ -2608,7 +2881,7 @@ void sheetController::add_octave_span(const sheetMeasure& dm, int stave, int& op
     for (const sheetNote* n : dm.chords[ch].second) {
       if (n->stave == stave) {
         held = true;
-        moved = is_moved(n);
+        moved = n->moved;
         until = std::max(until, dm.chords[ch].first + note_len(n));
       }
     }
@@ -2622,7 +2895,7 @@ void sheetController::add_octave_span(const sheetMeasure& dm, int stave, int& op
 
     float x1 = measure_end;
     for (int e = ch + 1; e < count; ++e) {
-      auto back_in = [&](const sheetNote* n) { return n->stave == stave && !is_moved(n); };
+      auto back_in = [&](const sheetNote* n) { return n->stave == stave && !n->moved; };
       const bool back = std::ranges::any_of(dm.chords[e].second, back_in);
       if (dm.chords[e].first >= until || back) {
         x1 = chord_x[e] - dm.s_chordData[e].leftWidth - octave_pad;
@@ -3693,7 +3966,7 @@ bool sheetController::tie_hits_heads(float x0, float x1, float y, bool up, float
 
 float sheetController::find_tie_edge(const sheetNote* n, bool top) const {
   // a tie under an octave line keeps clear of the line where it runs along the sheet's edge
-  const bool room = is_moved(n) && (n->stave == STAVE_TREBLE) == top;
+  const bool room = n->moved && (n->stave == STAVE_TREBLE) == top;
   if (top) {
     return room ? find_sheet_top() + octave_tie_room : std::numeric_limits<float>::lowest();
   }

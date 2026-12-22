@@ -37,6 +37,7 @@ inline constexpr int voice_max_density = 10;
 inline constexpr int part_count = 4;
 inline constexpr int find_part(int stave, int voice) { return stave * 2 + voice; }
 inline constexpr int part_stave(int part) { return part / 2; }
+inline constexpr int find_other_stave(int stave) { return stave == STAVE_TREBLE ? STAVE_BASS : STAVE_TREBLE; }
 inline constexpr int part_voice(int part) { return part % 2; }
 
 // a notehead drawn in this part
@@ -171,7 +172,7 @@ class sheetMeasure {
 
   void buildChordMap(deque<sheetNote>& vecNote);
   void find_voices(int len);
-  void close_gaps(int len, bool open);
+  void close_gaps(int len, bool open, bool played);
   void find_rests(int len, bool open);
   void build_stem_groups(int len);
   void build_beams(int len);
