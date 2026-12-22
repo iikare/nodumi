@@ -1278,10 +1278,11 @@ void sheetController::build_display_notes(measureController& measure) {
   vector<note_onset> onsets;
   for (int idx : measure.notes) {
     const int main = find_grace_main(idx);
-    if (main < 0 || stream.notes[main].measure > index + 1) {
+    const int ahead = main >= 0 ? stream.notes[main].measure - index : -1;
+    if (ahead < 0 || ahead > 1) {
       onsets.push_back({idx, find_note_begin(stream, measure, stream.notes[idx]) * unit_64th});
     }
-    else if (stream.notes[main].measure == index) {
+    else if (ahead == 0) {
       graces.push_back(make_pair(idx, main));
     }
   }
