@@ -476,7 +476,8 @@ Since MIDI files record performances rather than notation, note timings are firs
 separately for files and for live input by the \textit{Quantization Threshold} preference
 (see Section \textcolor{lcol}{\hyperref[subsec:quantize]{\ref{subsec:quantize}}}). Files with a single note track are split
 into two hands as described under \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}.
-During live input, pages fill from left to right and turn once full, and measures are laid out in 4/4 at a fixed tempo.
+During live input, pages fill from left to right and turn once full, and measures follow the played tempo and meter
+(see Section \textcolor{lcol}{\hyperref[subsec:followtempo]{\ref{subsec:followtempo}}}).
 An arrow above the staves follows the current position.
 
 This feature is still in development, so dense or unusual passages may still be notated awkwardly.
@@ -541,7 +542,8 @@ This feature is accessible via
 
 Like the \textit{Now}-Line, vertical lines are placed at the start of each measure. These lines cannot be moved, as 
 they are fixed to the timestamp at which they appear in the MIDI/MKI file.
-When the Live Play mode is active, measures are counted in 4/4 at a fixed tempo from the moment it is enabled.
+When the Live Play mode is active, measures follow the played tempo and meter
+(see Section \textcolor{lcol}{\hyperref[subsec:followtempo]{\ref{subsec:followtempo}}}).
 When zooming out, measure lines fade as they get closer together.
 
 This feature is accessible via 
@@ -868,6 +870,8 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x28[7:7]}                  & Note Glow (since version \mi{1e}) \\
   \mi{0x28[6:6]}                  & Edge Smoothing (since version \mi{1e}) \\
   \mi{0x28[5:5]}                  & Export Video with GPU, inverted (since version \mi{1e}) \\
+  \mi{0x28[4:4]}                  & Follow Played Tempo (live), inverted (since version \mi{1e}) \\
+  \mi{0x28[3:3]}                  & Follow Played Tempo (file), inverted (since version \mi{1e}) \\
   \mi{0x29-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
@@ -943,6 +947,14 @@ Sheet music snaps note timings and durations to a grid of $64^\text{th}$, $32^\t
 notes, so that small inaccuracies in a performance do not turn into unreadable rhythms. Nothing shorter than the grid is
 notated. The grid is set separately for MIDI/MKI files (default: $32^\text{nd}$ notes) and for live input
 (default: $16^\text{th}$ notes). Changing the grid for files lays out the sheet music again.
+
+\subsection{Follow Played Tempo}
+\label{subsec:followtempo}
+
+For live input, the beat, meter, and key are found from the notes played. When this option is disabled, measures are counted
+in 4/4 at a fixed tempo. For MIDI/MKI files, recordings that ignore the beat of the file are measured by their own beat, and
+notes played consistently ahead of or behind the beat are written on it. Reload the file for this option to take effect.
+There are separate options for live input and files. Both are enabled by default.
 
 \subsection{Image Adjustment}
 \label{subsec:imageadjust}
