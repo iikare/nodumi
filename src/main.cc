@@ -392,8 +392,7 @@ int main(int argc, char* argv[]) {
 
     switch (displayMode) {
       case DISPLAY_VORONOI: {
-        // the notes go in before the cells are drawn, so each cell sits right under its note's dot with the
-        // same color, and notes a screen past either edge keep the edge cells from popping
+        // notes past either edge keep the edge cells from popping
         constexpr double voronoi_margin = 1.0 + voronoiController::spare_screens;
         const double zoom = find_zoom();
         const double scroll = find_scroll();

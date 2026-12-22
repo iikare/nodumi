@@ -125,8 +125,7 @@ void fftController::build_tables() {
     key_info& info = keys[key];
     const double reg = clamp((key - 21) / 87.0, 0.0, 1.0);
 
-    // a held note dies away in about a minute in the deep bass, 15 s around middle C and 3 s at the top,
-    // quickly at first and then slower
+    // a held note dies away in about a minute in the deep bass, 15 s around middle C, and 3 s at the top
     info.decay = 6.91 / (60 * std::pow(0.05, reg));
 
     // stiff strings sharpen the upper partials, more so in the treble

@@ -41,8 +41,7 @@ class voronoiController {
   // whether the sites laid out last still fit
   bool has_view(const site_view& wanted) const;
   // lays out new sites, from start_view to finish_view, with one add_note per note in order of index
-  // a later note on the same pixel takes over the site of the earlier one, as its dot is drawn over it and
-  // two sites in one spot would turn their whole cell into border
+  // notes on the same pixel share a site, colored by the last one
   void start_view(const site_view& wanted);
   void add_note(int note, float x, float y, int column, float radius, const colorRGB& col);
   void finish_view();
