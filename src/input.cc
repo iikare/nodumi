@@ -1,7 +1,7 @@
 #include "input.h"
 
 #include <algorithm>
-#include <bitset>
+#include <cmath>
 
 #include "controller.h"
 #include "data.h"
@@ -15,28 +15,27 @@ namespace {
 // a live hand is guessed at once, then decided for good when the classifier can see this far past the onset
 constexpr double decision_delay = 0.04;
 
+// a measure is final once this much time has passed after it
+constexpr double settle_time = 0.15 * UNIT_TPS;
+
+// a key pressed twice this close together is one note sent on two channels
+constexpr double double_time = 0.005 * UNIT_TPS;
+constexpr double min_duration = 0.002 * UNIT_TPS;
+
 }  // namespace
 
-midiInput::midiInput()
-    : midiIn(nullptr),
-      msgQueue(0),
-      numPort(0),
-      curPort(-1),
-      noteCount(0),
-      numOn(0),
-      timestamp(0),
-      match(KEYSIG_NONE - 2) {
+midiInput::midiInput() : midiIn(nullptr), msgQueue(0), numPort(0), curPort(-1), noteCount(0), numOn(0) {
   midiIn = make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, client_name);
   if (midiIn == nullptr) {
     logW(LL_WARN, "unable to initialize MIDI input");
   }
   classifier = make_unique<inputClassifier>();
 
-  noteStream.setTPQ(DEFAULT_TPQ);
   for (auto& t : noteStream.getTracks()) {
     t.setNoteVector(&noteStream.notes);
   }
 
+  reset_keys();
   resetStream();
 }
 
@@ -77,7 +76,7 @@ void midiInput::openPort(int port, bool pauseEvent) {
   midiIn->ignoreTypes(false, false, false);
 
   curPort = port;
-  timestamp = midiIn->getMessage(&msgQueue);
+  midiIn->getMessage(&msgQueue);
 
   if (!pauseEvent) {
     logW(LL_INFO, "[IN] opened port", port);
@@ -90,24 +89,15 @@ void midiInput::resetInput(bool keepPort) {
     midiIn->closePort();
   }
   msgQueue.clear();
-  timestamp = 0;
+  event_time = 0;
+  frame_begin = 0;
+  open_measure = 0;
+  open_note = 0;
+  measure_keys.clear();
   noteCount = 0;
   numOn = 0;
 
-  match = vector<pair<int, keySig>>(KEYSIG_NONE - 2);
-  ks_type = KEYSIG_C;
-
-  for (int ch = 0; auto& m : match) {
-    // exclude 7flat/sharp
-    int k_t = KEYSIG_C + ch;
-    if (any_of(k_t, KEYSIG_CSHARP, KEYSIG_CFLAT)) {
-      ch++;
-      k_t++;
-    }
-
-    m = make_pair(0, keySig(k_t, 0, 0));
-    ch++;
-  }
+  reset_keys();
 
   noteStream.clear();
   noteStream.notes.clear();
@@ -125,27 +115,27 @@ void midiInput::resetInput(bool keepPort) {
   resetStream();
 }
 
-void midiInput::resetStream() {
-  timeSig ts(4, 4, 0);
-  keySig ks(KEYSIG_C, false, 0);
-  // ts.setMeasure(0);
-  // ks.setMeasure(0);
-  measureController m(1, 0, 0, DEFAULT_TPQ, ts, ks);
-  m.timeSignatures.push_back(ts);
-  m.keySignatures.push_back(ks);
-  noteStream.measureMap.push_back(m);
-  noteStream.timeSignatureMap.push_back(make_pair(0, ts));
-  noteStream.keySignatureMap.push_back(make_pair(0, ks));
-  noteStream.tempoMap.push_back(make_pair(0, DEFAULT_TEMPO));
-
-  noteStream.buildTickSet();
-
-  noteStream.sheetData.reset();
-  // noteStream.sheetData.disectMeasure(noteStream.measureMap.back());
-  // noteStream.sheetData.findSheetPages();
+void midiInput::reset_keys() {
+  match.clear();
+  for (int key = KEYSIG_C; key < KEYSIG_NONE; ++key) {
+    // seven accidentals are always fewer in the key that sounds the same
+    if (!any_of(key, KEYSIG_CSHARP, KEYSIG_CFLAT)) {
+      match.push_back(make_pair(0, keySig(key, false, 0)));
+    }
+  }
 }
 
-void midiInput::pauseInput() { midiIn->closePort(); }
+void midiInput::resetStream() {
+  noteStream.setTPQ(LIVE_TPQ);
+  noteStream.buildTickSet();
+  noteStream.sheetData.reset();
+  add_measure(0);
+}
+
+void midiInput::pauseInput() {
+  midiIn->closePort();
+  release_all();
+}
 
 void midiInput::resumeInput() {
   if (midiIn->isPortOpen() || curPort == -1) {
@@ -180,152 +170,116 @@ vector<string> midiInput::getPorts() {
   return formatPortName(ports);
 }
 
-bool midiInput::updateQueue() {
-  int tempTS = midiIn->getMessage(&msgQueue);
-  // the queue is drained several times a frame, but the clock only moves once per frame
-  if (isUntimedQueue() && !frame_advanced) {
-    timestamp += ctr.window.get_frame_time();
-    ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
-    frame_advanced = true;
+bool midiInput::read_message() {
+  const double since_last = midiIn->getMessage(&msgQueue);
+  if (msgQueue.empty()) {
+    return false;
   }
-  else {
-    timestamp = tempTS;
-  }
+  // it can seem to come a frame early, as the clock only starts with the frame after the first note
+  const double frame = ctr.livePlayOffset - frame_begin;
+  event_time = std::clamp(event_time + since_last * UNIT_TPS, frame_begin - frame, ctr.livePlayOffset);
 
-  if (msgQueue.size() > 0) {
-    // echoing into the port being read from would feed every message straight back in
-    if (ctr.output.get_port_name() != port_name) {
-      ctr.output.sendMessage(&msgQueue);
-    }
-    if (!any_of(static_cast<int>(msgQueue[0]), 248, 254)) {
-      // logQ("timestamp:", timestamp);
-    }
-    return true;
+  // echoing into the port being read from would feed every message straight back in
+  if (ctr.output.get_port_name() != port_name) {
+    ctr.output.sendMessage(&msgQueue);
   }
-  return false;
+  return true;
 }
 
-bool midiInput::isUntimedQueue() {
-  bool noShift = true;
-  for (long unsigned int i = 0; i < msgQueue.size(); i++) {
-    if (msgQueue[i] == 0b11111000) {
-      noShift = false;
-      break;
-    }
-  }
-  return noShift;
-}
-
-void midiInput::convertEvents() {
-  //-timestamp * 100 * noteStream->getTimeScale()
-  // logQ(" ");
-
-  // logQ(ctr.livePlayOffset, timestamp);
-  if (msgQueue.size()) {
-    // if (i) { break; }
-    //  logQ(bitset<8>(msgQueue[i]));
-
-    // logQ(ctr.livePlayOffset);
-
-    if (msgQueue[0] == 0b11111000) {  // 248: clock signal
-      // cerr << "shift by " << timestamp*100 << endl;
-      ctr.livePlayOffset += fmax(0, timestamp) * UNIT_TPS;
-    }
-    else if (msgQueue.size() > 2 && any_of(msgQueue[0] & 0xF0, 0x80, 0x90)) {  // note on/off, any channel
-      if ((msgQueue[0] & 0xF0) == 0x90 && msgQueue[2] != 0) {                  // if note on
-        note tmpNote;
-
-        tmpNote.tick =
-            ctr.livePlayOffset / UNIT_TPS * (noteStream.tempoMap.back().second * DEFAULT_TPQ / 60.0);
-        tmpNote.x = ctr.livePlayOffset;
-        tmpNote.y = static_cast<int>(msgQueue[1]);
-        tmpNote.velocity = static_cast<int>(msgQueue[2]);
-        tmpNote.isOn = true;
-        tmpNote.measure = noteStream.measureMap.size() - 1;
-        tmpNote.number = noteCount;
-
-        // if this is the note on event, duration is undefined
-        tmpNote.duration = 0.002 * UNIT_TPS;
-        tmpNote.tickDuration = 1;
-
-        // add this note and remove the oldest note in the queue
-        constexpr int keysig_match_limit = 32;
-        for (auto& m : match) {
-          int y_norm = tmpNote.y + 12 * 12;
-          int ks_idx = (y_norm - m.second.getIndex()) % 12;
-          bool on_key = any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
-          on_key ? m.first++ : m.first--;
-
-          if (noteCount > keysig_match_limit) {
-            y_norm = noteStream.notes[noteCount - 1 - keysig_match_limit].y + 12 * 12;
-            ks_idx = (y_norm - m.second.getIndex()) % 12;
-            on_key = !any_of(ks_idx, 0, 2, 4, 5, 7, 9, 11);
-            on_key ? m.first++ : m.first--;
-          }
-        }
-
-        ks_type = findKeySig();
-
-        tmpNote.findSize(noteStream.getTickSet());
-
-        // partition finder requires the current note to be present
-        noteStream.notes.push_back(tmpNote);
-        numOn++;
-        noteStream.measureMap.back().addNote(tmpNote);
-
-        if (use_classifier()) {
-          // the classifier runs at the end of the frame, once every note of a chord has arrived
-          unassigned.push_back(noteCount);
-        }
-        else {
-          add_to_track(noteCount,
-                       ctr.option.get(OPTION::TRACK_DIVISION_LIVE) ? findTrack(tmpNote, noteStream) : 0);
-        }
-
-        // update last index only AFTER track splitter
-        noteCount++;
-
-        // cerr << "this note is: x, Y, Velocity:" << tmpNote.x << ", " <<
-        // tmpNote.y << ", " << tmpNote.velocity << endl;
-
-        noteStream.setNoteCount(noteCount);
-      }
-      else {
-        int idx = findNoteIndex(static_cast<int>(msgQueue[1]));
-        if (idx >= 0 && numOn > 0) {
-          noteStream.notes[idx].isOn = false;
-          numOn--;
-        }
-      }
-
-      // chord and line maps are rebuilt once per frame, not per event
-      notes_changed = true;
-    }
-    else if (msgQueue.size() > 2 && (msgQueue[0] & 0xF0) == 0xB0 && msgQueue[1] == 0b01111001) {
-      // reset all controllers
-      logW(LL_INFO, "reset event for MIDI port", curPort);
-
-      // resetInput(true);
-    }
-    else if ((msgQueue[0] & 0xF0) == 0xC0) {
-      // generic program change event, ignored
-    }
-    else if ((msgQueue[0] & 0xF0) == 0xB0) {
-      // generic controller event, ignored
-      // events are default sent to output device, no need to process
-    }
-    else if (any_of(msgQueue[0] & 0xF0, 0xA0, 0xD0, 0xE0)) {
-      // aftertouch and pitch bend, ignored
-    }
-    else if (msgQueue[0] >= 0b11111000) {
-      // real-time events such as active sensing (real-time devices only)
+void midiInput::handle_message() {
+  constexpr int all_sound_off = 120;
+  constexpr int all_notes_off = 123;
+  const int status = msgQueue[0] & 0xF0;
+  if (msgQueue.size() > 2 && any_of(status, 0x80, 0x90)) {
+    // a press without velocity is a release
+    if (status == 0x90 && msgQueue[2] != 0) {
+      press_key(msgQueue[1], msgQueue[2]);
     }
     else {
-      string tmp;
-      for (long unsigned int i = 0; i < msgQueue.size(); i++) {
-        tmp += toHex((int)msgQueue[i]) + " ";
-      }
-      logQ("unhandled event:", tmp);
+      release_key(msgQueue[1]);
+    }
+  }
+  else if (msgQueue.size() > 2 && status == 0xB0 &&
+           (msgQueue[1] == all_sound_off || msgQueue[1] >= all_notes_off)) {
+    release_all();
+  }
+}
+
+void midiInput::press_key(int key, int velocity) {
+  // the first note starts the clock
+  if (noteCount == 0) {
+    ctr.livePlayOffset -= frame_begin;
+    event_time = 0;
+    frame_begin = 0;
+  }
+
+  // a key can't be pressed again without a release in between
+  if (const int held = findNoteIndex(key); held >= 0) {
+    if (event_time - noteStream.notes[held].x < double_time) {
+      return;
+    }
+    release_key(key);
+  }
+
+  note n;
+  n.x = event_time;
+  n.y = key;
+  n.velocity = velocity;
+  n.isOn = true;
+  n.measure = noteStream.measureMap.size() - 1;
+  n.number = noteCount;
+  n.duration = min_duration;
+  n.tick = find_tick(n.x);
+  n.tickDuration = 1;
+  n.findSize(noteStream.getTickSet());
+
+  // each note counts for the keys it belongs to until enough others have followed
+  constexpr int keysig_match_limit = 32;
+  const auto count_key = [](int pitch, pair<int, keySig>& m, int sign) {
+    const int step = (pitch + TONIC_COUNT - m.second.getIndex()) % TONIC_COUNT;
+    m.first += any_of(step, 0, 2, 4, 5, 7, 9, 11) ? sign : -sign;
+  };
+  for (auto& m : match) {
+    count_key(key, m, 1);
+    if (noteCount >= keysig_match_limit) {
+      count_key(noteStream.notes[noteCount - keysig_match_limit].y, m, -1);
+    }
+  }
+
+  // the partition finder requires the note to be present
+  noteStream.notes.push_back(n);
+  ++numOn;
+
+  if (use_classifier()) {
+    // the classifier runs at the end of the frame, once every note of a chord has arrived
+    unassigned.push_back(noteCount);
+  }
+  else {
+    add_to_track(noteCount, ctr.option.get(OPTION::TRACK_DIVISION_LIVE) ? findTrack(n, noteStream) : 0);
+  }
+
+  // update last index only AFTER track splitter
+  ++noteCount;
+  noteStream.setNoteCount(noteCount);
+  notes_changed = true;
+}
+
+void midiInput::release_key(int key) {
+  const int idx = findNoteIndex(key);
+  if (idx < 0) {
+    return;
+  }
+  note& n = noteStream.notes[idx];
+  n.isOn = false;
+  n.duration = std::max(min_duration, event_time - n.x);
+  --numOn;
+  notes_changed = true;
+}
+
+void midiInput::release_all() {
+  for (int i = noteCount - 1; i >= 0 && numOn > 0; --i) {
+    if (noteStream.notes[i].isOn) {
+      release_key(noteStream.notes[i].y);
     }
   }
 }
@@ -373,7 +327,6 @@ void midiInput::assign_hands() {
     return;
   }
 
-  const int current_measure = noteStream.measureMap.size() - 1;
   for (int q = 0; q < static_cast<int>(queries.size()); ++q) {
     const int idx = queries[q].index;
     if (q < static_cast<int>(unassigned.size())) {
@@ -382,7 +335,7 @@ void midiInput::assign_hands() {
         waiting.push_back(idx);
       }
     }
-    else if (noteStream.notes[idx].measure == current_measure) {
+    else if (idx >= open_note) {
       // a closed measure is already final on the sheet, so its notes keep their first guess
       move_to_track(idx, hands[q]);
     }
@@ -406,19 +359,94 @@ void midiInput::move_to_track(int idx, int hand) {
 }
 
 void midiInput::updatePosition() {
-  int i = 0;
-  for (int j = noteCount - 1; j >= 0; j--) {
-    if (i >= numOn) {
-      // all on notes shifted
-      break;
+  for (int i = noteCount - 1, held = 0; i >= 0 && held < numOn; --i) {
+    note& n = noteStream.notes[i];
+    if (n.isOn) {
+      n.duration = std::max(min_duration, ctr.livePlayOffset - n.x);
+      ++held;
     }
-    if (noteStream.notes[j].isOn) {
-      noteStream.notes[j].duration = ctr.livePlayOffset - noteStream.notes[j].x;
-      noteStream.notes[j].tickDuration =
-          noteStream.notes[j].duration / UNIT_TPS * (noteStream.tempoMap.back().second * DEFAULT_TPQ / 60.0);
-      noteStream.notes[j].findSize(noteStream.getTickSet());
-      i++;
-    }
+  }
+}
+
+double midiInput::find_tick(double x) const {
+  const auto& measures = noteStream.measureMap;
+  int m = measures.size() - 1;
+  while (m > 0 && measures[m].getLocation() > x) {
+    --m;
+  }
+  return measures[m].getTick() +
+         (x - measures[m].getLocation()) / measures[m].duration * measures[m].getTickLen();
+}
+
+void midiInput::add_measure(double location) {
+  constexpr int beats = 4;
+  auto& measures = noteStream.measureMap;
+  const unsigned int index = measures.size();
+  const double length = beats * 60.0 / DEFAULT_TEMPO * UNIT_TPS;
+  const int tick = index == 0 ? 0 : measures.back().getTick() + measures.back().getTickLen();
+
+  // a measure keeps its key when it is set out again
+  if (index >= measure_keys.size()) {
+    measure_keys.push_back(find_next_key());
+  }
+  keySig* last_key = index > 0 ? &measures.back().currentKey : nullptr;
+  keySig key(measure_keys[index], false, tick);
+  measureController m(index + 1, location, tick, beats * LIVE_TPQ, timeSig(beats, 4, tick), key);
+  m.duration = length;
+  measures.push_back(m);
+  if (index == 0) {
+    measures.back().timeSignatures.push_back(measures.back().currentTime);
+  }
+  if (last_key == nullptr || !(*last_key == key)) {
+    key.setPrev(last_key);
+    measures.back().keySignatures.push_back(key);
+  }
+}
+
+void midiInput::set_out_measures() {
+  auto& measures = noteStream.measureMap;
+  auto& sheet = noteStream.sheetData;
+  while (sheet.getDisplayMeasureCount() > static_cast<unsigned int>(open_measure)) {
+    sheet.popMeasure();
+  }
+  while (measures.size() > static_cast<unsigned int>(open_measure) + 1) {
+    measures.pop_back();
+  }
+
+  // measures reach up to the present, and one further when a note is early for it
+  const double now = ctr.livePlayOffset;
+  while (now >= measures.back().getLocation() + measures.back().duration) {
+    add_measure(measures.back().getLocation() + measures.back().duration);
+  }
+  for (int i = open_note; i < noteCount; ++i) {
+    note& n = noteStream.notes[i];
+    n.tick = std::lround(find_tick(n.x));
+  }
+  if (noteCount > open_note && sheet.is_early(noteStream, measures.size() - 1, noteStream.notes.back())) {
+    add_measure(measures.back().getLocation() + measures.back().duration);
+  }
+  const auto find_size = [&](int i) {
+    note& n = noteStream.notes[i];
+    n.tickDuration = std::max(1l, std::lround(find_tick(n.x + n.duration)) - n.tick);
+    n.findSize(noteStream.getTickSet());
+  };
+  for (int i = open_note; i < noteCount; ++i) {
+    find_size(i);
+  }
+  for (int i : measures[open_measure].tie_in_notes) {
+    find_size(i);
+  }
+
+  sheet.link_measures(noteStream, open_measure, open_note);
+  spell_notes(noteStream.notes, open_note, measures);
+  for (unsigned int m = open_measure; m < measures.size(); ++m) {
+    sheet.disectMeasure(measures[m]);
+  }
+
+  while (open_measure + 1 < static_cast<int>(measures.size()) &&
+         now >= measures[open_measure].getLocation() + measures[open_measure].duration + settle_time) {
+    open_note += measures[open_measure].notes.size();
+    ++open_measure;
   }
 }
 
@@ -433,97 +461,54 @@ int midiInput::findNoteIndex(int key) {
 }
 
 void midiInput::update() {
-  if (ctr.getLiveState()) {
-    double measureLen =
-        60.0 / (noteStream.tempoMap.back().second / noteStream.timeSignatureMap.back().second.getQPM()) *
-        UNIT_TPS;
-    // logQ(ctr.livePlayOffset, noteStream.measureMap.back().getLocation(), measureLen);
+  if (!ctr.getLiveState()) {
+    // empty midi queue
+    do {
+      midiIn->getMessage(&msgQueue);
+    } while (!msgQueue.empty());
+    return;
+  }
 
-    if (noteStream.sheetData.getDisplayMeasureCount()) {
-      noteStream.sheetData.popMeasure();
-    }
-    noteStream.sheetData.disectMeasure(noteStream.measureMap.back());
-
-    if (ctr.livePlayOffset - noteStream.measureMap.back().getLocation() >= measureLen) {
-      int tick = ctr.livePlayOffset / UNIT_TPS * (noteStream.tempoMap.back().second * DEFAULT_TPQ / 60.0);
-      timeSig ts(4, 4, 0);
-      keySig ks(ks_type, false, tick);
-      ts.setMeasure(noteStream.measureMap.size());
-      ks.setMeasure(noteStream.measureMap.size());
-      measureController m(noteStream.measureMap.size(), measureLen * noteStream.measureMap.size(), tick,
-                          noteStream.timeSignatureMap[0].second.getQPM() * DEFAULT_TPQ, ts, ks);
-      // m.timeSignatures.push_back(ts);
-      // m.keySignatures.push_back(ks);
-
-      // held notes continue into the new measure as ties
-      for (int j = noteCount - 1, held = 0; j >= 0 && held < numOn; --j) {
-        if (noteStream.notes[j].isOn) {
-          noteStream.measureMap.back().tie_out_notes.push_back(j);
-          m.tie_in_notes.push_back(j);
-          held++;
-        }
-      }
-
-      noteStream.measureMap.push_back(m);
-      // logQ("measure size:", noteStream.measureMap.size());
-
-      // the closed measure is final from here on, so redo it with its outgoing ties
-      noteStream.sheetData.popMeasure();
-      noteStream.sheetData.disectMeasure(noteStream.measureMap[noteStream.measureMap.size() - 2]);
-      noteStream.sheetData.disectMeasure(noteStream.measureMap.back());
-    }
-
-    if (ctr.renderSheet) {
-      noteStream.sheetData.findSheetPages();
-    }
-
-    if (midiIn->isPortOpen()) {
-      // a flood of input (or a loop back from the output) is spread over frames instead of stalling one
-      constexpr int max_events_per_frame = 1024;
-      frame_advanced = false;
-      for (int processed = 0; processed < max_events_per_frame && updateQueue(); ++processed) {
-        convertEvents();
-        updatePosition();
-      }
-      updatePosition();
-      assign_hands();
-
-      if (notes_changed) {
-        const vector<int>& open_notes = noteStream.measureMap.back().notes;
-        if (!open_notes.empty()) {
-          spell_notes(noteStream.notes, open_notes.front(), noteStream.measureMap);
-        }
-        for (auto& t : noteStream.getTracks()) {
-          t.buildChordMap();
-        }
-        noteStream.buildLineMap();
-        notes_changed = false;
-      }
-      // TODO: consider optimization
-      // ctr.input.noteStream.buildLineMap();
-    }
-    else {
-      // shift even when midi input is disconnected
-      // only if there's at least one note
-      if (noteCount) {
-        ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
-      }
+  frame_begin = ctr.livePlayOffset;
+  ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
+  if (midiIn->isPortOpen()) {
+    // a flood of input (or a loop back from the output) is spread over frames instead of stalling one
+    constexpr int max_events_per_frame = 1024;
+    for (int read = 0; read < max_events_per_frame && read_message(); ++read) {
+      handle_message();
     }
   }
-  else {
-    // empty midi queue
-    while (true) {
-      midiIn->getMessage(&msgQueue);
-      if (!msgQueue.size()) {
-        break;
-      }
+  if (noteCount == 0) {
+    ctr.livePlayOffset = 0;
+    event_time = 0;
+  }
+  updatePosition();
+  assign_hands();
+  set_out_measures();
+
+  if (notes_changed) {
+    for (auto& t : noteStream.getTracks()) {
+      t.buildChordMap();
     }
+    noteStream.buildLineMap();
+    notes_changed = false;
+  }
+  if (ctr.renderSheet) {
+    noteStream.sheetData.findSheetPages();
   }
 }
 
 int midiInput::findKeySig() const {
-  auto max_it = std::max_element(match.begin(), match.end(),
-                                 [&](const auto& a, const auto& b) { return a.first < b.first; });
+  const auto best = std::ranges::max_element(match, {}, &pair<int, keySig>::first);
+  return noteCount ? best->second.getKey() : KEYSIG_C;
+}
 
-  return noteCount ? max_it->second.getKey() : KEYSIG_C;
+int midiInput::find_next_key() const {
+  // the key only changes when another fits clearly better
+  constexpr int least_notes = 12;
+  constexpr int least_lead = 8;
+  const int current = measure_keys.empty() ? KEYSIG_C : measure_keys.back();
+  const auto best = std::ranges::max_element(match, {}, &pair<int, keySig>::first);
+  const auto now = std::ranges::find_if(match, [&](const auto& m) { return m.second.getKey() == current; });
+  return noteCount >= least_notes && best->first - now->first >= least_lead ? best->second.getKey() : current;
 }

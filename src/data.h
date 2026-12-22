@@ -55,6 +55,7 @@
 
 #define DEFAULT_TPQ 48
 #define DEFAULT_TEMPO 180
+#define LIVE_TPQ 960
 
 #define DEG2RAD (static_cast<float>(M_PI) / 180.0f)
 

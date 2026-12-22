@@ -25,7 +25,7 @@ class sheetController {
  public:
   void reset() {
     sheetPageSeparator.clear();
-    live_separator.clear();
+    live_pages.clear();
     displayMeasure.clear();
     playhead_stops.clear();
     drop_page();
@@ -37,6 +37,10 @@ class sheetController {
   unsigned int getDisplayMeasureCount() const { return displayMeasure.size(); }
 
   void link_ties(midi& stream);
+  // puts notes in their measures and ties them across barlines, leaving everything before the first ones
+  // given
+  void link_measures(midi& stream, int first_measure, int first_note);
+  bool is_early(const midi& stream, int measure, const note& n) const;
   void disectMeasure(measureController& measure);
   void popMeasure() { displayMeasure.pop_back(); }
   void findSheetPages();
@@ -107,7 +111,6 @@ class sheetController {
     int lead = -1;              // the note whose time it takes, in a chord played loosely or rolled
     int arpeggio = -1;          // the rolled chord it belongs to
     bool keeps_length = false;  // lasts as long as played, even with the time of another note
-    bool after = false;         // belongs to the start of the next measure
   };
 
   // a stretch of a note to write in one measure
@@ -129,6 +132,11 @@ class sheetController {
     int note;
   };
 
+  struct live_page {
+    int first;  // the first measure it is for
+    int shown;  // and the first one on it, which can be from the page before
+  };
+
   // an 8va or 8vb line over consecutive measures of one stave
   struct octave_span {
     int stave;
@@ -143,6 +151,9 @@ class sheetController {
   void lay_out_page(midi& stream, int measure);
   // adds measures laid out since the last call to the pages of a file
   void extend_pages();
+  void find_live_pages();
+  // how wide the measures before one are
+  float find_live_width(int measure);
 
   // draws all of the sheet aside from the playhead
   void draw_layer();
@@ -163,7 +174,7 @@ class sheetController {
   vector<int> sheetPageSeparator;
   int paged_measures = 0;
   float last_page_width = 0;
-  vector<int> live_separator;  // page breaks already settled while playing live
+  vector<live_page> live_pages;
   bool is_performance = false;  // played freely around the beat, not written on it
   bool two_hands = false;       // each of two tracks holds what one hand plays
   int upper_track = 1;          // the right hand's
@@ -207,7 +218,7 @@ class sheetController {
   void find_clefs(midi& stream);
   bool is_by_hand() const;  // two tracks, one for each stave
   double find_64th_time(const midi& stream, const measureController& measure) const;
-  bool is_early(const midi& stream, int measure, const note& n) const;
+  double find_overhang(const midi& stream, const measureController& measure) const;
   int find_hand(const note& n) const;
   void place_onsets(measureController& measure, vector<note_onset>& onsets) const;
   int fit_end(const measureController& measure, const vector<note_onset>& onsets, int hand, int begin,
@@ -388,6 +399,7 @@ class sheetController {
   static constexpr float tie_head_clearance = 2.0f;  // room a tie keeps from noteheads it passes
   static constexpr float tie_end_width = 0.5f;
   static constexpr int tie_tolerance = 2;  // overhang in 64ths that is clipped instead of tied
+  static constexpr double legato_overlap = 0.08 * UNIT_TPS;  // and in played music
   static constexpr double value_tolerance = 0.125;  // relative error allowed when snapping to one value
   static constexpr float natural_scale = 26.0f;  // width of a quarter note when nothing is stretched
   static constexpr float max_scale = natural_scale * 1.75f;  // stretch limit, so short pages stay ragged

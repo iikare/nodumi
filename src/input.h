@@ -43,17 +43,27 @@ class midiInput {
   midi noteStream;
 
  private:
-  void convertEvents();
+  // reads one waiting message, and finds when it arrived within the frame
+  bool read_message();
+  void handle_message();
+  void press_key(int key, int velocity);
+  void release_key(int key);
+  void release_all();
   void updatePosition();
-  bool updateQueue();
-  bool isUntimedQueue();
   int findNoteIndex(int key);
+
+  // the measures around the present are set out again each frame until they can't change anymore
+  void set_out_measures();
+  void add_measure(double location);
+  int find_next_key() const;
+  double find_tick(double x) const;
   bool use_classifier();
   void assign_hands();
   void add_to_track(int idx, int hand);
   void move_to_track(int idx, int hand);
 
   void resetStream();
+  void reset_keys();
 
   unique_ptr<RtMidiIn> midiIn;
   vector<unsigned char> msgQueue;
@@ -61,14 +71,16 @@ class midiInput {
   int curPort;
   int noteCount;
   int numOn;
-  double timestamp;
-  bool frame_advanced = false;
+  double event_time = 0;   // when the last message arrived
+  double frame_begin = 0;  // time at the start of the frame
+  int open_measure = 0;    // the first measure that can still change
+  int open_note = 0;       // and its first note
+  vector<int> measure_keys;
   bool notes_changed = false;
   string port_name;
   vector<int> port_map;  // menu position to midi port, leaving out this app's own output
 
   vector<pair<int, keySig>> match;
-  int ks_type;
 
   vector<int> unassigned;  // notes of this frame that still need a hand
   vector<int> undecided;   // notes with a first guess, decided again once the classifier can look ahead

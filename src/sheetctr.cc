@@ -794,15 +794,15 @@ void sheetController::find_clefs(midi& stream) {
 }
 
 double sheetController::find_64th_time(const midi& stream, const measureController& measure) const {
+  if (measure.duration > 0) {
+    return measure.duration / find_measure_count(stream, measure);
+  }
   const double tempo = std::max(1, stream.getTempo(measure.getLocation()));
   return 60.0 / tempo / 16 * UNIT_TPS;
 }
 
 bool sheetController::is_early(const midi& stream, int measure, const note& n) const {
   // a note played just ahead of the barline belongs after it
-  if (measure + 1 >= static_cast<int>(stream.measureMap.size())) {
-    return false;
-  }
   const measureController& m = stream.measureMap[measure];
   const double left = to_64ths(stream, m.getTick() + m.getTickLen() - n.tick);
   const double near = is_played() ? std::min(early_max_count, early_max_time / find_64th_time(stream, m)) : 0;
@@ -810,60 +810,82 @@ bool sheetController::is_early(const midi& stream, int measure, const note& n) c
 }
 
 void sheetController::link_ties(midi& stream) {
-  auto& measures = stream.measureMap;
-  const int count = measures.size();
-
   find_performance(stream);
   find_tracks(stream);
+  link_measures(stream, 0, 0);
+  find_clefs(stream);
+}
 
-  for (auto& m : measures) {
-    m.notes.clear();
-    m.tie_in_notes.clear();
-    m.tie_out_notes.clear();
+double sheetController::find_overhang(const midi& stream, const measureController& measure) const {
+  if (!is_played()) {
+    return tie_tolerance;
+  }
+  // longer for legato playing, but never a whole step of the grid
+  const double overlap = legato_overlap / find_64th_time(stream, measure);
+  return std::clamp<double>(overlap, tie_tolerance, std::max<double>(tie_tolerance, find_grid() - 0.5));
+}
+
+void sheetController::link_measures(midi& stream, int first_measure, int first_note) {
+  auto& measures = stream.measureMap;
+  const int count = measures.size();
+  if (count == 0) {
+    return;
   }
 
-  int at = 0;
-  for (auto& n : stream.notes) {
+  for (int m = first_measure; m < count; ++m) {
+    measures[m].notes.clear();
+    measures[m].tie_out_notes.clear();
+    if (m > first_measure) {
+      measures[m].tie_in_notes.clear();
+    }
+  }
+
+  const int note_count = stream.notes.size();
+  int at = first_measure;
+  for (int i = first_note; i < note_count; ++i) {
     // notes come in time order within each track
+    note& n = stream.notes[i];
     const auto starts_after = [&](int m) { return measures[m].getTick() > n.tick; };
-    if (at >= count || starts_after(at)) {
-      at = 0;
+    if (starts_after(at)) {
+      at = first_measure;
     }
     while (at + 1 < count && !starts_after(at + 1)) {
       ++at;
     }
-    if (count == 0) {
-      break;
+    n.measure = at;
+    if (at + 1 < count && is_early(stream, at, n)) {
+      n.measure = at + 1;
+      // the notes struck with it come along
+      auto& before = measures[at].notes;
+      while (is_played() && !before.empty() && n.x - stream.notes[before.back()].x <= chord_spread) {
+        note& struck = stream.notes[before.back()];
+        struck.measure = at + 1;
+        measures[at + 1].notes.push_back(struck.number);
+        before.pop_back();
+      }
     }
-    n.measure = is_early(stream, at, n) ? at + 1 : at;
     measures[n.measure].notes.push_back(n.number);
   }
 
-  for (const auto& n : stream.notes) {
-    const int idx = n.measure;
-    if (idx < 0 || idx + 1 >= count) {
-      continue;
-    }
-
+  const auto link = [&](const note& n, int from) {
     const int end = find_note_end(stream, n);
-    const int bar_end = count_64ths(stream, measures[idx].getTick() + measures[idx].getTickLen());
-
-    // slight overhang from legato playing is clipped instead of tied
-    if (end <= bar_end || count_64ths(stream, n.tick + n.tickDuration) <= bar_end + tie_tolerance) {
-      continue;
-    }
-
-    measures[idx].tie_out_notes.push_back(n.number);
-    for (int k = idx + 1; k < count; ++k) {
-      measures[k].tie_in_notes.push_back(n.number);
-      if (k + 1 == count || end <= count_64ths(stream, measures[k].getTick() + measures[k].getTickLen())) {
+    const double played_end = to_64ths(stream, n.tick + n.tickDuration);
+    for (int m = from; m + 1 < count; ++m) {
+      // slight overhang from legato playing is clipped instead of tied
+      const int bar_end = count_64ths(stream, measures[m].getTick() + measures[m].getTickLen());
+      if (end <= bar_end || std::lround(played_end) <= bar_end + find_overhang(stream, measures[m])) {
         break;
       }
-      measures[k].tie_out_notes.push_back(n.number);
+      measures[m].tie_out_notes.push_back(n.number);
+      measures[m + 1].tie_in_notes.push_back(n.number);
     }
+  };
+  for (int idx : measures[first_measure].tie_in_notes) {
+    link(stream.notes[idx], first_measure);
   }
-
-  find_clefs(stream);
+  for (int i = first_note; i < note_count; ++i) {
+    link(stream.notes[i], stream.notes[i].measure);
+  }
 }
 
 bool sheetController::is_by_hand() const {
@@ -934,8 +956,7 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     for (unsigned int k = 0; k < order.size(); ++k) {
       note_onset& o = onsets[order[k].second];
       o.begin = strikes[strike_of[k]].pos;
-      o.after = o.begin >= count * unit_64th;
-      o.begin = o.after ? last : o.begin;
+      o.begin = std::min(o.begin, last);
     }
   }
 }
@@ -1058,9 +1079,11 @@ void sheetController::build_display_notes(measureController& measure) {
     }
   }
   if (index > 0) {
-    for (int idx : stream.measureMap[index - 1].notes) {
+    const measureController& before = stream.measureMap[index - 1];
+    for (int idx : before.notes) {
       const int main = find_grace_main(idx);
-      if (main >= 0 && stream.notes[main].measure == index) {
+      if (main >= 0 && stream.notes[main].measure == index &&
+          std::ranges::find(before.displayNotes, idx, &sheetNote::oriNote) == before.displayNotes.end()) {
         graces.push_back(make_pair(idx, main));
       }
     }
@@ -1154,12 +1177,8 @@ void sheetController::build_display_notes(measureController& measure) {
     write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out});
   };
 
-  const bool open = ctr.getLiveState() && &measure == &stream.measureMap.back();
   for (const auto& o : onsets) {
-    // a live note played just ahead of the barline waits for the next measure
-    if (!open || !o.after) {
-      add_note(o, false);
-    }
+    add_note(o, false);
   }
   for (int idx : measure.tie_in_notes) {
     add_note({idx, 0}, true);
@@ -2545,35 +2564,61 @@ void sheetController::findSheetPages() {
   last_page_width = 0;
   drop_page();
 
-  float pageWidth = 0;
-  float measureWidth = 0;
-  int maxWidth = ctr.getWidth() - ctr.sheetSideMargin - ctr.sheetSymbolWidth;
-
   if (ctr.getLiveState()) {
-    // live pages fill front to back and stay put once full, so only the page being played can change
-    sheetPageSeparator = std::move(live_separator);
-    if (sheetPageSeparator.empty()) {
-      sheetPageSeparator.push_back(0);
-    }
-    while (sheetPageSeparator.size() > 1 && sheetPageSeparator.back() >= ctr.getMeasureCount()) {
-      sheetPageSeparator.pop_back();
-    }
-
-    const int page_start = sheetPageSeparator.back();
-    for (int i = page_start; i < ctr.getMeasureCount(); ++i) {
-      measureWidth = findMeasureWidth(i, i == sheetPageSeparator.back());
-      if (pageWidth + measureWidth > maxWidth && i > sheetPageSeparator.back()) {
-        sheetPageSeparator.push_back(i);
-        pageWidth = 0;
-        measureWidth = findMeasureWidth(i, true);  // include current keysig
-      }
-      pageWidth += measureWidth;
-    }
-    live_separator = sheetPageSeparator;
+    find_live_pages();
   }
   else {
     extend_pages();
   }
+}
+
+void sheetController::find_live_pages() {
+  // live pages fill front to back and stay put once full, so only the page being played can change
+  const int count = ctr.getMeasureCount();
+  while (!live_pages.empty() && live_pages.back().first >= count) {
+    live_pages.pop_back();
+  }
+  if (live_pages.empty()) {
+    live_pages.push_back({0, 0});
+  }
+
+  const float max_width = ctr.getWidth() - ctr.sheetSideMargin - ctr.sheetSymbolWidth;
+  float width = 0;
+  for (int m = live_pages.back().shown; m < count; ++m) {
+    float measure_width = findMeasureWidth(m, m == live_pages.back().shown);
+    if (m > live_pages.back().first) {
+      // the measure being played starts on a new page unless there is room for one like those before it
+      const float expected = m + 1 == count ? find_live_width(m) : 0;
+      if (width + std::max(measure_width, expected) > max_width) {
+        // the measure before it stays in view when it leaves enough room
+        const float last_width = findMeasureWidth(m - 1, true);
+        const bool keeps = last_width + 2 * std::max(measure_width, expected) < max_width;
+        live_pages.push_back({m, keeps ? m - 1 : m});
+        width = keeps ? last_width : 0;
+        measure_width = findMeasureWidth(m, !keeps);
+      }
+    }
+    width += measure_width;
+  }
+
+  for (const live_page& page : live_pages) {
+    if (page.first > 0) {
+      sheetPageSeparator.push_back(page.first);
+    }
+  }
+}
+
+float sheetController::find_live_width(int measure) {
+  constexpr int samples = 4;
+  float width = 0;
+  int count = 0;
+  for (int m = measure - 1; m >= 0 && count < samples; --m) {
+    if (!displayMeasure[m].chords.empty()) {
+      width += findMeasureWidth(m);
+      ++count;
+    }
+  }
+  return count > 0 ? width / count : 0;
 }
 
 void sheetController::extend_pages() {
@@ -2612,6 +2657,16 @@ pair<int, int> sheetController::findSheetPageLimit(int measureNum) const {
       if (measureNum > sheetPageSeparator[i]) {
         result.first = sheetPageSeparator[i] + 1;
         result.second = sheetPageSeparator[i + 1];
+      }
+    }
+  }
+
+  // a live page can start with the last measure of the one before
+  if (ctr.getLiveState()) {
+    for (const live_page& page : live_pages) {
+      if (page.first + 1 == result.first) {
+        result.first = page.shown + 1;
+        break;
       }
     }
   }
@@ -2804,6 +2859,14 @@ void sheetController::drawSheetPage() {
       octave_spans[open_octave[stave]].open_end = true;
     }
   }
+  if (ctr.getLiveState()) {
+    // nor do those that can still go on
+    for (int open : open_octave) {
+      if (open >= 0) {
+        octave_spans[open].open_end = true;
+      }
+    }
+  }
   for (const auto& span : octave_spans) {
     draw_octave_line(span);
   }
@@ -2893,7 +2956,8 @@ void sheetController::add_octave_span(const sheetMeasure& dm, int stave, int& op
       continue;
     }
 
-    float x1 = measure_end;
+    const bool playing = ctr.getLiveState() && dm.measure == &ctr.getStream().measureMap.back();
+    float x1 = playing ? 0 : measure_end;
     for (int e = ch + 1; e < count; ++e) {
       auto back_in = [&](const sheetNote* n) { return n->stave == stave && !n->moved; };
       const bool back = std::ranges::any_of(dm.chords[e].second, back_in);
