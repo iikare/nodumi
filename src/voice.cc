@@ -25,8 +25,6 @@ constexpr float legato_share = 0.1f;   // when it only runs into the next one
 constexpr float tied_share = 2.0f;     // when it is tied over the barline
 constexpr int beam_width = 32;
 
-using group_iter = vector<voice_group*>::const_iterator;
-
 struct group_range {
   int first = 0;
   int last = 0;
@@ -137,10 +135,12 @@ float voice_splitter::find_step(const voice_state& state, const group_range (&no
       cost += find_jump(own, now[v]);
       cost += top.begin - own_end >= rest_min_units ? gap_cost : 0;
     }
-    // the other voice has stopped, and began its last notes after this one did
-    if (now[1 - v].empty() && !other.empty() && other_end <= top.begin + legato_units &&
-        (own.empty() || groups[other.first]->begin > groups[own.first]->begin)) {
-      cost += hop_cost;
+    // the other voice has stopped, and began its last notes after this one did; when both stop together, the
+    // upper voice goes on for free
+    const bool stopped = now[1 - v].empty() && !other.empty() && other_end <= top.begin + legato_units;
+    if (stopped && (own.empty() || groups[other.first]->begin > groups[own.first]->begin)) {
+      const bool together = own_end == top.begin && groups[other.first]->begin < own_end;
+      cost += v == 0 && together ? 0 : hop_cost;
     }
     if (now[1 - v].empty() && other_end > top.begin + legato_units) {
       for (int i = other.first; i < other.last; ++i) {
