@@ -1109,7 +1109,7 @@ int main(int argc, char* argv[]) {
       drawTextEx(ctr.getTempoLabel(ctr.timeOffset), tl_offset, songTimePosition.y, ctr.bgColor2);
     }
 
-    if (!ctr.buffer.empty()) {
+    if (!ctr.buffer.empty() && !ctr.video.is_recording()) {
       string keyBuffer = ctr.buffer.read();
       vec2 bufText = measureTextEx(keyBuffer);
       float bufX = min(100.0f, bufText.x);
@@ -1152,11 +1152,13 @@ int main(int argc, char* argv[]) {
     }
 
     ctr.menu.render();
-    ctr.dialog.render();
-    ctr.warning.render();  // warning about windows stability
+    if (!ctr.video.is_recording()) {
+      ctr.dialog.render();
+      ctr.warning.render();  // warning about windows stability
 
-    if (ctr.window.is_drag_over()) {
-      ctr.dialog.render_drop();
+      if (ctr.window.is_drag_over()) {
+        ctr.dialog.render_drop();
+      }
     }
 
     ctr.endFrame();

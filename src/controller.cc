@@ -515,8 +515,10 @@ void controller::update_idle() {
 }
 
 bool controller::start_video(const string& path) {
+  // frames are read from the bottom up, which leaves out the menu bar
+  const int video_height = framebuffer.tex.height - menuHeight;
   if (livePlayState || getFileType() == FILE_NONE || getLastTime() <= 0 ||
-      !video.start(path, framebuffer.tex.width, framebuffer.tex.height)) {
+      !video.start(path, framebuffer.tex.width, video_height)) {
     return false;
   }
   menu.hide();

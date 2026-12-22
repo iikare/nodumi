@@ -20,7 +20,7 @@ class video_export {
  public:
   static constexpr int fps = 60;
 
-  // every frame must have this size
+  // frames are the bottom left part of a target, at this size
   bool start(const string& path, int w, int h);
   // waits only when ffmpeg is several frames behind
   void add_frame(const render_target& target);
