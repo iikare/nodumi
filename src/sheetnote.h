@@ -16,7 +16,7 @@ struct sheetNote {
   bool tie_in;       // continues the previous piece of the same note
   bool tie_out;      // continues into the next piece of the same note
   bool tie_up;
-  int acc_col;  // accidental column, counted leftwards from the notehead
+  int acc_x;         // distance left of the chord anchor to the accidental
   bool tie_outside;  // tied around the noteheads rather than between them
   int voice;  // 0 for the upper (or only) voice of the stave, 1 for the lower
   int sheet_y;  // staff position as drawn, an octave nearer the stave under an 8va or 8vb line

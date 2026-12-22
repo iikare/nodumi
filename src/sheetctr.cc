@@ -10,6 +10,7 @@
 
 #include "define.h"
 #include "enum.h"
+#include "spelling.h"
 #include "wrap.h"
 
 int sheetController::getGlyphWidth(int codepoint, int size) {
@@ -148,7 +149,7 @@ void sheetController::drawKeySignature(const keySig& key, int x) {
     const float treble_y = y - ctr.barSpacing + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index];
     drawSymbol(symbol, fSize, key_x, treble_y, col);
     add_obstacle(key_x, key_x + getSymbolWidth(symbol), treble_y + glyph_baseline - find_acc_height(symbol),
-                 treble_y + glyph_baseline + acc_below);
+                 treble_y + glyph_baseline + find_acc_depth(symbol));
     drawSymbol(symbol, fSize, x + index * accConstSpacing + accSpacing[index],
                y + posMod * (ctr.barWidth / 2.0f + 0.4) - accY[index] + 1 + ctr.barWidth, col);
   };
@@ -311,9 +312,7 @@ constexpr float flag_inner[flag_trace_len][2] = {
     {8.9f, 18.6f}, {9.3f, 21.3f}, {9.1f, 24.6f}, {8.4f, 28.0f}, {7.6f, 30.8f},
 };
 
-bool has_acc(const sheetNote* n) {
-  return n->displayAcc == ACC_SHARP || n->displayAcc == ACC_FLAT || n->displayAcc == ACC_NATURAL;
-}
+bool has_acc(const sheetNote* n) { return n->displayAcc >= 0 && n->displayAcc != ACC_NONE; }
 
 }  // namespace
 
@@ -769,7 +768,8 @@ int sheetController::find_hand(const midi& stream, const note& n) const {
   if (ctr.getLiveState() || stream.getTrackCount() == 2) {
     return n.track;
   }
-  return n.sheetY >= 0 ? 0 : 1;
+  constexpr int middle_c = 60;
+  return n.y >= middle_c ? 0 : 1;
 }
 
 void sheetController::place_onsets(measureController& measure, vector<note_onset>& onsets) const {
@@ -1307,18 +1307,23 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     place(g, it == dm.chords.end() ? -1 : it - dm.chords.begin());
   }
 
-  // run a DFA for each valid midi key, advancing state based on
-  // new-note-to-midi-position values each DFA set is unique to its measure add
-  // "1" to size for inclusive bounding
-  vector<int> presentDFAState;
-  findDFAStartVector(presentDFAState, measure.currentKey);
+  // accidentals in force on each line of each stave, starting with those of the key signature
+  constexpr int acc_unknown = -1;
+  constexpr int line_count = MAX_STAVE_IDX - MIN_STAVE_IDX + 1;
+  std::array<std::array<int, line_count>, 2> in_force;
+  for (int line = 0; line < line_count; ++line) {
+    in_force[STAVE_TREBLE][line] = find_key_accidental(measure.currentKey, line + MIN_STAVE_IDX);
+    in_force[STAVE_BASS][line] = in_force[STAVE_TREBLE][line];
+  }
 
-  // find true accidental type for each note, where tied continuations keep the accidental shown on their first piece
-  // and grace notes come before their chord
+  // tied continuations keep the accidental shown on their first piece, and grace notes come before their
+  // chord
   auto read_acc = [&](sheetNote* n) {
     const note& src = stream.notes[n->oriNote];
-    if (!n->out_of_bounds && !n->tie_in) {
-      n->displayAcc = getDisplayAccType(presentDFAState[mapSheetY(src.sheetY)], src.accType);
+    int& acc = in_force[n->stave][src.sheetY - MIN_STAVE_IDX];
+    if (!n->out_of_bounds && !n->tie_in && acc != src.accType) {
+      n->displayAcc = src.accType == ACC_NONE ? ACC_NATURAL : src.accType;
+      acc = src.accType;
     }
   };
   auto grace = dm.graces.begin();
@@ -1326,7 +1331,24 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     for (; grace != dm.graces.end() && (*grace)->displayBegin <= c.first; ++grace) {
       read_acc(*grace);
     }
-    std::ranges::for_each(c.second, read_acc);
+    // two pitches on one line both show theirs, as does the next note there
+    const auto find_pair = [&](unsigned int i) {
+      return i + 1 < c.second.size() && c.second[i]->stave == c.second[i + 1]->stave &&
+             stream.notes[c.second[i]->oriNote].sheetY == stream.notes[c.second[i + 1]->oriNote].sheetY &&
+             stream.notes[c.second[i]->oriNote].y != stream.notes[c.second[i + 1]->oriNote].y;
+    };
+    for (unsigned int i = 0; i < c.second.size(); ++i) {
+      const bool with_next = find_pair(i);
+      const bool with_last = i > 0 && find_pair(i - 1);
+      int& acc = in_force[c.second[i]->stave][stream.notes[c.second[i]->oriNote].sheetY - MIN_STAVE_IDX];
+      if (with_next || with_last) {
+        acc = acc_unknown;
+      }
+      read_acc(c.second[i]);
+      if (with_last && !with_next) {
+        acc = acc_unknown;
+      }
+    }
   }
 
   const int len = find_measure_count(stream, measure) * unit_64th;
@@ -1342,8 +1364,8 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
       sheetNote* n = c.second[ct];
       for (unsigned int prev = 0; prev < ct; ++prev) {
         const sheetNote* m = c.second[prev];
-        if (m->visible && m->voice == n->voice &&
-            stream.notes[m->oriNote].sheetY == stream.notes[n->oriNote].sheetY) {
+        if (m->visible && m->voice == n->voice && m->stave == n->stave &&
+            stream.notes[m->oriNote].y == stream.notes[n->oriNote].y) {
           n->visible = false;
           break;
         }
@@ -1929,6 +1951,39 @@ void sheetController::avoid_ties(sheetMeasure& dm) {
   }
 }
 
+int sheetController::place_accidentals(vector<sheetNote*>& marked) {
+  int width = 0;
+  for (unsigned int low = 0, high = marked.size(); low < high;) {
+    const bool from_top = low + high == marked.size();
+    const unsigned int at = from_top ? --high : low++;
+    sheetNote* n = marked[at];
+    const int symbol = getAccType(n->displayAcc);
+    const int y = -n->sheet_y * ctr.barWidth / 2;
+    n->acc_x = 0;
+    for (bool moved = true; moved;) {
+      moved = false;
+      for (unsigned int i = 0; i < marked.size(); ++i) {
+        // those not placed yet are the ones between
+        if (i == at || (i >= low && i < high)) {
+          continue;
+        }
+        const int other = getAccType(marked[i]->displayAcc);
+        const int other_y = -marked[i]->sheet_y * ctr.barWidth / 2;
+        const int other_end = marked[i]->acc_x + getSymbolWidth(other) + acc_gap;
+        const bool apart = y - find_acc_height(symbol) >= other_y + find_acc_depth(other) ||
+                           y + find_acc_depth(symbol) <= other_y - find_acc_height(other);
+        if (!apart && n->acc_x < other_end &&
+            n->acc_x + getSymbolWidth(symbol) + acc_gap > marked[i]->acc_x) {
+          n->acc_x = other_end;
+          moved = true;
+        }
+      }
+    }
+    width = std::max(width, n->acc_x + getSymbolWidth(symbol));
+  }
+  return width;
+}
+
 void sheetController::find_chord_widths(sheetMeasure& dm) {
   const int head = getSymbolWidth(SYM_HEAD_STD);
 
@@ -1968,25 +2023,15 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
         }
       }
 
-      // accidentals of both voices stack into columns leftwards when they would overlap vertically
-      int acc_cols = 0;
-      int col_y[acc_col_max] = {};
-      for (int i = static_cast<int>(c.size()) - 1; i >= 0; --i) {
-        sheetNote* n = c[i];
-        if (!n->visible || n->out_of_bounds || n->stave != stave || !has_acc(n)) {
-          continue;
+      // accidentals of both voices go leftwards from the outer notes inwards, each as close as the others
+      // allow
+      vector<sheetNote*> marked;
+      for (unsigned int i = 0; i < c.size(); ++i) {
+        if (c[i]->visible && !c[i]->out_of_bounds && c[i]->stave == stave && has_acc(c[i])) {
+          marked.push_back(c[i]);
         }
-
-        const int y = n->sheet_y;
-        int col = 0;
-        while (col < acc_cols && col_y[col] - y < acc_clearance) {
-          ++col;
-        }
-        col = std::min(col, acc_col_max - 1);
-        acc_cols = std::max(acc_cols, col + 1);
-        col_y[col] = y;
-        n->acc_col = col;
       }
+      const int acc_width = place_accidentals(marked);
 
       int stave_left = 0;
       for (const stem_group* g : {&upper, &lower}) {
@@ -1994,8 +2039,8 @@ void sheetController::find_chord_widths(sheetMeasure& dm) {
           stave_left = std::max(stave_left, head - g->shift);
         }
       }
-      if (acc_cols) {
-        left = std::max(left, stave_left + accSpacing + acc_cols * acc_col_width);
+      if (acc_width > 0) {
+        left = std::max(left, stave_left + accSpacing + acc_width);
       }
       left = std::max(left, stave_left);
 
@@ -2305,22 +2350,6 @@ pair<int, int> sheetController::findSheetPageLimit(int measureNum) const {
   }
 
   return result;
-}
-
-void sheetController::findDFAStartVector(vector<int>& DFAState, const keySig& ks) {
-  DFAState.resize(MAX_STAVE_IDX - MIN_STAVE_IDX + 1);
-
-  const int* keyStateTemplate = staveKeySigMap[ks.getKey()];
-
-  for (unsigned int idx = 0; idx < DFAState.size(); ++idx) {
-    // middle C takes the first state of the template
-    DFAState[idx] = keyStateTemplate[(idx + 7 - abs(MIN_STAVE_IDX) % 7) % 7];
-  }
-}
-
-int sheetController::mapSheetY(int sheetY) {
-  // input [0, MIN_STAVE_IDX + MAX_STAVE_IDX + 1]
-  return sheetY + abs(MIN_STAVE_IDX);
 }
 
 void sheetController::drawSheetPage() {
@@ -2967,14 +2996,16 @@ void sheetController::draw_group_shapes(const sheetMeasure& dm, int ch, int part
     }
 
     if (has_acc(n)) {
-      top = std::min<float>(top, y - acc_above);
-      bottom = std::max<float>(bottom, y + acc_below);
-      ink.add(y - find_acc_height(getAccType(n->displayAcc)), y + acc_below);
+      const int acc_sym = getAccType(n->displayAcc);
+      const float acc_top = y - find_acc_height(acc_sym);
+      const float acc_bottom = y + find_acc_depth(acc_sym);
+      top = std::min(top, acc_top);
+      bottom = std::max(bottom, acc_bottom);
+      ink.add(acc_top, acc_bottom);
       if (stave == STAVE_TREBLE) {
-        const int acc_sym = getAccType(n->displayAcc);
         const int acc_w = getSymbolWidth(acc_sym);
-        const float acc_x = anchor - g.acc_x - n->acc_col * acc_col_width - acc_w;
-        add_obstacle(acc_x, acc_x + acc_w, y - find_acc_height(acc_sym), y + acc_below);
+        const float acc_x = anchor - g.acc_x - n->acc_x - acc_w;
+        add_obstacle(acc_x, acc_x + acc_w, acc_top, acc_bottom);
       }
     }
     if (!n->tie_in && !n->tie_out) {
@@ -3105,7 +3136,7 @@ void sheetController::draw_group_glyphs(const sheetMeasure& dm, int ch, int part
 
     if (has_acc(n)) {
       const int acc_sym = getAccType(n->displayAcc);
-      const int acc_x = anchor - g.acc_x - n->acc_col * acc_col_width - getSymbolWidth(acc_sym);
+      const int acc_x = anchor - g.acc_x - n->acc_x - getSymbolWidth(acc_sym);
       drawSymbol(acc_sym, fSize, acc_x, y - glyph_baseline, col);
     }
 
@@ -3739,95 +3770,6 @@ void sheetController::draw_tie(float x0, float x1, float y, bool up, float flip_
   draw_aa_strip(outer, inner, segments + 1, ctr.bgSheetNote);
 }
 
-int sheetController::getDisplayAccType(int& DFAState, int noteAccType) {
-  switch (DFAState) {
-    case DA_STATE_CLEAR:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_CLEAR;
-          return ACC_NONE;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP;
-          return ACC_SHARP;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT;
-          return ACC_FLAT;
-      }
-      break;
-    case DA_STATE_SHARP:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_NATURAL;
-          return ACC_NATURAL;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP_MULT;
-          return ACC_NONE;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT;
-          return ACC_FLAT;
-      }
-      break;
-    case DA_STATE_FLAT:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_NATURAL;
-          return ACC_NATURAL;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP;
-          return ACC_SHARP;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT_MULT;
-          return ACC_NONE;
-      }
-      break;
-    case DA_STATE_NATURAL:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_CLEAR;
-          return ACC_NONE;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP;
-          return ACC_SHARP;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT;
-          return ACC_FLAT;
-      }
-      break;
-    case DA_STATE_SHARP_MULT:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_NATURAL;
-          return ACC_NATURAL;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP_MULT;
-          return ACC_NONE;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT;
-          return ACC_FLAT;
-      }
-      break;
-    case DA_STATE_FLAT_MULT:
-      switch (noteAccType) {
-        case ACC_NONE:
-          DFAState = DA_STATE_NATURAL;
-          return ACC_NATURAL;
-        case ACC_SHARP:
-          DFAState = DA_STATE_SHARP;
-          return ACC_SHARP;
-        case ACC_FLAT:
-          DFAState = DA_STATE_FLAT_MULT;
-          return ACC_NONE;
-      }
-      break;
-    default:
-      logW(LL_WARN, "invalid DFA state or accidental type for",
-           "display accidental calculation (state, type):", DFAState, noteAccType);
-      break;
-  }
-
-  return -1;
-}
-
 int sheetController::getSymbolWidth(const int symbol) {
   switch (symbol) {
     case SYM_HEAD_WHOLE:
@@ -3858,6 +3800,10 @@ int sheetController::getSymbolWidth(const int symbol) {
       return 7;
     case SYM_ACC_SHARP:
       return 10;
+    case SYM_ACC_DSHARP:
+      return 11;
+    case SYM_ACC_DFLAT:
+      return 15;
     case SYM_DOT:
       return 4;
     case SYM_REST_WHOLE:
@@ -3933,14 +3879,37 @@ int sheetController::getAccType(const int accType) {
       return SYM_ACC_SHARP;
     case ACC_NATURAL:
       return SYM_ACC_NATURAL;
+    case ACC_DSHARP:
+      return SYM_ACC_DSHARP;
+    case ACC_DFLAT:
+      return SYM_ACC_DFLAT;
     default:
       return 0;
   }
 }
 
 int sheetController::find_acc_height(const int symbol) {
-  // flats reach furthest above their note
-  return symbol == SYM_ACC_FLAT ? acc_above : acc_below;
+  switch (symbol) {
+    case SYM_ACC_FLAT:
+    case SYM_ACC_DFLAT:
+      return 18;
+    case SYM_ACC_DSHARP:
+      return 6;
+    default:
+      return 13;
+  }
+}
+
+int sheetController::find_acc_depth(const int symbol) {
+  switch (symbol) {
+    case SYM_ACC_FLAT:
+    case SYM_ACC_DFLAT:
+      return 7;
+    case SYM_ACC_DSHARP:
+      return 6;
+    default:
+      return 13;
+  }
 }
 
 int sheetController::get_rest_symbol(const int noteType) {

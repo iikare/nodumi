@@ -8,6 +8,7 @@
 #include "define.h"
 #include "log.h"
 #include "measure.h"
+#include "spelling.h"
 
 namespace {
 
@@ -264,7 +265,6 @@ void midiInput::convertEvents() {
         }
 
         ks_type = findKeySig();
-        tmpNote.findKeyPos(ks_type);
 
         tmpNote.findSize(noteStream.getTickSet());
 
@@ -489,6 +489,10 @@ void midiInput::update() {
       assign_hands();
 
       if (notes_changed) {
+        const vector<int>& open_notes = noteStream.measureMap.back().notes;
+        if (!open_notes.empty()) {
+          spell_notes(noteStream.notes, open_notes.front(), noteStream.measureMap);
+        }
         for (auto& t : noteStream.getTracks()) {
           t.buildChordMap();
         }

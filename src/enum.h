@@ -134,7 +134,7 @@ enum noteType {
   NOTE_NONE          // no numerical mapping
 };
 
-enum accidentalType { ACC_NATURAL, ACC_SHARP, ACC_FLAT, ACC_NONE };
+enum accidentalType { ACC_NATURAL, ACC_SHARP, ACC_FLAT, ACC_NONE, ACC_DSHARP, ACC_DFLAT };
 
 enum keySignatureType {
   KEYSIG_C,
@@ -158,16 +158,6 @@ enum keySignatureType {
 enum staveType { STAVE_TREBLE, STAVE_BASS, STAVE_NONE };
 
 enum displayDirectionType { DISP_UP, DISP_DOWN, DISP_NONE };
-
-enum displayAccStateType {
-  DA_STATE_CLEAR,
-  DA_STATE_SHARP,
-  DA_STATE_FLAT,
-  DA_STATE_NATURAL,
-  DA_STATE_SHARP_MULT,
-  DA_STATE_FLAT_MULT,
-  DA_STATE_NONE
-};
 
 enum flagType { FLAGTYPE_STEM, FLAGTYPE_8, FLAGTYPE_16, FLAGTYPE_32, FLAGTYPE_64, FLAGTYPE_NONE };
 

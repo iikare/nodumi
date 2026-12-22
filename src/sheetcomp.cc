@@ -822,7 +822,7 @@ void sheetMeasure::place_heads() {
         }
 
         const int y = n->sheet_y;
-        const bool flip = prev_normal && abs(y - prev_y) == 1;
+        const bool flip = prev_normal && abs(y - prev_y) <= 1;
         n->left = down ? flip : !flip;
         g.flipped |= flip;
         prev_normal = !flip;

@@ -11,6 +11,7 @@
 #include "enum.h"
 #include "misc.h"
 #include "sheetctr.h"
+#include "spelling.h"
 #include "track.h"
 #include "track_split.h"
 
@@ -541,25 +542,9 @@ void midi::load(MidiFile& midifile) {
     measureMap[ksMeasure].keySignatures.push_back(ks.second);
   }
 
+  spell_notes(notes, 0, measureMap);
+
   // the sheet itself is laid out over the next frames
-  for (/*int z = 0;*/ auto& measure : measureMap) {
-    // logQ("measure",z+1,"at tick",measure.getTick());
-    // if (measure.keySignatures.size() > 0) {
-    // logQ("measure",z+1,"has INSIDE",measure.keySignatures[0].getAcc(),
-    // measure.keySignatures[0].getTick());
-    //}
-    // logQ("measure",z+1,"has keysig",measure.currentKey.getAcc());
-    // logQ("measure",z+1,"has timesig",measure.currentTime.getTop(),
-    // measure.currentTime.getBottom());
-
-    // z++;
-
-    for (auto& note : measure.notes) {
-      // map note position to key (only if on/off signature)
-      notes[note].findKeyPos(measure.currentKey);
-    }
-  }
-
   sheetData.findSheetPages();
   // for (int m = 0; auto& measure : measureMap) {
   // logQ(measure.notes.size(), "notes in measure", 1+m++);

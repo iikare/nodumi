@@ -232,6 +232,7 @@ class sheetController {
   void avoid_ties(sheetMeasure& dm);
   float find_sheet_top() const;
   float find_sheet_bottom() const;
+  int place_accidentals(vector<sheetNote*>& marked);
   void find_chord_widths(sheetMeasure& dm);
   void find_spacing(sheetMeasure& dm);
   int find_measure_fixed(int measureNum, bool includeSig);
@@ -247,6 +248,7 @@ class sheetController {
   void draw_oob_markers(const sheetMeasure& dm, int ch);
   int get_rest_symbol(const int noteType);
   int find_acc_height(const int symbol);
+  int find_acc_depth(const int symbol);
   void draw_group_shapes(const sheetMeasure& dm, int ch, int part, int measure_x);
   void draw_group_glyphs(const sheetMeasure& dm, int ch, int part);
   int find_head_x(const stem_group& g, const sheetNote* n, int anchor);
@@ -283,7 +285,6 @@ class sheetController {
   int getSymbolType(const int noteType);
   int getAccType(const int accType);
 
-  void findDFAStartVector(vector<int>& DFAState, const keySig& ks);
   void findKeyData(const keySig& key, int& symbol, int& prevAcc, int& prevType);
   int findTimePartWidth(const int part);
   int findStaveY(int sheetY, int stave);
@@ -296,8 +297,6 @@ class sheetController {
   static constexpr int getFlagLimit(int flagType, int stave) {
     return staveFlagLimitMap[stave][flagType == FLAGTYPE_NONE ? 0 : (flagType + 1) % 6];
   }
-  int getDisplayAccType(int& DFAState, int noteAccType);
-  int mapSheetY(int sheetY);
 
   static constexpr int sharpHash[7] = {1, 4, 0, 3, 6, 2, 5};
   static constexpr int sharpSpacing[7] = {0, 1, 0, 2, 4, 4, 5};
@@ -348,12 +347,8 @@ class sheetController {
   static constexpr float beam_max_rise = 10.0f;
   static constexpr float beamlet_width = 10.0f;
   static constexpr int ledger_ext = 3;
-  static constexpr int acc_col_width = 11;
-  static constexpr int acc_col_max = 4;
-  static constexpr int acc_clearance = 6;  // sheetY distance before accidentals can share a column
+  static constexpr int acc_gap = 1;  // between columns of accidentals
   static constexpr float head_half = 6.0f;
-  static constexpr int acc_above = 18;  // flats reach furthest above their note
-  static constexpr int acc_below = 13;
   static constexpr float clef_x = 40.0f;  // treble clef as placed by drawSheet
   static constexpr float clef_width = 25.0f;
   static constexpr float clef_height = 43.0f;  // above the g line
@@ -453,159 +448,4 @@ class sheetController {
       {22, 18, 18, 18, 17, 15},
       {-22, -18, -18, -18, -15, -15},
   };
-
-  // indexed to middle C (val:60, MIDC_NOTE_IDX)
-  static constexpr int staveKeySigMap[15][7] = {
-      {
-          // KEYSIG_C
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_CSHARP
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-      },
-      {
-          // KEYSIG_DFLAT
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_D
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_EFLAT
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_E
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_F
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_FSHARP
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_GFLAT
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_G
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_AFLAT
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_A
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_BFLAT
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_CLEAR,
-          DA_STATE_FLAT,
-      },
-      {
-          // KEYSIG_B
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_SHARP,
-          DA_STATE_CLEAR,
-      },
-      {
-          // KEYSIG_CFLAT
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-          DA_STATE_FLAT,
-      },
-  };
-  static constexpr int staveKeySigMapLen = 7;
 };
