@@ -23,6 +23,7 @@ constexpr float most_lost = 3.0f;      // for one note
 constexpr float passing_share = 0.4f;  // of what a note loses when the next one outlasts it
 constexpr float legato_share = 0.1f;   // when it only runs into the next one
 constexpr float tied_share = 2.0f;     // when it is tied over the barline
+constexpr float tied_least = 2.0f;     // and at least
 constexpr int beam_width = 32;
 
 struct group_range {
@@ -75,7 +76,12 @@ float voice_splitter::find_lost(const group_range& before, const group_range& af
     const float lost = min(most_lost, static_cast<float>(over) / note_units[NOTE_QUARTER]);
     const bool legato = over <= legato_units;
     const bool passing = groups[i]->end < shortest - legato_units;
-    cost += lost * (groups[i]->tied ? tied_share : legato ? legato_share : passing ? passing_share : 1.0f);
+    if (groups[i]->tied) {
+      cost += legato ? lost * tied_share : max(tied_least, lost * tied_share);
+    }
+    else {
+      cost += lost * (legato ? legato_share : passing ? passing_share : 1.0f);
+    }
   }
   return cost;
 }
