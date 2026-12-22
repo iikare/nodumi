@@ -114,7 +114,7 @@ void sheetMeasure::find_voices(int len) {
     int voice;
   };
   vector<voice_group> groups;
-  vector<pair<int, int>> note_group;  // original note and its group
+  vector<int> span_group;  // the group of each span
 
   struct note_span {
     int note;
@@ -124,13 +124,17 @@ void sheetMeasure::find_voices(int len) {
     int sheet_y;
   };
   vector<note_span> spans;
+  vector<int> note_spans;  // the span of each note in chord order, or -1
   for (const auto& c : chords) {
     for (sheetNote* n : c.second) {
       if (n->out_of_bounds || n->stave == STAVE_NONE) {
+        note_spans.push_back(-1);
         continue;
       }
       const int end = c.first + note_len(n);
-      auto it = std::find_if(spans.begin(), spans.end(), [&](const note_span& sp) { return sp.note == n->oriNote; });
+      // only a continued note can already have a span
+      auto it = n->tie_in ? std::ranges::find(spans, n->oriNote, &note_span::note) : spans.end();
+      note_spans.push_back(it - spans.begin());
       if (it == spans.end()) {
         spans.push_back({n->oriNote, n->stave, c.first, end, n->sheet_y});
       }
@@ -154,7 +158,7 @@ void sheetMeasure::find_voices(int len) {
     it->lo = min(it->lo, sp.sheet_y);
     it->hi = max(it->hi, sp.sheet_y);
     ++it->count;
-    note_group.push_back(make_pair(sp.note, it - groups.begin()));
+    span_group.push_back(it - groups.begin());
   }
   for (auto& g : groups) {
     g.pitch /= g.count;
@@ -290,12 +294,11 @@ void sheetMeasure::find_voices(int len) {
     voice_gap[stave] = pitch_sum[0] / note_count[0] - pitch_sum[1] / note_count[1];
   }
 
-  for (const auto& c : chords) {
+  for (auto span = note_spans.begin(); const auto& c : chords) {
     for (sheetNote* n : c.second) {
-      auto it =
-          std::find_if(note_group.begin(), note_group.end(), [&](const auto& ng) { return ng.first == n->oriNote; });
-      if (it != note_group.end()) {
-        n->voice = groups[it->second].voice;
+      const int note_span = *span++;
+      if (note_span >= 0) {
+        n->voice = groups[span_group[note_span]].voice;
       }
       else {
         // notes off the stave keep rests away from the voice on their side
