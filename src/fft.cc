@@ -15,7 +15,6 @@ namespace {
 // the bars cover what can be heard
 constexpr double low_hz = 20;
 constexpr double high_hz = 20000;
-constexpr int max_partials = 32;
 
 // shown range in dB, from a fortissimo note's strongest partial, with headroom for notes adding up
 constexpr double floor_db = -60;
@@ -120,60 +119,103 @@ double fftController::release_time(int idx) const {
   return (end - n.x) / UNIT_TPS;
 }
 
+void fftController::build_tables() {
+  const double bins_per_log = (bin_count - 1) / std::log(high_hz / low_hz);
+  for (int key = 0; key < key_count; key++) {
+    key_info& info = keys[key];
+    const double reg = clamp((key - 21) / 87.0, 0.0, 1.0);
+
+    // a held note dies away in about a minute in the deep bass, 15 s around middle C and 3 s at the top,
+    // quickly at first and then slower
+    info.decay = 6.91 / (60 * std::pow(0.05, reg));
+
+    // stiff strings sharpen the upper partials, more so in the treble
+    const double stiffness = 4e-4 * std::pow(10.0, (key - 60) * 0.02);
+    const double f0 = key_hz(key);
+    info.partial_count = 0;
+    for (int p = 1; p <= max_partials; p++) {
+      const double hz = p * f0 * std::sqrt(1 + stiffness * p * p);
+      if (hz > high_hz) {
+        break;
+      }
+      partial_info& partial = info.partials[info.partial_count++];
+      // higher partials die away faster
+      partial.decay = info.decay * std::pow(p, 0.7);
+      // the soundboard radiates little below about 70 Hz, and the highs roll off above 5 kHz
+      const double radiation = hz * hz / (hz * hz + 70 * 70) / std::sqrt(1 + std::pow(hz / 5000, 4));
+      // bass notes are rich and treble notes nearly pure
+      partial.gain = std::pow(p, -(1.0 + 0.8 * reg)) * radiation;
+      partial.pos = std::log(hz / low_hz) * bins_per_log;
+      partial.sigma = max(spread_min_bins, spread_hz * bins_per_log / hz);
+      partial.falloff = std::exp(-1 / (partial.sigma * partial.sigma));
+    }
+  }
+  // a harder strike is brighter
+  for (int velocity = 0; velocity < key_count; velocity++) {
+    for (int p = 1; p <= max_partials; p++) {
+      brightness[velocity][p - 1] = std::pow(p, 0.5 * velocity / 127.0);
+    }
+  }
+}
+
 void fftController::add_note(int idx, double t) {
   const note& n = ctr.getNotes()[idx];
-  const double vel = clamp(n.velocity, 1, 127) / 127.0;
-  const double reg = clamp((n.y - 21) / 87.0, 0.0, 1.0);
+  const int velocity = clamp(n.velocity, 1, 127);
+  const double vel = velocity / 127.0;
+  const key_info& info = keys[clamp(n.y, 0, key_count - 1)];
 
-  // a held note dies away in about a minute in the deep bass, 15 s around middle C and 3 s at the top,
   // quickly at first and then slower
-  const double tau = 60 * std::pow(0.05, reg) / 6.91;
-  const double released = release_time(idx);
-  const double damping = t > released ? std::exp(-(t - released) / damper_tau_s) : 1;
+  const auto find_envelope = [t](double decay) {
+    const double slow = std::exp(-t * decay);
+    const double slow_2 = slow * slow;
+    const double slow_4 = slow_2 * slow_2;
+    return 0.7 * slow_4 * slow_4 + 0.3 * slow;
+  };
+
   // 40 log10 of the velocity in dB, so pianissimo to fortissimo spans about 30 dB
-  const double level = vel * vel * damping;
-  if (level * (0.7 * std::exp(-t * 8 / tau) + 0.3 * std::exp(-t / tau)) < floor_amp) {
+  double level = vel * vel;
+  const double envelope = find_envelope(info.decay);
+  if (level * envelope < floor_amp) {
     return;
   }
-
-  // bass notes are rich and treble notes nearly pure, and a harder strike is brighter
-  const double slope = 1.0 + 0.8 * reg - 0.5 * vel;
-  // stiff strings sharpen the upper partials, more so in the treble
-  const double stiffness = 4e-4 * std::pow(10.0, (n.y - 60) * 0.02);
-  const double f0 = key_hz(n.y);
-  const double bins_per_log = (bin_count - 1) / std::log(high_hz / low_hz);
-
-  for (int p = 1; p <= max_partials; p++) {
-    const double hz = p * f0 * std::sqrt(1 + stiffness * p * p);
-    if (hz > high_hz) {
-      break;
+  const double released = release_time(idx);
+  if (t > released) {
+    level *= std::exp(-(t - released) / damper_tau_s);
+    if (level * envelope < floor_amp) {
+      return;
     }
-    // higher partials die away faster
-    const double tau_p = tau / std::pow(p, 0.7);
-    const double env = 0.7 * std::exp(-t * 8 / tau_p) + 0.3 * std::exp(-t / tau_p);
-    // the soundboard radiates little below about 70 Hz, and the highs roll off above 5 kHz
-    const double radiation = hz * hz / (hz * hz + 70 * 70) / std::sqrt(1 + std::pow(hz / 5000, 4));
-    const double amp = level * std::pow(p, -slope) * radiation * env;
+  }
+
+  for (int p = 0; p < info.partial_count; p++) {
+    const partial_info& partial = info.partials[p];
+    const double peak = level * partial.gain * brightness[velocity][p];
+    if (peak < floor_amp) {
+      continue;
+    }
+    const double amp = peak * find_envelope(partial.decay);
     if (amp < floor_amp) {
       continue;
     }
 
     // the whole gaussian, out to where it sinks below the floor, keeping the partial's level at its center
-    const double pos = std::log(hz / low_hz) * bins_per_log;
-    const double sigma = max(spread_min_bins, spread_hz * bins_per_log / hz);
-    const double reach = 2 * sigma * std::sqrt(std::log(amp / floor_amp));
-    const int first = max(0, static_cast<int>(std::ceil(pos - reach)));
-    const int last = std::min(bin_count - 1, static_cast<int>(std::floor(pos + reach)));
+    const double reach = 2 * partial.sigma * std::sqrt(std::log(amp / floor_amp));
+    const int first = max(0, static_cast<int>(std::ceil(partial.pos - reach)));
+    const int last = std::min(bin_count - 1, static_cast<int>(std::floor(partial.pos + reach)));
+    // each step along it multiplies by a ratio that itself shrinks evenly
+    const double d = (first - partial.pos) / partial.sigma;
+    double value = amp * amp * std::exp(-0.5 * d * d);
+    double ratio = std::exp(-(d + 0.5 / partial.sigma) / partial.sigma);
     for (int bin = first; bin <= last; bin++) {
-      const double d = (bin - pos) / sigma;
-      const float part_power = amp * amp * std::exp(-0.5 * d * d);
+      const float part_power = value;
+      value *= ratio;
+      ratio *= partial.falloff;
       power[bin] += part_power;
       // a note's partials all go in before the next note's, so its share of a bin is the bin's latest entry
       if (!parts[bin].empty() && parts[bin].back().note == idx) {
         parts[bin].back().share += part_power;
       }
       else {
-        parts[bin].push_back({idx, part_power});
+        parts[bin].push_back({idx, n.track, part_power});
       }
     }
   }
@@ -184,6 +226,7 @@ void fftController::update(double offset, bool running, double dt) {
   const int count = max(2, ctr.getWidth() / bin_spacing - 2);
   if (count != bin_count || level_db.size() != static_cast<size_t>(count)) {
     bin_count = count;
+    build_tables();
     reset();
   }
   const vector<note>& notes = ctr.getNotes();
@@ -217,10 +260,10 @@ void fftController::update(double offset, bool running, double dt) {
         part.share /= power[bin];
       }
       // stacked by track, so each track keeps its place in the bar whichever one played last
-      std::stable_sort(parts[bin].begin(), parts[bin].end(), [&](const bin_part& a, const bin_part& b) {
-        return notes[a.note].track > notes[b.note].track;
+      std::sort(parts[bin].begin(), parts[bin].end(), [](const bin_part& a, const bin_part& b) {
+        return a.track != b.track ? a.track > b.track : a.note < b.note;
       });
-      shown_parts[bin] = parts[bin];
+      std::swap(shown_parts[bin], parts[bin]);
     }
 
     level_db[bin] = max(target, level_db[bin] - fall_db_per_s * dt);

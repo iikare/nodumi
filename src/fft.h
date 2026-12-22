@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -15,6 +16,7 @@ class fftController {
 
   struct bin_part {
     int note;
+    int track;
     float share;
   };
 
@@ -38,6 +40,27 @@ class fftController {
   const vector<vector<bin_part>>& get_parts() const { return shown_parts; }
 
  private:
+  static constexpr int key_count = 128;
+  static constexpr int max_partials = 32;
+
+  struct partial_info {
+    double decay;  // per second
+    double gain;
+    // bar at its center, and its width in bars
+    double pos;
+    double sigma;
+    double falloff;
+  };
+  struct key_info {
+    double decay;
+    int partial_count;
+    std::array<partial_info, max_partials> partials;
+  };
+  // everything about a note's partials that only depends on its key or velocity
+  void build_tables();
+  std::array<key_info, key_count> keys = {};
+  std::array<std::array<float, max_partials>, key_count> brightness = {};
+
   void index_notes();
   void add_note(int idx, double t);
   double release_time(int idx) const;
