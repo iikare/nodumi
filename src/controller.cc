@@ -235,7 +235,7 @@ void controller::unloadData() {
 }
 
 int controller::count_measure_steps(bool left) {
-  constexpr double hold_delay = 0.25;
+  constexpr double hold_delay = 0.15;
   // measures per second
   constexpr double start_speed = 40;
   constexpr double min_top_speed = 120;
