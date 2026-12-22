@@ -678,7 +678,7 @@ void sheetController::find_performance(const midi& stream) {
         places, [&](double place) { return std::abs(at - std::round(at / place) * place) <= error; });
     ++checked;
   }
-  is_performance = fitting < least_fitting * checked;
+  is_performance = stream.is_recording() || fitting < least_fitting * checked;
 }
 
 bool sheetController::is_played() const { return ctr.getLiveState() || is_performance; }

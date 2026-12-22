@@ -769,8 +769,14 @@ void controller::fill_track_colors() {
 }
 
 void controller::divide_tracks() {
+  if (file.has_single_track()) {
+    reload_file();
+  }
+}
+
+void controller::reload_file() {
   MidiFile midifile;
-  if (!file.has_single_track() || !read_midi(midiData, midifile)) {
+  if (file.measureMap.empty() || !read_midi(midiData, midifile)) {
     return;
   }
   const bool live = leave_live_view();
@@ -1340,10 +1346,12 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     // 0x28:[6:6] - smooth edges (since v1e)
     // 0x28:[5:5] - encode videos on the CPU (since v1e)
     // 0x28:[4:4] - lay out live measures at a fixed tempo (since v1e)
-    // 0x28:[3:0] - reserved
+    // 0x28:[3:3] - measure recordings by the tempo of the file (since v1e)
+    // 0x28:[2:0] - reserved
     readByte();
     if (mki_minor >= 'e') {
-      ctr.option.load(OPTION::FOLLOW_TEMPO, !((byteBuf >> 4) & 0x1));
+      ctr.option.load(OPTION::FOLLOW_TEMPO_LIVE, !((byteBuf >> 4) & 0x1));
+      ctr.option.load(OPTION::FOLLOW_TEMPO_MIDI, !((byteBuf >> 3) & 0x1));
       ctr.option.load(OPTION::GLOW, (byteBuf >> 7) & 0x1);
       ctr.option.load(OPTION::SMOOTH_EDGES, (byteBuf >> 6) & 0x1);
       ctr.option.load(OPTION::GPU_ENCODER, !((byteBuf >> 5) & 0x1));
@@ -1755,12 +1763,14 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x28:[6:6] - smooth edges
   // 0x28:[5:5] - encode videos on the CPU
   // 0x28:[4:4] - lay out live measures at a fixed tempo
-  // 0x28:[3:0] - reserved
+  // 0x28:[3:3] - measure recordings by the tempo of the file
+  // 0x28:[2:0] - reserved
   uint8_t pref5 = 0;
   pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::GLOW)) << 7);
   pref5 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SMOOTH_EDGES)) << 6);
   pref5 |= (static_cast<uint8_t>(!ctr.option.get(OPTION::GPU_ENCODER)) << 5);
-  pref5 |= (static_cast<uint8_t>(!ctr.option.get(OPTION::FOLLOW_TEMPO)) << 4);
+  pref5 |= (static_cast<uint8_t>(!ctr.option.get(OPTION::FOLLOW_TEMPO_LIVE)) << 4);
+  pref5 |= (static_cast<uint8_t>(!ctr.option.get(OPTION::FOLLOW_TEMPO_MIDI)) << 3);
   writeByte(pref5);
 
   // 0x29-0x2F - reserved

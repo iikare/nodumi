@@ -222,7 +222,7 @@ void midiInput::press_key(int key, int velocity) {
   }
 
   end_rest();
-  if (ctr.option.get(OPTION::FOLLOW_TEMPO)) {
+  if (ctr.option.get(OPTION::FOLLOW_TEMPO_LIVE)) {
     tracker.add_note(event_time / UNIT_TPS, key);
   }
 
@@ -429,7 +429,7 @@ void midiInput::add_measures(double until) {
 
 void midiInput::follow_tempo() {
   constexpr double fixed_period = 60.0 / DEFAULT_TEMPO;
-  if (!ctr.option.get(OPTION::FOLLOW_TEMPO) &&
+  if (!ctr.option.get(OPTION::FOLLOW_TEMPO_LIVE) &&
       (tracker.is_following() || tracker.find_period() != fixed_period)) {
     tracker.start(tracker.find_beats(0).front(), fixed_period);
   }
@@ -549,6 +549,7 @@ void midiInput::update() {
     ctr.livePlayOffset = 0;
     event_time = 0;
   }
+  tracker.update();
   follow_tempo();
   updatePosition();
   assign_hands();

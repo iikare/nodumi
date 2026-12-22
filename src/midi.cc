@@ -1,7 +1,10 @@
 #include "midi.h"
 
 #include <algorithm>
+#include <cmath>
+#include <complex>
 #include <limits>
+#include <numbers>
 #include <set>
 #include <thread>
 #include <utility>
@@ -249,6 +252,7 @@ void midi::clear() {
   note_times.clear();
   line_times.clear();
   tempoMap.clear();
+  marks.clear();
   tracks.clear();
   trackHeightMap.clear();
   measureMap.clear();
@@ -324,6 +328,61 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
   return ends;
 }
 
+bool midi::keeps_own_time() const {
+  // notes played to the beat of the file gather around its beats or halves, and others fall anywhere, though
+  // steady notes can still happen to match some finer division
+  constexpr int least_notes = 12;
+  constexpr double least_gathered = 0.3;
+  constexpr double least_on_beat = 0.1;
+  constexpr double exact = 0.85;
+  if (noteCount < least_notes) {
+    return false;
+  }
+  constexpr int most_samples = 4000;
+  const int step = std::max(1, noteCount / most_samples);
+  const int samples = (noteCount + step - 1) / step;
+  const auto find_gathered = [&](int division) {
+    std::complex<double> sum = 0;
+    for (int i = 0; i < noteCount; i += step) {
+      const double beat = static_cast<double>(notes[i].tick) * division / tpq;
+      sum += std::polar(1.0, 2 * std::numbers::pi * std::fmod(beat, 1.0));
+    }
+    return std::abs(sum) / samples;
+  };
+  const double chance = 2 / std::sqrt(samples);
+  const double beats = max(find_gathered(1), find_gathered(2));
+  const double finer = std::max({find_gathered(3), find_gathered(4), find_gathered(6), find_gathered(8)});
+  const bool on_beat = beats >= max(least_gathered, chance);
+  return !on_beat && finer < exact && (finer < least_gathered || beats < max(least_on_beat, chance));
+}
+
+void midi::place_on_own_beat() {
+  // whole measures lead up to the first note
+  constexpr int measure_beats = 4;
+  const double period =
+      std::max(0.1, find_mark_time(marks, marks.front().beat + measure_beats) - marks.front().time) /
+      measure_beats;
+  const double before = std::max(0.0, marks.front().time / period - marks.front().beat);
+  const double shift = std::ceil(before / measure_beats - 0.01) * measure_beats;
+  for (beat_mark& m : marks) {
+    m.beat += shift;
+  }
+  const double start = marks.front().time - marks.front().beat * period;
+  if (marks.front().time > 0 && marks.front().beat > 0) {
+    marks.insert(marks.begin(), start > 0 ? beat_mark{0, start} : beat_mark{-start / period, 0});
+  }
+
+  for (note& n : notes) {
+    const int end = to_own_tick((n.x + n.duration) / UNIT_TPS);
+    n.tick = to_own_tick(n.x / UNIT_TPS);
+    n.tickDuration = std::max(1, end - n.tick);
+    n.findSize(tickSet);
+  }
+  lastTick = to_own_tick(lastTime / UNIT_TPS);
+}
+
+int midi::to_own_tick(double seconds) const { return std::lround(find_mark_beat(marks, seconds) * tpq); }
+
 void midi::load(MidiFile& midifile) {
   clear();
 
@@ -395,6 +454,19 @@ void midi::load(MidiFile& midifile) {
     }
   }
 
+  // a recording that keeps its own time is measured by its own beat
+  vector<pair<double, int>> played;
+  thread beat_thread;
+  if (ctr.option.get(OPTION::FOLLOW_TEMPO_MIDI) && keeps_own_time()) {
+    for (const note& n : notes) {
+      played.push_back(make_pair(n.x / UNIT_TPS, n.y));
+    }
+    beat_thread = thread([&]() {
+      std::ranges::sort(played);
+      marks = follow_recording(played, lastTime / UNIT_TPS);
+    });
+  }
+
   if (ctr.option.get(OPTION::TRACK_DIVISION_MIDI) && trackCount == 1) {
     logW(LL_INFO, "MIDI track division enabled - performing division");
 
@@ -416,6 +488,14 @@ void midi::load(MidiFile& midifile) {
     }
   }
 
+  if (beat_thread.joinable()) {
+    beat_thread.join();
+    place_on_own_beat();
+  }
+  const auto find_tick = [&](const MidiEvent& event) {
+    return marks.empty() ? event.tick : to_own_tick(event.seconds);
+  };
+
   midifile.joinTracks();
   midifile.sortTracks();
 
@@ -423,10 +503,10 @@ void midi::load(MidiFile& midifile) {
   // buildMessageMap(midifile);
 
   for (int i = 0; i < midifile.getEventCount(0); i++) {
-    if (midifile[0][i].isTempo()) {
+    if (midifile[0][i].isTempo() && marks.empty()) {
       tempoMap.push_back(make_pair(midifile[0][i].seconds * UNIT_TPS, midifile[0][i].getTempoBPM()));
     }
-    if (midifile[0][i].isTimeSignature()) {
+    if (midifile[0][i].isTimeSignature() && marks.empty()) {
       const int top = midifile[0][i][3];
       const int bottom_power = midifile[0][i][4];
       constexpr int max_bottom_power = 6;
@@ -440,7 +520,7 @@ void midi::load(MidiFile& midifile) {
     if (midifile[0][i].isKeySignature()) {
       // logQ(LL_INFO, "key sig at event", i);
       keySig tmpKS =
-          eventToKeySignature((int)midifile[0][i][3], (bool)midifile[0][i][4], midifile[0][i].tick);
+          eventToKeySignature((int)midifile[0][i][3], (bool)midifile[0][i][4], find_tick(midifile[0][i]));
       if (tmpKS.getKey() == KEYSIG_NONE) {
         logW(LL_WARN, "invalid key signature at tick", midifile[0][i].tick);
       }
@@ -514,6 +594,9 @@ void midi::load(MidiFile& midifile) {
   const MidiEventList& events = midifile[0];
   int event = 0;
   const auto find_seconds = [&](int tick) {
+    if (!marks.empty()) {
+      return find_mark_time(marks, tick / static_cast<double>(tpq));
+    }
     while (event + 1 < events.size() && events[event + 1].tick <= tick) {
       event++;
     }
@@ -562,6 +645,15 @@ void midi::load(MidiFile& midifile) {
     measureMap.pop_back();
   }
   measureMap.shrink_to_fit();
+  if (!marks.empty()) {
+    for (size_t i = 0; i < measureMap.size(); ++i) {
+      const measureController& measure = measureMap[i];
+      const double end = i + 1 < measureMap.size() ? measureMap[i + 1].getLocation() : lastTime;
+      const double minutes = std::max(1.0, end - measure.getLocation()) / (60 * UNIT_TPS);
+      tempoMap.push_back(
+          make_pair(measure.getLocation(), std::lround(measure.currentTime.getQPM() / minutes)));
+    }
+  }
 
   // auto itemStartCmp = [] (pair<int, int> a, pair<int, int> b) { return
   // a.first <= b.first; }; set<pair<int, int>, decltype(itemStartCmp)>

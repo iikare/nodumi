@@ -7,9 +7,10 @@
 namespace {
 constexpr double fastest = 0.24;
 constexpr double slowest = 1.7;
-constexpr int max_guesses = 160;
-constexpr double max_behind = 14;  // cost over the best guess
+constexpr int max_guesses = 100;
+constexpr double max_behind = 10;  // cost over the best guess
 constexpr double settle_time = 0.15;
+constexpr int off_grid = -2;
 
 double square(double x) { return x * x; }
 
@@ -19,10 +20,66 @@ int find_next(int pos, int step) {
 }
 }  // namespace
 
+double find_mark_time(const vector<beat_mark>& marks, double beat) {
+  const auto next = std::ranges::lower_bound(marks, beat, {}, &beat_mark::beat);
+  if (next == marks.begin() || next == marks.end()) {
+    return next == marks.begin() ? marks.front().time : marks.back().time;
+  }
+  const beat_mark& last = *(next - 1);
+  return last.time + (beat - last.beat) / (next->beat - last.beat) * (next->time - last.time);
+}
+
+double find_mark_beat(const vector<beat_mark>& marks, double time) {
+  const auto next = std::ranges::lower_bound(marks, time, {}, &beat_mark::time);
+  if (next == marks.begin() || next == marks.end()) {
+    return next == marks.begin() ? marks.front().beat : marks.back().beat;
+  }
+  const beat_mark& last = *(next - 1);
+  return last.beat + (time - last.time) / (next->time - last.time) * (next->beat - last.beat);
+}
+
+vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end) {
+  // each part is decided once enough has followed it
+  constexpr int part = 16;
+  beat_tracker tracker;
+  vector<beat_mark> marks;
+  double begin = 0;
+  const auto add_marks = [&](double until) {
+    for (const beat_mark& m : tracker.get_marks()) {
+      if (m.beat < until && (marks.empty() || begin + m.beat > marks.back().beat)) {
+        marks.push_back({begin + m.beat, m.time});
+      }
+    }
+  };
+  constexpr size_t check_step = 32;
+  for (size_t i = 0; i < notes.size(); ++i) {
+    const auto& [time, key] = notes[i];
+    tracker.add_note(time, key);
+    if (i % check_step == 0) {
+      tracker.update();
+    }
+    while (i % check_step == 0 && tracker.find_position(time) > 2 * part) {
+      add_marks(part);
+      tracker.keep_beats(part);
+      begin += part;
+    }
+  }
+  if (!notes.empty()) {
+    tracker.update();
+    const double last = tracker.find_position(end);
+    add_marks(last);
+    if (end > marks.back().time) {
+      marks.push_back({begin + last, end});
+    }
+  }
+  return marks;
+}
+
 void beat_tracker::start(double time, double period) {
   begin = time;
   kept = false;
   last_note = 0;
+  stale = false;
   chord_time = 0;
   chord_size = 0;
   chord_low = false;
@@ -86,6 +143,7 @@ void beat_tracker::add_note(double time, int pitch) {
     ++chord_size;
   }
   else {
+    update();
     before = after;
     steps_before = steps.size();
     chord_time = time;
@@ -95,14 +153,23 @@ void beat_tracker::add_note(double time, int pitch) {
   mean_pitch = mean_pitch > 0 ? mean_pitch + follow * (pitch - mean_pitch) : pitch;
   chord_low = chord_low || pitch < mean_pitch - low_step;
   last_note = time;
-  add_chord();
+  stale = true;
+}
+
+void beat_tracker::update() {
+  if (stale) {
+    add_chord();
+    stale = false;
+  }
 }
 
 void beat_tracker::add_chord() {
   after.clear();
+  best_cost = std::numeric_limits<double>::max() / 2;
   steps.resize(steps_before);
   if (before.empty()) {
     add_first();
+    prune();
     marks = find_marks(after.front());
     return;
   }
@@ -129,7 +196,7 @@ void beat_tracker::add_first() {
   // a song can also start inside a beat
   constexpr std::pair<int, double> starts[] = {{0, 0.0}, {12, 3.0}, {18, 5.0}, {6, 5.0}, {8, 6.0}, {16, 6.0}};
   for (const auto& [pos, cost] : starts) {
-    guess g{pos, chord_time, 0, square(opt.jitter), 0, 0, cost, -1};
+    guess g{pos, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, -1, -1, 0};
     add_guess(g, -1);
     if (last_period > 0) {
       // the tempo from before a rest likely goes on
@@ -142,9 +209,13 @@ void beat_tracker::add_first() {
 }
 
 void beat_tracker::add_guess(const guess& g, int from) {
-  steps.push_back({from, g.pos, chord_time});
+  // those that already can't win are left out
+  if (g.cost > best_cost + max_behind) {
+    return;
+  }
+  best_cost = std::min(best_cost, g.cost);
   after.push_back(g);
-  after.back().path = steps.size() - 1;
+  after.back().from = from;
 }
 
 void beat_tracker::find_first_steps(const guess& g) {
@@ -181,7 +252,7 @@ void beat_tracker::find_steps(const guess& g) {
   // kept off the grid, as in a rolled chord or an ornament
   guess skipped = g;
   skipped.cost += opt.skip + opt.skip_note * (chord_size - 1) + tempo_cost;
-  after.push_back(skipped);
+  add_guess(skipped, off_grid);
 
   constexpr double farthest = 3.5;  // deviations from when a position is expected
   const double far_beats = passed / g.period;
@@ -194,6 +265,10 @@ void beat_tracker::find_steps(const guess& g) {
   for (int pos = first; pos <= last; ++pos) {
     const int level = find_level(pos);
     if (level < 0) {
+      continue;
+    }
+    const double least = g.cost + find_place_cost(level) + find_off_cost(g.pos, pos) + tempo_cost;
+    if (least > best_cost + max_behind) {
       continue;
     }
     // the time and tempo expected there, corrected by when the chord came
@@ -221,8 +296,7 @@ void beat_tracker::find_steps(const guess& g) {
     n.time_var = time_var * (1 - time_gain);
     n.shared_var = shared_var * (1 - time_gain);
     n.period_var = period_var - period_gain * shared_var;
-    n.cost += find_place_cost(level) + find_off_cost(g.pos, pos) + tempo_cost + square(error) / (2 * var) +
-              std::log(var / noise) / 2;
+    n.cost = least + square(error) / (2 * var) + std::log(var / noise) / 2;
     add_guess(n, g.path);
   }
 
@@ -237,6 +311,7 @@ void beat_tracker::find_steps(const guess& g) {
     n.shared_var = 0;
     n.period_var = square(2 * opt.drift * g.period);
     n.cost += opt.pause + opt.on[0] + tempo_cost;
+    n.pause = g.period;
     add_guess(n, g.path);
   }
 }
@@ -246,27 +321,27 @@ void beat_tracker::prune() {
     return;
   }
   // of guesses that agree on the position and about on the tempo, only the best can still win
-  const auto find_key = [](const guess& g) {
-    constexpr double tempo_step = 0.04;
+  constexpr double tempo_step = 0.04;
+  std::erase_if(after, [&](const guess& g) { return g.cost > best_cost + max_behind; });
+  for (guess& g : after) {
     const int tempo = g.period > 0 ? static_cast<int>(std::lround(std::log(g.period) / tempo_step)) : -1000;
-    return std::pair(g.pos, tempo);
-  };
-  std::ranges::sort(after, [&](const guess& a, const guess& b) {
-    const auto key_a = find_key(a);
-    const auto key_b = find_key(b);
-    return key_a != key_b ? key_a < key_b : a.cost < b.cost;
-  });
-  const auto same = std::ranges::unique(after, {}, find_key);
+    g.key = (static_cast<long long>(g.pos) << 32) + tempo;
+  }
+  std::ranges::sort(
+      after, [](const guess& a, const guess& b) { return a.key != b.key ? a.key < b.key : a.cost < b.cost; });
+  const auto same = std::ranges::unique(after, {}, &guess::key);
   after.erase(same.begin(), same.end());
   std::ranges::sort(after, {}, &guess::cost);
-
-  const double best = after.front().cost;
-  std::erase_if(after, [&](const guess& g) { return g.cost > best + max_behind; });
   if (after.size() > max_guesses) {
     after.resize(max_guesses);
   }
   for (guess& g : after) {
-    g.cost -= best;
+    g.cost -= best_cost;
+    if (g.from != off_grid) {
+      steps.push_back({g.from, g.pos, chord_time, g.pause});
+      g.path = steps.size() - 1;
+      g.pause = 0;
+    }
   }
 }
 
@@ -279,45 +354,51 @@ vector<beat_tracker::step> beat_tracker::find_path(const guess& g) const {
   return path;
 }
 
-vector<beat_tracker::mark> beat_tracker::find_marks(const guess& g) const {
+vector<beat_mark> beat_tracker::find_marks(const guess& g) const {
   // from the last beat kept, or from the first chord
-  vector<mark> found;
+  vector<beat_mark> found;
   if (kept) {
     found.push_back({0, begin});
   }
   for (const step& s : find_path(g)) {
-    if (!kept || s.pos > 0) {
-      found.push_back({s.pos / static_cast<double>(beat_parts), s.time});
+    const double beat = s.pos / static_cast<double>(beat_parts);
+    if (kept && beat <= 0) {
+      continue;
     }
+    if (s.pause > 0 && !found.empty()) {
+      // time goes on as before up to where it stands still
+      constexpr double shortest = 0.001;
+      const double due = found.back().time + (beat - found.back().beat - shortest) * s.pause;
+      if (due < s.time - shortest) {
+        found.push_back({beat - shortest, due});
+      }
+    }
+    found.push_back({beat, s.time});
   }
   return found;
 }
 
-double beat_tracker::find_time(const guess& g, const vector<mark>& from, double beat) const {
+double beat_tracker::find_time(const guess& g, const vector<beat_mark>& from, double beat) const {
   const double period = g.period > 0 ? g.period : find_period();
   if (beat <= from.front().beat) {
     return from.front().time - (from.front().beat - beat) * period;
   }
-  const auto next = std::ranges::lower_bound(from, beat, {}, &mark::beat);
-  if (next == from.end()) {
+  if (beat > from.back().beat) {
     const double expected = g.time + (beat - g.pos / static_cast<double>(beat_parts)) * period;
     return std::max(from.back().time + (beat - from.back().beat) * fastest / 2, expected);
   }
-  const mark& last = *(next - 1);
-  return last.time + (beat - last.beat) / (next->beat - last.beat) * (next->time - last.time);
+  return find_mark_time(from, beat);
 }
 
-double beat_tracker::find_beat(const guess& g, const vector<mark>& from, double time) const {
+double beat_tracker::find_beat(const guess& g, const vector<beat_mark>& from, double time) const {
   const double period = g.period > 0 ? g.period : find_period();
   if (time <= from.front().time) {
     return from.front().beat - (from.front().time - time) / period;
   }
-  const auto next = std::ranges::lower_bound(from, time, {}, &mark::time);
-  if (next == from.end()) {
-    return g.pos / static_cast<double>(beat_parts) + (time - g.time) / period;
+  if (time > from.back().time) {
+    return std::max(from.back().beat, g.pos / static_cast<double>(beat_parts) + (time - g.time) / period);
   }
-  const mark& last = *(next - 1);
-  return last.beat + (time - last.time) / (next->time - last.time) * (next->beat - last.beat);
+  return find_mark_beat(from, time);
 }
 
 vector<double> beat_tracker::find_beats(double until, int least) const {
@@ -352,7 +433,7 @@ bool beat_tracker::is_settled(int beat, double now) const {
     return now > begin + beat * find_period() + settle_time;
   }
   const guess& best = after.front();
-  const auto next = std::ranges::lower_bound(marks, beat, {}, &mark::beat);
+  const auto next = std::ranges::lower_bound(marks, beat, {}, &beat_mark::beat);
   if (next != marks.end()) {
     return now > next->time + settle_time;
   }
@@ -383,7 +464,7 @@ void beat_tracker::keep_beats(int beat) {
       n.path = -1;
       for (size_t i = 0; i < path.size(); ++i) {
         if (path[i].pos >= shift || i + 1 == path.size()) {
-          kept_steps.push_back({n.path, path[i].pos - shift, path[i].time});
+          kept_steps.push_back({n.path, path[i].pos - shift, path[i].time, path[i].pause});
           n.path = kept_steps.size() - 1;
         }
       }

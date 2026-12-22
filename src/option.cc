@@ -34,7 +34,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
   opts[static_cast<int>(OPTION::GLOW)] = false;
   opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
-  opts[static_cast<int>(OPTION::FOLLOW_TEMPO)] = true;
+  opts[static_cast<int>(OPTION::FOLLOW_TEMPO_LIVE)] = true;
+  opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
 }
 
 void optionController::invert(OPTION opt) {
@@ -56,7 +57,8 @@ void optionController::invert(OPTION opt) {
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
     case OPTION::GPU_ENCODER:
-    case OPTION::FOLLOW_TEMPO:
+    case OPTION::FOLLOW_TEMPO_LIVE:
+    case OPTION::FOLLOW_TEMPO_MIDI:
       set(opt, !get(opt));
       break;
     default:
@@ -133,7 +135,8 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
     case OPTION::GPU_ENCODER:
-    case OPTION::FOLLOW_TEMPO:
+    case OPTION::FOLLOW_TEMPO_LIVE:
+    case OPTION::FOLLOW_TEMPO_MIDI:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();
@@ -188,6 +191,9 @@ void optionController::update_file(OPTION opt) {
       if (divided && get(OPTION::SET_HAND_RANGE) && !get(OPTION::USE_LSTM)) {
         ctr.divide_tracks();
       }
+      break;
+    case OPTION::FOLLOW_TEMPO_MIDI:
+      ctr.reload_file();
       break;
     case OPTION::SET_QUANTIZE:
       ctr.rebuild_sheet();

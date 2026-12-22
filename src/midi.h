@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../dpd/midifile/MidiFile.h"
+#include "beat.h"
 #include "color.h"
 #include "line.h"
 #include "log.h"
@@ -85,6 +86,8 @@ class midi {
   int getNoteCount() const { return noteCount; }
   // whether division between hands applies to the file
   bool has_single_track() const { return single_track; }
+  // whether measures follow the notes instead of the file
+  bool is_recording() const { return !marks.empty(); }
   int getLastTick() const { return lastTick; }
   double getLastTime() const { return lastTime; }
   int getTPQ() const { return tpq; }
@@ -127,6 +130,11 @@ class midi {
   keySig eventToKeySignature(int keySigType, bool isMinor, int tick);
   int findKeySig();
 
+  // whether the notes ignore the beat of the file, as in a recording made without a click
+  bool keeps_own_time() const;
+  void place_on_own_beat();
+  int to_own_tick(double seconds) const;
+
   void buildLineMap();
   void build_time_index();
   void buildTickSet();
@@ -143,6 +151,7 @@ class midi {
 
   int trackCount;
   bool single_track = false;
+  vector<beat_mark> marks;  // the beat found for a recording, in seconds
   int noteCount;
 
   double lastTime;

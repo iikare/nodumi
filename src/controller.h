@@ -96,6 +96,7 @@ class controller {
   void undo_image_darken();
   // redoes the split between hands of a file with a single track
   void divide_tracks();
+  void reload_file();
 
   // shown in a message box, which stops playback
   void show_error(const string& message);

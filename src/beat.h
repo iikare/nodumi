@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <utility>
 #include <vector>
 
 using std::vector;
@@ -24,6 +25,18 @@ struct beat_options {
   double chord = 0.045;      // seconds between notes struck together
 };
 
+// a time that a place in the beat is at, with straight lines between those next to each other
+struct beat_mark {
+  double beat;
+  double time;
+};
+
+double find_mark_time(const vector<beat_mark>& marks, double beat);
+double find_mark_beat(const vector<beat_mark>& marks, double time);
+
+// follows the beat of a whole recording, given the times and keys of its notes in order
+vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end);
+
 // follows the beat of live notes, keeping many guesses of the tempo and of where in the beat each note fell
 class beat_tracker {
  public:
@@ -32,6 +45,8 @@ class beat_tracker {
   // times are in seconds, and only ever go up
   void start(double time, double period = 0);
   void add_note(double time, int pitch);
+  // takes in the notes added, before anything else is asked
+  void update();
 
   // when each beat since the last one kept came or is expected, up to the first after a time and at least a
   // count
@@ -44,6 +59,7 @@ class beat_tracker {
   void keep_beats(int beat);
   // seconds in a beat
   double find_period() const;
+  const vector<beat_mark>& get_marks() const { return marks; }
   // whether the beat comes from notes
   bool is_following() const { return !after.empty(); }
 
@@ -54,6 +70,7 @@ class beat_tracker {
     int from;
     int pos;
     double time;
+    double pause;  // seconds in a beat before time stood still ahead of it, otherwise 0
   };
   struct guess {
     int pos;        // of the last onset on the grid, in parts of a beat
@@ -63,12 +80,10 @@ class beat_tracker {
     double shared_var;
     double period_var;
     double cost;
+    double pause;
     int path;
-  };
-
-  struct mark {
-    double beat;
-    double time;
+    int from;  // the path it goes on from
+    long long key;
   };
 
   static int find_level(int pos);
@@ -83,24 +98,27 @@ class beat_tracker {
   void prune();
   vector<step> find_path(const guess& g) const;
   // where in time the beats of a guess are
-  vector<mark> find_marks(const guess& g) const;
-  double find_time(const guess& g, const vector<mark>& from, double beat) const;
-  double find_beat(const guess& g, const vector<mark>& from, double time) const;
+  vector<beat_mark> find_marks(const guess& g) const;
+  double find_time(const guess& g, const vector<beat_mark>& from, double beat) const;
+  double find_beat(const guess& g, const vector<beat_mark>& from, double time) const;
 
   beat_options opt;
   double begin = 0;      // time of the first beat counted
   bool kept = false;     // and whether it is settled
   double last_note = 0;  // time of the last note
+  bool stale = false;    // whether notes are still to be taken in
   double chord_time = 0;
   int chord_size = 0;
   bool chord_low = false;  // has a note well below those before it
   double mean_pitch = 0;
   double last_period = 0;
 
+  double best_cost = 0;
+
   // guesses before the last chord and after it
   vector<guess> before;
   vector<guess> after;
   vector<step> steps;
   size_t steps_before = 0;
-  vector<mark> marks;  // of the best guess
+  vector<beat_mark> marks;  // of the best guess
 };
