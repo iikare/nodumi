@@ -139,9 +139,10 @@ class sheetController {
     int shown;  // and the first one on it, which can be from the page before
   };
 
-  // an 8va or 8vb line over consecutive measures of one stave
+  // an 8va, 15ma, or 8vb line over consecutive measures of one stave
   struct octave_span {
     int stave;
+    int octaves;
     float x0;
     float x1;
     float edge;     // furthest reach of the notes under the line
@@ -238,7 +239,7 @@ class sheetController {
   void find_octaves(sheetMeasure& dm, int stave, int prev, vector<int>& state) const;
   bool is_under_line(const sheetMeasure& dm, int first, int last, int part) const;
   float find_stem_edge(const sheetMeasure& dm, int first, int last, int part, bool top) const;
-  bool starts_moved(const sheetMeasure& dm, int stave) const;
+  int find_first_octaves(const sheetMeasure& dm, int stave) const;
   int find_value_count(double count) const;
   int find_raw_value_count(double count) const;
   void find_rolls(vector<note_onset>& onsets) const;
@@ -332,8 +333,8 @@ class sheetController {
     return staveFlagLimitMap[stave][flagType == FLAGTYPE_NONE ? 0 : (flagType + 1) % 6];
   }
 
-  static constexpr int sharpHash[7] = {1, 4, 0, 3, 6, 2, 5};
   static constexpr int key_glyph_rise = 80;  // from the top line of a stave to the top of a sign on it
+  static constexpr int sharpHash[7] = {1, 4, 0, 3, 6, 2, 5};
   static constexpr int sharpSpacing[7] = {0, 1, 0, 2, 4, 4, 5};
   static constexpr int sharpY[7] = {-1, -1, -2, -2, 0, -1, -1};
 
@@ -418,8 +419,8 @@ class sheetController {
   static constexpr float stave_clearance = 6.0f;      // closest a treble and bass stem may come between staves
   static constexpr float rest_clearance = 3.0f;  // between a voice's rest and the other voice's noteheads
   static constexpr int rest_shift_max = 6;       // furthest a rest moves past the other voice, in spaces
-  static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices
   static constexpr int rest_edge_room = 10;      // least distance from a rest to the edge of the sheet
+  static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices
   static constexpr int small_clef_width = 19;
   static constexpr int stray_ledgers = 3;  // ledger lines into the gap that send a note to the other stave
   static constexpr int absorb_top = 1;           // highest sheetY a low treble part may have to move to the bass
@@ -459,9 +460,11 @@ class sheetController {
   static constexpr float arpeggio_ext = 3.0f;  // past the outer noteheads
   static constexpr int octave_easy_ledgers = 4;       // ledger lines that are still easy to read
   static constexpr int octave_oob_cost = 8;           // ledger lines a note too far off the stave to draw counts as
-  static constexpr float octave_start_cost = 4.0f;    // ledger lines an 8va or 8vb line must save to start
+  static constexpr int octave_most = 2;               // furthest a line moves notes
+  static constexpr float octave_start_cost = 4.0f;    // ledger lines a line must save to start
   static constexpr float octave_stop_cost = 1.0f;     // and to stop, so short islands are left out
-  static constexpr float octave_note_cost = 0.6f;     // for each note moved, so notes near the stave stay put
+  static constexpr float octave_note_cost[octave_most + 1] = {
+      0, 0.6f, 3.1f};  // for each note moved so far, so notes near the stave stay put
   static constexpr float octave_far_cost = 20.0f;     // for each note moved too far past the other side
   static constexpr int octave_far_side = 2;           // most ledger lines a note may need past the other side
   static constexpr int octave_size = 118;        // font size of the 8va and 8vb text

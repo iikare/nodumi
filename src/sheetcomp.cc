@@ -698,7 +698,7 @@ void sheetMeasure::build_beams(int len) {
     int run_pos = 0;
     int run_units = 0;
     int run_tuplet = -1;
-    bool run_moved = false;
+    int run_octaves = 0;
 
     auto flush = [&]() {
       if (run.size() > 1) {
@@ -729,8 +729,8 @@ void sheetMeasure::build_beams(int len) {
                            run_pos / through_span == pos / through_span &&
                            min(run_units, g.units) >= note_units[NOTE_8];
       const bool gap = plain ? pos >= run_end + rest_min_units : pos >= run_end + unit_64th;
-      const bool moved = chords[ch].second[g.first]->moved;
-      if (!run.empty() && ((window != run_window && !through) || gap || moved != run_moved)) {
+      const int octaves = chords[ch].second[g.first]->octaves;
+      if (!run.empty() && ((window != run_window && !through) || gap || octaves != run_octaves)) {
         flush();
       }
       run.push_back(ch);
@@ -739,7 +739,7 @@ void sheetMeasure::build_beams(int len) {
       run_pos = pos;
       run_units = g.units;
       run_tuplet = g.tuplet;
-      run_moved = moved;
+      run_octaves = octaves;
     }
     flush();
   }

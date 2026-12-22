@@ -46,6 +46,7 @@ points=(
         "SYM_REST_32,       0xE4E8" 
         "SYM_REST_64,       0xE4E9" 
         "SYM_OTTAVA_ALTA,   0xE511" 
+        "SYM_QUINDICESIMA_ALTA, 0xE515"
         "SYM_OTTAVA_BASSA,  0xE51C"
         "SYM_ARPEGGIO,      0xEAA9"
         "SYM_TUPLET_0,      0xE880"

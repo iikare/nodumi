@@ -195,7 +195,7 @@ class sheetMeasure {
   bool two_voice[2] = {false, false};  // a stave whose notes overlap, written as two voices
   bool one_voice[2] = {false, false};  // a stave kept to one voice because two ran into the other stave
   float voice_gap[2] = {0, 0};         // mean pitch distance between the voices, so how far one voice would stretch
-  int octave_out[2] = {0, 0};  // a stave's 8va (treble) or 8vb (bass) line runs on into the next measure
+  int octave_out[2] = {0, 0};          // octaves of the line of a stave that runs on into the next measure
 
  private:
   vector<int> find_beam_groups(int part, int len) const;
