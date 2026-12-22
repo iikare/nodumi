@@ -198,6 +198,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
 
   vector<double> at;
   vector<float> place_cost;
+  double spread = opt.spread;
   for (int step = 0; step < step_count; ++step) {
     const int begin = step_at(step);
     const int first = first_strike(begin);
@@ -209,7 +210,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
         if (std::ranges::none_of(routes[step], open)) {
           continue;
         }
-        const placement placed = place_strikes(strikes, first, last, at, place_cost, taken, opt.spread);
+        const placement placed = place_strikes(strikes, first, last, at, place_cost, taken, spread);
         for (int k = 0; k < kind_count; ++k) {
           const route& before = routes[step][k][taken];
           if (before.cost >= never) {
@@ -239,6 +240,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
     }
     at.push_back(end);
     place_cost.push_back(0);
+    spread = opt.spread;
     extend(step + 1, -1, kind_plain, 0);
 
     for (int i = 0; i < shape_count; ++i) {
@@ -276,7 +278,18 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
       constexpr float loose_cost = 1.5f;
       constexpr float loose_rare_cost = 2.0f;
       const float loose = opt.exact ? 0 : loose_cost + (shape.kind > 1 ? loose_rare_cost : 0);
-      extend(step + shape.len / step_len, i, shape.kind, shape.cost + loose + across);
+      // swung eighths can come early, where they would take a 32nd to write
+      constexpr double swing_begin = 9.5;
+      constexpr double swing_end = 11;
+      constexpr double swing_spread = 1;
+      constexpr float swing_cost = 1;
+      const auto is_swung = [&](const strike& s) {
+        return s.at >= begin + swing_begin && s.at <= begin + swing_end;
+      };
+      const bool swung = grid <= 2 && shape.len == 16 && shape.actual == 3 && inside == 1 &&
+                         std::any_of(strikes.begin() + first, strikes.begin() + first + inner, is_swung);
+      spread = swung ? std::max(swing_spread, opt.spread) : opt.spread;
+      extend(step + shape.len / step_len, i, shape.kind, swung ? swing_cost : shape.cost + loose + across);
     }
   }
 
