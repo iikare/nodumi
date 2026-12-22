@@ -211,7 +211,8 @@ void sheetMeasure::find_voices(int len) {
 }
 
 void sheetMeasure::cut_ties(int len) {
-  // a tied note stops at the next note of its part when that starts inside one of its pieces
+  // a tied note stops at the next note of its part when that starts inside one of its pieces, and within a
+  // chord whose longest note goes on alone
   const auto find_chord = [&](int pos) {
     return std::ranges::lower_bound(chords, pos, {}, [](const auto& c) { return c.first; });
   };
@@ -224,9 +225,18 @@ void sheetMeasure::cut_ties(int len) {
       const auto follows = [&](const sheetNote* m) {
         return !m->tie_in && m->stave == n->stave && m->voice == n->voice;
       };
-      const auto end = find_chord(chord->first + note_len(n));
-      if (std::none_of(chord + 1, end,
-                       [&](const auto& c) { return std::ranges::any_of(c.second, follows); })) {
+      const auto plays_before = [&](int pos) {
+        return std::any_of(chord + 1, find_chord(pos),
+                           [&](const auto& c) { return std::ranges::any_of(c.second, follows); });
+      };
+      const int end = chord->first + note_len(n);
+      int longest = end;
+      for (const sheetNote* m : chord->second) {
+        if (m->stave == n->stave && m->voice == n->voice) {
+          longest = max(longest, chord->first + note_len(m));
+        }
+      }
+      if (!plays_before(end) && (longest == end || plays_before(longest))) {
         continue;
       }
       vector<sheetNote*> rest;
@@ -562,9 +572,23 @@ void sheetMeasure::build_stem_groups(int len) {
         g.type = n->display_type;
         g.units = units;
         g.tuplet = n->tuplet;
+        g.dots = n->dots;
       }
-      g.dots = max(g.dots, n->dots);
       g.staccato = n->staccato && (i == g.first || g.staccato);
+    }
+
+    // notes on a stem have its value
+    for (sheetNote* n : c) {
+      if (!n->visible || n->out_of_bounds || n->stave == STAVE_NONE || n->display_type < NOTE_HALF) {
+        continue;
+      }
+      const stem_group& g = s_chordData[ch].groups[find_part(n->stave, n->voice)];
+      if (g.type >= NOTE_HALF) {
+        n->display_type = g.type;
+        n->dots = g.dots;
+        n->units = g.units;
+        n->tuplet = g.tuplet;
+      }
     }
 
     for (auto& g : s_chordData[ch].groups) {
