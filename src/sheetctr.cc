@@ -4497,6 +4497,18 @@ void sheetController::draw_beam(const sheetMeasure& dm, int b) {
     add_obstacle(xa, xb, std::min(ya, yb) - (up ? 0 : depth), std::max(ya, yb) + (up ? depth : 0));
   }
 
+  // 32nds are joined by one beam from an eighth to the next, except within a tuplet
+  auto is_split = [&](int i) {
+    if (i < 2 || i + 1 >= count || std::max(levels(i - 1), levels(i)) < 3 ||
+        dm.chords[beam.chords[i]].first % note_units[NOTE_8] != 0) {
+      return false;
+    }
+    const int before = dm.s_chordData[beam.chords[i - 1]].groups[beam.part()].tuplet;
+    const int after = dm.s_chordData[beam.chords[i]].groups[beam.part()].tuplet;
+    return (before < 0 || before != after) &&
+           std::min({levels(i - 2), levels(i - 1), levels(i), levels(i + 1)}) > 1;
+  };
+
   for (int level = 1; level < max_level; ++level) {
     for (int i = 0; i < count;) {
       if (levels(i) <= level) {
@@ -4504,16 +4516,17 @@ void sheetController::draw_beam(const sheetMeasure& dm, int b) {
         continue;
       }
       int j = i;
-      while (j + 1 < count && levels(j + 1) > level) {
+      while (j + 1 < count && levels(j + 1) > level && !is_split(j + 1)) {
         ++j;
       }
 
       if (j > i) {
         segment(stem_x(i) - half, stem_x(j) + half, level);
       }
-      else if (i == 0) {
+      else if (i == 0 || is_split(i)) {
         // a lone shorter note gets a partial beam pointing into the group
-        segment(stem_x(0) - half, stem_x(0) + std::min(beamlet_width, (stem_x(1) - stem_x(0)) / 2), level);
+        segment(stem_x(i) - half, stem_x(i) + std::min(beamlet_width, (stem_x(i + 1) - stem_x(i)) / 2),
+                level);
       }
       else {
         segment(stem_x(i) - std::min(beamlet_width, (stem_x(i) - stem_x(i - 1)) / 2), stem_x(i) + half, level);
