@@ -45,10 +45,10 @@ int main(int argc, char* argv[]) {
   // program-wide variables
 
   // scaling settings, zoom in pixels per time unit
-  // one pixel per frame at 60 FPS, so measure lines move evenly
-  double note_zoom = 0.12 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
+  // two pixels per frame at 60 FPS, so measure lines move evenly
+  double note_zoom = 0.24 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
   // cells are harder to follow than notes
-  double voronoi_zoom = note_zoom / 2;
+  double voronoi_zoom = note_zoom / 4;
   // song time passed per second an arrow key is held
   constexpr double nav_speed = 1.8 * UNIT_TPS;
   constexpr double nav_speed_fast = 18 * UNIT_TPS;
