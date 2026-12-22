@@ -468,6 +468,22 @@ void midi::load(MidiFile& midifile) {
 
   int measureNum = 1;
 
+  // barlines come in order, so each one's time is found from where the last one left off
+  const MidiEventList& events = midifile[0];
+  int event = 0;
+  const auto find_seconds = [&](int tick) {
+    while (event + 1 < events.size() && events[event + 1].tick <= tick) {
+      event++;
+    }
+    const MidiEvent& before = events[event];
+    if (event + 1 >= events.size() || before.tick >= tick) {
+      return before.seconds;
+    }
+    const MidiEvent& after = events[event + 1];
+    return before.seconds +
+           (tick - before.tick) * (after.seconds - before.seconds) / (after.tick - before.tick);
+  };
+
   // measureMap.reserve(4 * lastTick / (cTimeSig.getQPM() * tpq));
   measureMap.push_back(measureController(measureNum++, 0, 0, cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
   while (cTick < lastTick) {
@@ -482,7 +498,7 @@ void midi::load(MidiFile& midifile) {
       cTimeSig = timeSignatureMap[++idx].second;
     }
     // logQ(measureNum, "to",cKeySig.getAcc());
-    measureMap.push_back(measureController(measureNum++, midifile.getTimeInSeconds(cTick) * UNIT_TPS, cTick,
+    measureMap.push_back(measureController(measureNum++, find_seconds(cTick) * UNIT_TPS, cTick,
                                            cTimeSig.getQPM() * tpq, cTimeSig, cKeySig));
   }
   // the last one starts at the end, unless the file has no length
