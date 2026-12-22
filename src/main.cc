@@ -116,8 +116,10 @@ int main(int argc, char* argv[]) {
     }
     return ctr.getStream().find_notes(inverse_ssx(-margin), inverse_ssx(ctr.getWidth() + margin));
   };
+  // wider than the rings at the ends of lines
+  constexpr double line_margin = 72;
   const auto find_first_line = [&]() {
-    return ctr.getLiveState() ? 0 : ctr.getStream().find_first_line(inverse_ssx(-1));
+    return ctr.getLiveState() ? 0 : ctr.getStream().find_first_line(inverse_ssx(-line_margin));
   };
 
   // menu variables
@@ -711,13 +713,11 @@ int main(int argc, char* argv[]) {
           case DISPLAY_LINE: {
             const vector<lineData>& lp = stream.getLines();
             for (unsigned int j = find_first_line(); j < lp.size(); ++j) {
-              if (!ctr.getLiveState()) {
-                if (convertSSX(lp[j].x_r) < 0) {
-                  continue;
-                }
-                if (convertSSX(lp[j].x_l) > ctr.getWidth()) {
-                  break;
-                }
+              if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
+                continue;
+              }
+              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+                break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
 
@@ -755,13 +755,11 @@ int main(int argc, char* argv[]) {
           case DISPLAY_PULSE: {
             const vector<lineData>& lp = stream.getLines();
             for (unsigned int j = find_first_line(); j < lp.size(); ++j) {
-              if (!ctr.getLiveState()) {
-                if (convertSSX(lp[j].x_r) < 0) {
-                  continue;
-                }
-                if (convertSSX(lp[j].x_l) > ctr.getWidth()) {
-                  break;
-                }
+              if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
+                continue;
+              }
+              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+                break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
 
@@ -862,13 +860,11 @@ int main(int argc, char* argv[]) {
           case DISPLAY_LOOP: {
             const vector<lineData>& lp = stream.getLines();
             for (unsigned int j = find_first_line(); j < lp.size(); ++j) {
-              if (!ctr.getLiveState()) {
-                if (convertSSX(lp[j].x_r) < 0) {
-                  continue;
-                }
-                if (convertSSX(lp[j].x_l) > ctr.getWidth()) {
-                  break;
-                }
+              if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
+                continue;
+              }
+              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+                break;
               }
               int colorID = getColorSetIndex(lp[j].idx);
 
