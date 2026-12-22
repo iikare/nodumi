@@ -282,7 +282,13 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
     const int full = min(room, (pos + units + half_beat - 1) / half_beat * half_beat - pos);
     const bool nearly = full - units <= rest_min_units && units >= full - full / 4;
     const bool is_short = full <= half_beat && 4 * units >= full;
-    return nearly || is_short ? full : units;
+    if (nearly || is_short) {
+      return full;
+    }
+    // one longer than a 16th ends on one, so no 32nd rests follow it
+    constexpr int step = note_units[NOTE_16];
+    const int over = (pos + units) % step;
+    return units > step && pos % step == 0 && over > 0 ? min(room, units + step - over) : units;
   };
   for (int part = 0; part < part_count; ++part) {
     const int stave = part_stave(part);
