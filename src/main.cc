@@ -97,13 +97,11 @@ int main(int argc, char* argv[]) {
 
   // screen space conversion functions
   // without smooth edges the scroll moves in whole pixels, so everything shifts together instead of each
-  // element rounding alone; paused, whole pixels keep text sharp
-  const auto is_scroll_smooth = [&]() {
-    return (ctr.is_playing() || ctr.getLiveState()) && ctr.option.get(OPTION::SMOOTH_EDGES);
-  };
+  // element rounding alone; paused, whole pixels keep lines sharp
   const auto find_scroll = [&]() {
     const double scroll = ctr.timeOffset * find_zoom();
-    return is_scroll_smooth() ? scroll : round(scroll);
+    const bool moving = ctr.is_playing() || ctr.getLiveState();
+    return moving && ctr.option.get(OPTION::SMOOTH_EDGES) ? scroll : round(scroll);
   };
   const auto convertSSX = [&](double value) { return nowLineX + value * find_zoom() - find_scroll(); };
   // for what falls on the same pixel, which has to stay the same while scrolling
@@ -447,9 +445,7 @@ int main(int argc, char* argv[]) {
     int last_line_column = std::numeric_limits<int>::min();
 
     if (measureLine || measureNumber) {
-      // two pixels wide, a line always covers a whole column, which keeps its color constant while scrolling
-      const int line_width = ctr.option.get(OPTION::SMOOTH_EDGES) ? 2 : 1;
-      const int maxMeasureSpacing = 5 * line_width;
+      constexpr int maxMeasureSpacing = 5;
       // the widest number or a hover box can reach the screen from just outside it
       const double measure_left = -measureSpacing - 8;
       const auto& numbered = stream.find_numbered_measures(find_zoom(), measureSpacing + 10);
@@ -461,6 +457,8 @@ int main(int argc, char* argv[]) {
         if (measureLineX >= ctr.getWidth() + 4) {
           break;
         }
+        // whole pixels keep the color of lines constant and numbers sharp while notes scroll between pixels
+        const int line_column = ctr.option.get(OPTION::SMOOTH_EDGES) ? lround(measureLineX) : measureLineX;
         double line_ratio = 1.0;
         if (i && i + 1 < stream.measureMap.size()) {
           double m_space = convertSSX(stream.measureMap[i + 1].getLocation()) - measureLineX;
@@ -480,19 +478,14 @@ int main(int argc, char* argv[]) {
             // inverted lines fade faster, as a half inverted one is gray, and only one goes on each pixel
             // column, as two there would undo each other
             measureLineOpacityRatio = line_ratio;
-            if (find_column(stream.measureMap[i].getLocation()) == last_line_column) {
+            if (line_column == last_line_column) {
               measureLineOpacityRatio = 0;
             }
           }
           if ((!nowLine || fabs(nowLineX - measureLineX) > 3) && measureLineOpacityRatio > 0) {
-            // voronoi lines invert what is under them
-            const bool inverted = displayMode == DISPLAY_VORONOI;
-            const colorRGB under = inverted ? ctr.get_cell_color() : ctr.bgColor;
-            const colorRGB line = inverted ? colorRGB(255 - under.r, 255 - under.g, 255 - under.b) : ctr.bgMeasure;
-            const double line_x = is_scroll_smooth() ? measureLineX : trunc(measureLineX);
-            draw_column_smooth(line_x - 1, measureLineY, line_width, ctr.getHeight() - measureLineY, line,
-                               255 * measureLineOpacityRatio * line_ratio, under);
-            last_line_column = find_column(stream.measureMap[i].getLocation());
+            drawLineEx(line_column, measureLineY, line_column, ctr.getHeight(), 1, ctr.bgMeasure,
+                       255 * measureLineOpacityRatio * line_ratio);
+            last_line_column = line_column;
           }
         }
 
@@ -541,8 +534,7 @@ int main(int argc, char* argv[]) {
             }
 
             int measureTextY = ctr.menuHeight + 4 + (ctr.renderSheet ? ctr.barHeight : 0);
-            const double number_x = is_scroll_smooth() ? measureLineX + 4 : trunc(measureLineX + 4);
-            draw_text_smooth(to_string(i + 1), number_x, measureTextY, ctr.bgColor2, measureLineTextAlpha);
+            drawTextEx(to_string(i + 1), line_column + 4, measureTextY, ctr.bgColor2, measureLineTextAlpha);
           }
         }
       }
