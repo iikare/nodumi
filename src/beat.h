@@ -23,6 +23,7 @@ struct beat_options {
   double spread = 0.3;       // octaves of tempo around it
   double tempo = 0.8;        // cost per second of a tempo that far off
   double chord = 0.045;      // seconds between notes struck together
+  double unwritten = 4;      // for an onset finer than the grid
 };
 
 // a time that a place in the beat is at, with straight lines between those next to each other
@@ -62,6 +63,8 @@ class beat_tracker {
  public:
   explicit beat_tracker(const beat_options& options = {}) : opt(options) {}
 
+  // the shortest value to write, in 64ths
+  void set_grid(int value) { grid = value; }
   // times are in seconds, and only ever go up
   void start(double time, double period = 0);
   void add_note(double time, int pitch);
@@ -125,6 +128,7 @@ class beat_tracker {
   double find_beat(const guess& g, const vector<beat_mark>& from, double time) const;
 
   beat_options opt;
+  int grid = 1;
   double begin = 0;      // time of the first beat counted
   bool kept = false;     // and whether it is settled
   double last_note = 0;  // time of the last note

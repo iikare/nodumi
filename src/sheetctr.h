@@ -50,6 +50,8 @@ class sheetController {
   bool is_laid_out(const midi& stream) const;
 
   void drawSheet();
+  // the shortest value written, in 64ths
+  int find_grid() const;
 
   friend class midi;
   friend class sheetMeasure;
@@ -211,7 +213,6 @@ class sheetController {
   int count_64ths(const midi& stream, int ticks) const;
   int find_measure_count(const midi& stream, const measureController& measure) const;
   bool is_quantized() const;
-  int find_grid() const;
   void find_performance(const midi& stream);
   bool is_played() const;
   void find_tracks(const midi& stream);

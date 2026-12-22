@@ -571,6 +571,7 @@ void midiInput::update() {
     ctr.livePlayOffset = 0;
     event_time = 0;
   }
+  tracker.set_grid(noteStream.sheetData.find_grid());
   tracker.update();
   follow_tempo();
   updatePosition();

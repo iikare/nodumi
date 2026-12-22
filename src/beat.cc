@@ -320,7 +320,8 @@ double beat_tracker::find_place_cost(int level) const {
   }
   constexpr int most = 4;
   const double accent = opt.accent_note * (std::min(chord_size, most) - 1) + (chord_low ? opt.accent_low : 0);
-  return opt.on[level] + (level == 1 ? accent / 2 : accent);
+  constexpr std::array<int, 6> lengths = {16, 8, 4, 8, 2, 4};  // 64ths, without the tuplet
+  return opt.on[level] + (level == 1 ? accent / 2 : accent) + (lengths[level] < grid ? opt.unwritten : 0);
 }
 
 void beat_tracker::add_note(double time, int pitch) {
