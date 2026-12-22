@@ -35,6 +35,10 @@ class sheetController {
   void popMeasure() { displayMeasure.pop_back(); }
   void findSheetPages();
 
+  // files are laid out from the first measure on, a few measures per frame
+  void lay_out_some(midi& stream, double max_s);
+  bool is_laid_out(const midi& stream) const;
+
   void drawSheet();
   void drawSheetPage();
 
@@ -107,7 +111,14 @@ class sheetController {
     bool open_end;  // carries on past the page
   };
 
+  // lays out measures up to the end of the page with a measure
+  void lay_out_page(midi& stream, int measure);
+  // adds measures laid out since the last call to the pages of a file
+  void extend_pages();
+
   vector<int> sheetPageSeparator;
+  int paged_measures = 0;
+  float last_page_width = 0;
   vector<int> live_separator;  // page breaks already settled while playing live
   vector<sheetMeasure> displayMeasure;
 

@@ -253,6 +253,7 @@ int main(int argc, char* argv[]) {
       if (file_changed) {
         ctr.run = false;
         ctr.timeOffset = 0;
+        ctr.curMeasure = ctr.findCurrentMeasure(0);
         pauseOffset = 0;
         reset_click();
       }

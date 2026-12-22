@@ -501,6 +501,11 @@ void controller::update(double& nowLineX) {
     lastWidth = getWidth();
   }
 
+  constexpr double layout_s = 0.002;
+  if (!livePlayState && !file.sheetData.is_laid_out(file)) {
+    file.sheetData.lay_out_some(file, layout_s);
+  }
+
   updateDroppedFiles();
   update_idle();
 }
@@ -510,8 +515,9 @@ void controller::update_idle() {
   constexpr double settle_s = 1;
   const bool bars_shown = fft.take_shown();
   const bool effects = bars_shown || (option.get(OPTION::PARTICLE) && particle.has_particles());
-  window.set_idle(!run && !livePlayState && !video.is_recording() && !image.is_loading() && option.get(OPTION::LIMIT_FPS) &&
-                  !effects && pauseTime > settle_s && window.get_time_since_input() > settle_s);
+  window.set_idle(!run && !livePlayState && !video.is_recording() && !image.is_loading() &&
+                  file.sheetData.is_laid_out(file) && option.get(OPTION::LIMIT_FPS) && !effects &&
+                  pauseTime > settle_s && window.get_time_since_input() > settle_s);
 }
 
 bool controller::start_video(const string& path) {
@@ -594,6 +600,7 @@ void controller::updateDimension(double& nowLineX) {
 
     if (livePlayState) {
       ctr.input.noteStream.sheetData.findSheetPages();
+      sheet_stale = true;
     }
     else {
       file.sheetData.findSheetPages();
@@ -956,9 +963,6 @@ void controller::rebuild_sheet() {
   }
   file.sheetData.reset();
   file.sheetData.link_ties(file);
-  for (auto& measure : file.measureMap) {
-    file.sheetData.disectMeasure(measure);
-  }
   file.sheetData.findSheetPages();
 }
 

@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <chrono>
 #include <cmath>
 #include <limits>
-#include <bit>
 #include <numeric>
 
 #include "define.h"
@@ -766,16 +767,17 @@ void sheetController::build_display_notes(measureController& measure) {
   }
 
   // where the same key is next played in this measure
+  vector<std::array<int, 3>> strikes;  // track, key, and position
+  strikes.reserve(onsets.size());
+  for (const auto& o : onsets) {
+    strikes.push_back({stream.notes[o.note].track, stream.notes[o.note].y, o.begin});
+  }
+  std::ranges::sort(strikes);
   auto find_restrike = [&](int idx, int begin) {
     const note& src = stream.notes[idx];
-    int next = len;
-    for (const auto& o : onsets) {
-      const note& m = stream.notes[o.note];
-      if (o.begin > begin && m.y == src.y && m.track == src.track) {
-        next = std::min(next, o.begin);
-      }
-    }
-    return next;
+    const auto next = std::ranges::upper_bound(strikes, std::array<int, 3>{src.track, src.y, begin});
+    const bool found = next != strikes.end() && (*next)[0] == src.track && (*next)[1] == src.y;
+    return found ? std::min(len, (*next)[2]) : len;
   };
 
   auto add_note = [&](const note_onset& o, bool tie_in) {
@@ -822,44 +824,66 @@ void sheetController::build_display_notes(measureController& measure) {
 void sheetController::disectMeasure(measureController& measure) {
   // two voices whose stems run into the other stave are no clearer than one, so a crowded measure is laid out again
   // with a stave in one voice, first the one whose voices sit closer together and both only when needed
-  std::array<bool, 2> chosen = {false, false};
   int crowded[2] = {0, 0};
-  sheetMeasure dm = layout_measure(measure, chosen, crowded);
+  build_display_notes(measure);
+  sheetMeasure dm = layout_measure(measure, {false, false}, crowded);
   int best = crowded[STAVE_TREBLE] + crowded[STAVE_BASS];
 
   if (best > 0) {
+    // a layout points into the notes it was made from, which moving them keeps intact
+    deque<sheetNote> best_notes = std::move(measure.displayNotes);
+    build_display_notes(measure);
+    const deque<sheetNote> notes = measure.displayNotes;
+
     const bool split[2] = {dm.two_voice[STAVE_TREBLE], dm.two_voice[STAVE_BASS]};
     const bool treble_first = dm.voice_gap[STAVE_TREBLE] <= dm.voice_gap[STAVE_BASS];
     const std::array<bool, 2> options[3] = {{treble_first, !treble_first}, {!treble_first, treble_first}, {true, true}};
-    std::array<bool, 2> last = chosen;
     for (const auto& option : options) {
       if ((option[STAVE_TREBLE] && !split[STAVE_TREBLE]) || (option[STAVE_BASS] && !split[STAVE_BASS])) {
         continue;
       }
       int trial[2] = {0, 0};
-      dm = layout_measure(measure, option, trial);
-      last = option;
+      measure.displayNotes = notes;
+      sheetMeasure trial_dm = layout_measure(measure, option, trial);
       if (trial[STAVE_TREBLE] + trial[STAVE_BASS] < best) {
         best = trial[STAVE_TREBLE] + trial[STAVE_BASS];
-        chosen = option;
+        dm = std::move(trial_dm);
+        best_notes = std::move(measure.displayNotes);
       }
       if (best == 0) {
         break;
       }
     }
-    // the notes are rebuilt on every layout, so the kept one has to be the last made
-    if (last != chosen) {
-      dm = layout_measure(measure, chosen, crowded);
-    }
+    measure.displayNotes = std::move(best_notes);
   }
   displayMeasure.push_back(std::move(dm));
+}
+
+bool sheetController::is_laid_out(const midi& stream) const {
+  return displayMeasure.size() >= stream.measureMap.size();
+}
+
+void sheetController::lay_out_some(midi& stream, double max_s) {
+  const auto start = std::chrono::steady_clock::now();
+  while (!is_laid_out(stream)) {
+    disectMeasure(stream.measureMap[displayMeasure.size()]);
+    if (std::chrono::steady_clock::now() - start >= std::chrono::duration<double>(max_s)) {
+      break;
+    }
+  }
+  extend_pages();
+}
+
+void sheetController::lay_out_page(midi& stream, int measure) {
+  while (!is_laid_out(stream) && sheetPageSeparator.back() < measure) {
+    disectMeasure(stream.measureMap[displayMeasure.size()]);
+    extend_pages();
+  }
 }
 
 sheetMeasure sheetController::layout_measure(measureController& measure, const std::array<bool, 2>& one_voice,
                                              int (&crowded)[2]) {
   const midi& stream = ctr.getStream();
-
-  build_display_notes(measure);
 
   sheetMeasure dm;
   dm.setParent(measure);
@@ -888,6 +912,20 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   // a low part under clearly higher treble notes, with nothing close above it at the time or near it a sixteenth
   // either side, goes down to the bass stave when nothing there reaches within a third of it, a chord's low notes
   // all together
+  struct piece {
+    const sheetNote* source;
+    int note;
+    int begin;
+    int end;
+    int sheet_y;
+  };
+  vector<piece> pieces;
+  pieces.reserve(measure.displayNotes.size());
+  for (const auto& c : dm.chords) {
+    for (const sheetNote* n : c.second) {
+      pieces.push_back({n, n->oriNote, c.first, c.first + note_len(n), stream.notes[n->oriNote].sheetY});
+    }
+  }
   vector<sheetNote*> absorbed;
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
     const int begin = dm.chords[ch].first;
@@ -900,22 +938,21 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
       const int end = begin + note_len(n);
       bool above = false;
       bool blocked = false;
-      for (const auto& c : dm.chords) {
-        for (const sheetNote* m : c.second) {
-          const int y = stream.notes[m->oriNote].sheetY;
-          const int m_end = c.first + note_len(m);
-          const int near = note_units[NOTE_16];
-          if (m->oriNote == n->oriNote || c.first >= end + near || m_end + near <= begin) {
-            continue;
-          }
-          const bool during = c.first < end && m_end > begin;
-          if (m->stave == STAVE_TREBLE) {
-            above = above || (during && y >= sheet_y + absorb_gap);
-            blocked = blocked || (y > absorb_top && y < sheet_y + (during ? absorb_gap : absorb_near));
-          }
-          else {
-            blocked = blocked || (during && y > sheet_y - 2);
-          }
+      constexpr int near = note_units[NOTE_16];
+      for (const piece& m : pieces) {
+        if (m.begin >= end + near || blocked) {
+          break;
+        }
+        if (m.note == n->oriNote || m.end + near <= begin) {
+          continue;
+        }
+        const bool during = m.begin < end && m.end > begin;
+        if (m.source->stave == STAVE_TREBLE) {
+          above = above || (during && m.sheet_y >= sheet_y + absorb_gap);
+          blocked = m.sheet_y > absorb_top && m.sheet_y < sheet_y + (during ? absorb_gap : absorb_near);
+        }
+        else {
+          blocked = during && m.sheet_y > sheet_y - 2;
         }
       }
       if (above && !blocked) {
@@ -1836,7 +1873,7 @@ int sheetController::find_measure_fixed(int measureNum, bool includeSig) {
   }
 
   // ending bar line
-  if (displayMeasure.back().measure->getNumber() == measureNum + 1) {
+  if (measureNum + 1 == ctr.getMeasureCount()) {
     if (!ctr.getLiveState()) {
       width += sigSpacing + endSpacing;
     }
@@ -1863,7 +1900,7 @@ float sheetController::findMeasureWidth(int measureNum, bool includeSig, float s
 }
 
 void sheetController::drawSheet() {
-  const midi& stream = ctr.getStream();
+  midi& stream = ctr.getStream();
 
   // bg
   drawRectangle(0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight, ctr.bgSheet);
@@ -1877,7 +1914,11 @@ void sheetController::drawSheet() {
   const float full_end = ctr.getWidth() - ctr.sheetSideMargin;
   staff_end = full_end;
   if (stream.measureMap.size() != 0) {
-    if (stream.measureMap.size() == stream.sheetData.getDisplayMeasureCount()) {
+    if (!ctr.getLiveState()) {
+      lay_out_page(stream, std::max(1, ctr.getCurrentMeasure()));
+      drawSheetPage();
+    }
+    else if (stream.measureMap.size() == getDisplayMeasureCount()) {
       drawSheetPage();
     }
   }
@@ -1904,7 +1945,9 @@ void sheetController::findSheetPages() {
   sheetPageSeparator.clear();
   sheetPageSeparator.push_back(0);
 
-  // pages break on natural widths, then stretch to fill when drawn
+  paged_measures = 0;
+  last_page_width = 0;
+
   float pageWidth = 0;
   float measureWidth = 0;
   int maxWidth = ctr.getWidth() - ctr.sheetSideMargin - ctr.sheetSymbolWidth;
@@ -1932,17 +1975,21 @@ void sheetController::findSheetPages() {
     live_separator = sheetPageSeparator;
   }
   else {
-    for (int i = 0; i < ctr.getMeasureCount(); ++i) {
-      measureWidth = findMeasureWidth(i);
-      // logQ(i+1, measureWidth);
-      if (pageWidth + measureWidth > maxWidth) {
-        // logQ("divider at", i+1, "extra space", maxWidth - pageWidth);
-        sheetPageSeparator.push_back(i);
-        pageWidth = 0;
-        measureWidth = findMeasureWidth(i, true);  // include current keysig
-      }
-      pageWidth += measureWidth;
+    extend_pages();
+  }
+}
+
+void sheetController::extend_pages() {
+  // pages break on natural widths, then stretch to fill when drawn
+  const int max_width = ctr.getWidth() - ctr.sheetSideMargin - ctr.sheetSymbolWidth;
+  for (; paged_measures < static_cast<int>(displayMeasure.size()); ++paged_measures) {
+    float width = findMeasureWidth(paged_measures);
+    if (last_page_width + width > max_width) {
+      sheetPageSeparator.push_back(paged_measures);
+      last_page_width = 0;
+      width = findMeasureWidth(paged_measures, true);  // include current keysig
     }
+    last_page_width += width;
   }
 }
 
@@ -2016,7 +2063,7 @@ void sheetController::drawSheetPage() {
 
   // only the last page of a file and live pages stay ragged, the rest are justified edge to edge,
   // and live pages never stretch so nothing moves as notes arrive
-  const bool ragged = ctr.getLiveState() || measureRange.second >= static_cast<int>(displayMeasure.size());
+  const bool ragged = ctr.getLiveState() || measureRange.second >= ctr.getMeasureCount();
   float scale_limit = ctr.getLiveState() ? natural_scale : max_scale;
   while (!ragged && page_width(scale_limit) < available && scale_limit < natural_scale * 64) {
     scale_limit *= 2;
@@ -2136,7 +2183,7 @@ void sheetController::drawSheetPage() {
     }
 
     // thicker double bar on final measure
-    if (displayMeasure.back().measure->getNumber() == m) {
+    if (m == ctr.getMeasureCount()) {
       if (!ctr.getLiveState()) {
         offset += endSpacing + sigSpacing + 1;
         drawLineEx(offset, ctr.menuHeight + ctr.barMargin, offset,
@@ -2161,7 +2208,7 @@ void sheetController::drawSheetPage() {
   // so do octave lines, which then have no hook
   const int next = measureRange.second;
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
-    if (open_octave[stave] >= 0 && next < static_cast<int>(displayMeasure.size()) &&
+    if (open_octave[stave] >= 0 && next < ctr.getMeasureCount() &&
         starts_moved(displayMeasure[next], stave)) {
       octave_spans[open_octave[stave]].x1 = std::max(octave_spans[open_octave[stave]].x1, system_end);
       octave_spans[open_octave[stave]].open_end = true;
@@ -2173,7 +2220,7 @@ void sheetController::drawSheetPage() {
 
   place_measure_labels();
 
-  const bool last_page = next >= static_cast<int>(displayMeasure.size());
+  const bool last_page = next >= ctr.getMeasureCount();
   add_playhead_stop(last_page ? ctr.getLastTime() : displayMeasure[next].measure->getLocation(), system_end);
 
   constexpr float arrow_size = 10;

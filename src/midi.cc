@@ -551,7 +551,7 @@ void midi::load(MidiFile& midifile) {
     measureMap[ksMeasure].keySignatures.push_back(ks.second);
   }
 
-  // create sheet music position data
+  // the sheet itself is laid out over the next frames
   for (/*int z = 0;*/ auto& measure : measureMap) {
     // logQ("measure",z+1,"at tick",measure.getTick());
     // if (measure.keySignatures.size() > 0) {
@@ -568,7 +568,6 @@ void midi::load(MidiFile& midifile) {
       // map note position to key (only if on/off signature)
       notes[note].findKeyPos(measure.currentKey);
     }
-    sheetData.disectMeasure(measure);
   }
 
   sheetData.findSheetPages();
