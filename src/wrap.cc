@@ -248,7 +248,7 @@ void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsi
   emit_rect(x, y, w, h, to_rgba(col, alpha));
 }
 
-void draw_column_smooth(float x, float y, float h, const colorRGB& col, unsigned char alpha,
+void draw_column_smooth(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha,
                         const colorRGB& under) {
   constexpr double gamma = 2.2;
   const double base = get_brightness(under);
@@ -261,10 +261,10 @@ void draw_column_smooth(float x, float y, float h, const colorRGB& col, unsigned
     const double light = part * std::pow(line, gamma) + (1 - part) * std::pow(base, gamma);
     return alpha * (std::pow(light, 1 / gamma) - base) / (line - base);
   };
-  const float left = std::floor(x);
-  const float right_part = x - left;
-  drawRectangle(left, y, 1, h, col, std::lround(find_alpha(1 - right_part)));
-  drawRectangle(left + 1, y, 1, h, col, std::lround(find_alpha(right_part)));
+  for (float column = std::floor(x); column < x + w; column++) {
+    const float part = std::min(column + 1, x + w) - std::max(column, x);
+    drawRectangle(column, y, 1, h, col, std::lround(find_alpha(part)));
+  }
 }
 
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col) {

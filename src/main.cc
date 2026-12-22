@@ -440,7 +440,9 @@ int main(int argc, char* argv[]) {
     int last_line_column = std::numeric_limits<int>::min();
 
     if (measureLine || measureNumber) {
-      constexpr int maxMeasureSpacing = 5;
+      // two pixels wide, a line always covers a whole column, which keeps its color constant while scrolling
+      const int line_width = ctr.option.get(OPTION::SMOOTH_EDGES) ? 2 : 1;
+      const int maxMeasureSpacing = 5 * line_width;
       // the widest number or a hover box can reach the screen from just outside it
       const double measure_left = -measureSpacing - 8;
       const auto& numbered = stream.find_numbered_measures(zoomLevel, measureSpacing + 10);
@@ -481,7 +483,7 @@ int main(int argc, char* argv[]) {
             const colorRGB under = inverted ? ctr.get_cell_color() : ctr.bgColor;
             const colorRGB line = inverted ? colorRGB(255 - under.r, 255 - under.g, 255 - under.b) : ctr.bgMeasure;
             const double line_x = is_scroll_smooth() ? measureLineX : trunc(measureLineX);
-            draw_column_smooth(line_x - 1, measureLineY, ctr.getHeight() - measureLineY, line,
+            draw_column_smooth(line_x - 1, measureLineY, line_width, ctr.getHeight() - measureLineY, line,
                                255 * measureLineOpacityRatio * line_ratio, under);
             last_line_column = find_column(stream.measureMap[i].getLocation());
           }
