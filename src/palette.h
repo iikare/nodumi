@@ -33,24 +33,34 @@ class image_palette {
     // share of the image
     double weight;
   };
-  // a color of the image at another lightness
+  // range of lightness for resting notes, and how much lighter sounding ones are
+  struct note_style {
+    double first_l;
+    double last_l;
+    double on_shift;
+    bool is_dark() const { return last_l < 50; }
+  };
+  static constexpr note_style styles[] = {{22, 42, 22}, {58, 74, 20}, {80, 92, -22}};
+  // how much more colorful sounding notes are
+  static constexpr double on_chroma = 1.2;
+
+  // a hue of the image at another lightness
   struct shade {
-    colorLAB color;
+    // for resting and for sounding notes
+    colorLAB off;
+    colorLAB on;
     int group;
     double readability;
-    // preference for common colors close to their own lightness
-    double likeness;
+    double appeal;
   };
 
   void find_groups(const vector<colorRGB>& image);
   void set_brightness(double level);
   double find_readability(const colorLAB& col) const;
-  vector<shade> make_shades(int group, double first_l, double last_l,
-                            const vector<double>& chroma_scales) const;
-  vector<shade> make_note_shades(bool light) const;
+  vector<shade> make_shades(const note_style& style) const;
+  // how different two pairs of colors are
+  static double find_gap(const shade& a, const shade& b);
   vector<shade> pick_shades(int n);
-  // color for sounding notes, different from others
-  colorLAB find_on_color(const shade& off, const vector<colorLAB>& others) const;
 
   std::mt19937 rng;
   vector<hue_group> groups;
@@ -58,7 +68,7 @@ class image_palette {
   // the background at a brightness of the image
   vector<colorLAB> behind;
   vector<shade> shades;
+  // share of the image that isn't grey
+  double colorful_share = 0;
   double brightness = 1;
-  // whether notes are lighter than the image
-  bool light_notes = true;
 };

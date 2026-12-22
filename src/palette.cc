@@ -50,37 +50,49 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   this->background.resize(min(this->background.size(), max_points));
   find_groups(image);
 
-  double best_score = -1;
-  const auto try_notes = [&](bool light, double level) {
-    vector<shade> found = make_note_shades(light);
-    vector<double> readable;
-    for (const shade& s : found) {
-      readable.push_back(s.readability);
-    }
-    std::ranges::sort(readable);
-    const double typical = readable[readable.size() / 2];
-    const double near_best = readable[readable.size() * 9 / 10];
-    // darkening has to be worth it
-    const double score = (typical + near_best) / 2 - 0.15 * (1 - level);
-    if (score > best_score) {
-      best_score = score;
-      brightness = level;
-      light_notes = light;
-      shades = std::move(found);
-    }
+  // the best brightness of the image for each style
+  struct choice {
+    double score;
+    double level;
+    vector<shade> shades;
   };
-
-  for (const double level : {1.0, 0.9, 0.8, 0.7}) {
-    if (level < 1 && level < min_brightness) {
-      break;
+  vector<choice> choices;
+  for (const note_style& style : styles) {
+    choice best = {-1, 1, {}};
+    for (const double level : {1.0, 0.9, 0.8, 0.7}) {
+      // darkening only helps light notes
+      if (level < 1 && (level < min_brightness || style.is_dark())) {
+        break;
+      }
+      set_brightness(level);
+      vector<shade> found = make_shades(style);
+      vector<double> readable;
+      for (const shade& s : found) {
+        readable.push_back(s.readability);
+      }
+      std::ranges::sort(readable);
+      const double typical = readable[readable.size() / 2];
+      const double near_best = readable[readable.size() * 9 / 10];
+      const double score = (typical + near_best) / 2 - 0.15 * (1 - level);
+      if (score > best.score) {
+        best = {score, level, std::move(found)};
+      }
     }
-    set_brightness(level);
-    try_notes(true, level);
-    if (level == 1) {
-      try_notes(false, level);
-    }
+    choices.push_back(std::move(best));
   }
-  set_brightness(brightness);
+
+  // styles that are nearly as readable as the best one get their turn as well
+  constexpr double tolerance = 0.06;
+  constexpr double max_loss = 0.1;
+  const double best_score = std::ranges::max(choices, {}, &choice::score).score;
+  vector<double> odds;
+  for (const choice& c : choices) {
+    const double loss = best_score - c.score;
+    odds.push_back(loss < max_loss ? std::exp(-loss / tolerance) : 0);
+  }
+  choice& chosen = choices[std::discrete_distribution<int>(odds.begin(), odds.end())(rng)];
+  brightness = chosen.level;
+  shades = std::move(chosen.shades);
 }
 
 void image_palette::find_groups(const vector<colorRGB>& image) {
@@ -139,6 +151,10 @@ void image_palette::find_groups(const vector<colorRGB>& image) {
     }
   }
 
+  const int colorful =
+      std::ranges::count_if(points, [](const colorLAB& point) { return find_chroma(point) > min_chroma; });
+  colorful_share = static_cast<double>(colorful) / points.size();
+
   // hues that color only a few spots of the image are left out
   constexpr double min_cover = 0.09;
   constexpr double max_hue_gap = 15 * M_PI / 180;
@@ -194,59 +210,75 @@ double image_palette::find_readability(const colorLAB& col) const {
   return 0.5 * sum / contrasts.size() + 0.5 * *low;
 }
 
-vector<image_palette::shade> image_palette::make_shades(int group, double first_l, double last_l,
-                                                        const vector<double>& chroma_scales) const {
+vector<image_palette::shade> image_palette::make_shades(const note_style& style) const {
   constexpr double step = 4;
-  const colorLAB& base = groups[group].color;
-  const bool grey = find_chroma(base) < min_chroma;
-
   double max_weight = 0;
-  for (const hue_group& g : groups) {
-    max_weight = max(max_weight, g.weight);
+  for (const hue_group& group : groups) {
+    max_weight = max(max_weight, group.weight);
   }
 
+  const auto fit = [](double l, double a, double b) {
+    colorLAB col(l, a, b);
+    for (int i = 0; i < 60 && !is_displayable(col); i++) {
+      col.a *= 0.95;
+      col.b *= 0.95;
+    }
+    return col;
+  };
+
   vector<shade> result;
-  for (double l = first_l; l <= last_l; l += step) {
-    for (const double scale : chroma_scales) {
-      if (grey && scale != 1) {
-        continue;
+  for (size_t i = 0; i < groups.size(); i++) {
+    const auto& [base, weight] = groups[i];
+    const bool grey = find_chroma(base) < min_chroma;
+    for (double l = style.first_l; l <= style.last_l; l += step) {
+      for (const double scale : {0.7, 1.0, 1.3}) {
+        if (grey && scale != 1) {
+          continue;
+        }
+        const colorLAB off = fit(l, base.a * scale, base.b * scale);
+        const colorLAB on = fit(l + style.on_shift, off.a * on_chroma, off.b * on_chroma);
+        // greys are for images that are mostly grey
+        const double vividness = colorful_share * min(find_chroma(off) / 40, 1.0);
+        const double likeness = std::sqrt(weight / max_weight) - std::abs(base.l - l) / 50;
+        result.push_back({off, on, static_cast<int>(i),
+                          0.6 * find_readability(off) + 0.4 * find_readability(on),
+                          0.2 * likeness + 0.6 * vividness});
       }
-      colorLAB col(l, base.a * scale, base.b * scale);
-      for (int i = 0; i < 60 && !is_displayable(col); i++) {
-        col.a *= 0.95;
-        col.b *= 0.95;
-      }
-      const double likeness =
-          0.3 * std::sqrt(groups[group].weight / max_weight) - 0.3 * std::abs(base.l - l) / 50;
-      result.push_back({col, group, find_readability(col), likeness});
     }
   }
   return result;
 }
 
-vector<image_palette::shade> image_palette::make_note_shades(bool light) const {
-  vector<shade> result;
-  for (size_t group = 0; group < groups.size(); group++) {
-    // leaves room for sounding notes to be brighter
-    const auto found = make_shades(group, light ? 58 : 14, light ? 90 : 46, {0.6, 1.0, 1.3});
-    result.insert(result.end(), found.begin(), found.end());
-  }
-  return result;
+double image_palette::find_gap(const shade& a, const shade& b) {
+  const double same = min(deltaE(a.off, b.off), deltaE(a.on, b.on));
+  // a sounding note of one color must not pass for a resting one of the other
+  const double crossed = min(deltaE(a.off, b.on), deltaE(a.on, b.off));
+  return min(same, 1.3 * crossed);
 }
 
 vector<image_palette::shade> image_palette::pick_shades(int n) {
   const double wanted_gap = n <= 3 ? 18 : n <= 5 ? 14 : 9;
+  // with many colors, telling them apart comes first
+  const double appeal_scale = n <= 3 ? 1 : n <= 5 ? 0.7 : 0.3;
+
+  // each palette favors other hues
+  std::uniform_real_distribution<double> hue_jitter(0, 0.5);
+  std::uniform_real_distribution<double> shade_jitter(0, 0.1);
+  vector<double> hue_appeal;
+  for (size_t i = 0; i < groups.size(); i++) {
+    hue_appeal.push_back(hue_jitter(rng));
+  }
   double best_readability = 0;
-  std::uniform_real_distribution<double> jitter(0, 0.1);
   vector<double> appeal;
   for (const shade& s : shades) {
     best_readability = max(best_readability, s.readability);
-    appeal.push_back(0.5 * s.readability + s.likeness + jitter(rng));
+    appeal.push_back(appeal_scale *
+                     (0.5 * s.readability + s.appeal + hue_appeal[s.group] + shade_jitter(rng)));
   }
 
   vector<shade> picked;
   // less readable ones are only let in when the colors would be too similar
-  for (const double min_ratio : {0.9, 0.84, 0.78, 0.72, 0.66, 0.6}) {
+  for (const double min_ratio : {0.86, 0.8, 0.74, 0.68, 0.6}) {
     picked.clear();
     double smallest_gap = 1e9;
     vector<double> gaps(shades.size(), 1e9);
@@ -257,7 +289,7 @@ vector<image_palette::shade> image_palette::pick_shades(int n) {
         if (shades[i].readability < min_ratio * best_readability) {
           continue;
         }
-        const double value = 2 * min(gaps[i] / 25, 1.0) + appeal[i];
+        const double value = 2 * min(gaps[i] / 18, 1.0) + appeal[i];
         if (value > best_value) {
           best_value = value;
           best = i;
@@ -268,7 +300,7 @@ vector<image_palette::shade> image_palette::pick_shades(int n) {
       }
       picked.push_back(shades[best]);
       for (size_t i = 0; i < shades.size(); i++) {
-        gaps[i] = min(gaps[i], static_cast<double>(deltaE(shades[i].color, picked.back().color)));
+        gaps[i] = min(gaps[i], find_gap(shades[i], picked.back()));
       }
     }
     if (smallest_gap >= wanted_gap) {
@@ -278,51 +310,25 @@ vector<image_palette::shade> image_palette::pick_shades(int n) {
   return picked;
 }
 
-colorLAB image_palette::find_on_color(const shade& off, const vector<colorLAB>& others) const {
-  colorLAB best = off.color;
-  double best_value = -1e9;
-  for (const shade& s :
-       make_shades(off.group, light_notes ? 54 : 10, light_notes ? 98 : 66, {0.6, 1.0, 1.3, 1.7})) {
-    double nearest = 1e9;
-    for (const colorLAB& other : others) {
-      nearest = min(nearest, static_cast<double>(deltaE(s.color, other)));
-    }
-    const double value = 1.5 * min(static_cast<double>(deltaE(s.color, off.color)) / 20, 1.0) +
-                         1.2 * min(nearest / 12, 1.0) + s.readability + (s.color.l > off.color.l ? 0.3 : 0);
-    if (value > best_value) {
-      best_value = value;
-      best = s.color;
-    }
-  }
-  return best;
-}
-
 void image_palette::make_colors(int n, vector<colorRGB>& on, vector<colorRGB>& off) {
   // no more than this can be told apart
   constexpr int max_distinct = 64;
   vector<shade> picked = pick_shades(std::clamp(n, 1, max_distinct));
+  std::ranges::shuffle(picked, rng);
 
   for (size_t i = 1; i < picked.size(); i++) {
     const auto farthest =
         std::max_element(picked.begin() + i, picked.end(), [&](const shade& a, const shade& b) {
-          return deltaE(picked[i - 1].color, a.color) < deltaE(picked[i - 1].color, b.color);
+          return find_gap(picked[i - 1], a) < find_gap(picked[i - 1], b);
         });
     std::iter_swap(picked.begin() + i, farthest);
   }
 
   on.clear();
   off.clear();
-  vector<colorLAB> used;
-  for (const shade& s : picked) {
-    used.push_back(s.color);
-    off.push_back(to_rgb(s.color));
-  }
-  for (const shade& s : picked) {
-    used.push_back(find_on_color(s, used));
-    on.push_back(to_rgb(used.back()));
-  }
-  for (int i = picked.size(); i < n; i++) {
-    on.push_back(colorRGB(on[i % max_distinct]));
-    off.push_back(colorRGB(off[i % max_distinct]));
+  for (int i = 0; i < n; i++) {
+    const shade& s = picked[i % picked.size()];
+    on.push_back(to_rgb(s.on));
+    off.push_back(to_rgb(s.off));
   }
 }
