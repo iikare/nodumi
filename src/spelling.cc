@@ -19,6 +19,8 @@ constexpr int letter_of_fifth[7] = {0, 4, 1, 5, 2, 6, 3};             // c g d a
 constexpr int min_fifth = -15;  // f double flat
 constexpr int max_fifth = 19;   // b double sharp
 
+constexpr double chord_time = 0.035 * UNIT_TPS;
+
 int wrap(int value, int size) { return (value % size + size) % size; }
 
 int find_letter(int fifth) { return letter_of_fifth[wrap(fifth, 7)]; }
@@ -53,9 +55,73 @@ int find_nearest_fifth(int pitch_class, double center) {
   return base + TONIC_COUNT * static_cast<int>(std::lround((center - base) / TONIC_COUNT));
 }
 
+int find_key(const note& n, const deque<measureController>& measures) {
+  const bool has_measure = n.measure >= 0 && n.measure < static_cast<int>(measures.size());
+  return has_measure ? measures[n.measure].currentKey.getAcc() : 0;
+}
+
 void set_name(note& n, int fifth) {
   n.sheetY = std::clamp(find_sheet_y(n.y, fifth), MIN_STAVE_IDX, MAX_STAVE_IDX);
   n.accType = find_accidental(find_alteration(fifth));
+}
+
+// chromatic scales on the way up are written with raised notes, though never with double accidentals
+void spell_runs(const vector<note>& notes, const vector<int>& order, int first,
+                const deque<measureController>& measures, vector<int>& fifths) {
+  constexpr int run_least = 5;  // notes
+  struct line {
+    int last_begin = 0;  // of the last chord in run_notes
+    int begin = 0;
+    double x = 0;
+    vector<int> run_notes;
+  };
+  const int count = order.size();
+  vector<line> lines;
+  vector<int> before(count, -1);  // note of the run a semitone lower
+  vector<int> length(count, 1);
+  for (int k = 0; k < count; ++k) {
+    const note& n = notes[order[k]];
+    if (n.track >= static_cast<int>(lines.size())) {
+      lines.resize(n.track + 1);
+    }
+    line& l = lines[n.track];
+    if (l.run_notes.empty() || n.x - l.x > chord_time) {
+      l.last_begin = l.begin;
+      l.begin = l.run_notes.size();
+      l.x = n.x;
+    }
+    for (int i = l.last_begin; i < l.begin; ++i) {
+      const int other = l.run_notes[i];
+      if (notes[order[other]].y + 1 == n.y) {
+        before[k] = other;
+        length[k] = length[other] + 1;
+      }
+    }
+    l.run_notes.push_back(k);
+  }
+
+  const auto spell = [&](int k) {
+    const note& n = notes[order[k]];
+    const int key = find_key(n, measures);
+    const int lowest = key - 1;  // name in the key
+    const int raise = wrap(7 * n.y - lowest, TONIC_COUNT);
+    const int fifth = lowest + raise;
+    // a flat key takes its seventh lowered rather than its sixth raised to a sharp
+    const int alteration = find_alteration(fifth);
+    const bool lowered = std::abs(alteration) > 1 || (key < 0 && raise == TONIC_COUNT - 1 && alteration > 0);
+    fifths[k] = lowered ? fifth - TONIC_COUNT : fifth;
+  };
+  for (int k = count - 1; k >= first; --k) {
+    if (length[k] >= run_least) {
+      for (int i = k; i >= first && length[i] > 0; i = before[i]) {
+        spell(i);
+        length[i] = 0;
+        if (before[i] < 0) {
+          break;
+        }
+      }
+    }
+  }
 }
 
 }  // namespace
@@ -80,7 +146,6 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
   constexpr float minor_weight = 8;
   constexpr double center_offset =
       2.5;  // from the tonic of a major key to the middle of the names used in it
-  constexpr double chord_time = 0.035 * UNIT_TPS;
 
   const int first = std::min(first_note, before);
   vector<int> order(std::max(0, static_cast<int>(notes.size()) - first_note + first));
@@ -104,8 +169,7 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
       --heard[notes[order[from]].y % TONIC_COUNT];
     }
 
-    const bool has_measure = n.measure >= 0 && n.measure < static_cast<int>(measures.size());
-    const int key = has_measure ? measures[n.measure].currentKey.getAcc() : 0;
+    const int key = find_key(n, measures);
     const double center = key + center_offset;
     const int major_tonic = wrap(7 * key, TONIC_COUNT);
     const int minor_tonic = wrap(major_tonic + 9, TONIC_COUNT);
@@ -130,6 +194,8 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
     }
     fifths[k] = best;
   }
+
+  spell_runs(notes, order, first, measures, fifths);
 
   // two pitches struck together on one line are named a step apart when neither needs a double accidental for
   // it
