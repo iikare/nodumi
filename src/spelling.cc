@@ -161,6 +161,21 @@ void spell_fifths(const vector<note>& notes, const vector<int>& order, int first
   }
 }
 
+// notes octaves apart struck together share a name
+void spell_octaves(const vector<note>& notes, const vector<int>& order, int first,
+                   const vector<int>& by_harmony, vector<int>& fifths) {
+  const int count = order.size();
+  for (int k = first; k < count; ++k) {
+    const note& n = notes[order[k]];
+    for (int i = k - 1; i >= first && n.x - notes[order[i]].x <= chord_time; --i) {
+      if ((n.y - notes[order[i]].y) % TONIC_COUNT == 0 && fifths[i] != fifths[k]) {
+        fifths[i] = by_harmony[i];
+        fifths[k] = by_harmony[i];
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int find_key_accidental(const keySig& key, int sheet_y) {
@@ -251,7 +266,9 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
   }
   spell_fifths(notes, order, first, rivals, fifths);
 
+  const vector<int> by_harmony = fifths;
   spell_runs(notes, order, first, measures, fifths);
+  spell_octaves(notes, order, first, by_harmony, fifths);
 
   // two pitches struck together on one line are named a step apart when neither needs a double accidental for
   // it
