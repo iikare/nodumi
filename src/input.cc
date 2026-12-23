@@ -290,6 +290,7 @@ void midiInput::release_key(int key) {
   note& n = noteStream.notes[idx];
   n.isOn = false;
   n.duration = std::max(min_duration, event_time - n.x);
+  key_released = true;
   if (pedal_down) {
     ringing.push_back(idx);
   }
@@ -316,7 +317,10 @@ bool midiInput::use_classifier() {
 }
 
 void midiInput::assign_hands() {
-  if (unassigned.empty() && undecided.empty()) {
+  // keys still down from the chord before can look like part of the next one until released
+  const bool revise = key_released && !use_classifier();
+  key_released = false;
+  if (unassigned.empty() && undecided.empty() && !revise) {
     return;
   }
 
@@ -335,19 +339,19 @@ void midiInput::assign_hands() {
       waiting.push_back(idx);
     }
   }
-  if (queries.empty()) {
+  if (queries.empty() && !revise) {
     return;
   }
 
   const vector<int> hands =
       use_classifier() ? classifier->classify_live(noteStream.notes, queries) : vector<int>();
-  if (hands.size() != queries.size()) {
+  if (hands.size() != queries.size() || revise) {
     int first = noteCount;
     for (int idx : unassigned) {
       add_to_track(idx, 0);
       first = std::min(first, idx);
     }
-    if (!unassigned.empty() && ctr.option.get(OPTION::TRACK_DIVISION_LIVE)) {
+    if (ctr.option.get(OPTION::TRACK_DIVISION_LIVE)) {
       while (first > open_note && ctr.livePlayOffset - noteStream.notes[first - 1].x < revise_time) {
         --first;
       }

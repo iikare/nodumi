@@ -107,6 +107,7 @@ class midiInput {
 
   vector<int> unassigned;  // notes of this frame that still need a hand
   vector<int> undecided;   // notes with a first guess, decided again once the classifier can look ahead
+  bool key_released = false;  // since hands were last found
 
   unique_ptr<inputClassifier> classifier;
   bool classifier_warmup = false;

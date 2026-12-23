@@ -33,7 +33,12 @@ constexpr float full_gap_worth = 0.1f;
 constexpr float known_cost = 0.12f;    // for a chord to change from the hand already shown
 constexpr double solo_time = 8;        // quarter notes to the nearest chord that takes two hands
 constexpr float solo_change_cost = 5;  // for a hand playing alone to hand over to the other
-constexpr float solo_split_cost = 3;   // or to share a chord with it
+constexpr float solo_split_cost = 4;   // or to share a chord with it
+constexpr double solo_overlap =
+    0.25;                       // quarter notes that keys can stay down for under the hand's next chord
+constexpr double run_time = 2;  // quarter notes
+constexpr int run_step = 9;     // furthest between two notes of a run
+constexpr int run_reach = 24;   // furthest that one hand goes in a run
 
 using split_costs = std::array<float, split_count>;
 using split_origins = std::array<char, split_count>;
@@ -54,23 +59,42 @@ int find_chord_end(const vector<hand_note>& notes, int first) {
   return last;
 }
 
+// whether the notes up to this one run too far for one hand
+bool is_wide_run(const vector<hand_note>& notes, int last) {
+  int dir = 0;
+  for (int i = last - 1; i >= 0 && notes[last].begin - notes[i].begin < run_time; --i) {
+    const int step = notes[i].key - notes[i + 1].key;
+    const int step_dir = (step > 0) - (step < 0);
+    if (std::abs(step) > run_step || step_dir * dir < 0) {
+      return false;
+    }
+    dir = step_dir == 0 ? dir : step_dir;
+    if (std::abs(notes[i].key - notes[last].key) > run_reach) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // whether each chord belongs to a passage that one hand can play
 vector<char> find_solos(const vector<hand_note>& notes, int hand_span) {
   vector<double> begins;
   vector<char> wide;
   std::array<double, key_count> held;
   held.fill(std::numeric_limits<double>::lowest());
+  const double now = notes.empty() ? 0 : notes.back().begin;  // keys that are still down may be let go
   for (int first = 0, last = 0; first < static_cast<int>(notes.size()); first = last) {
     const double begin = notes[first].begin;
     last = find_chord_end(notes, first);
     for (int i = first; i < last; ++i) {
-      held[notes[i].key] = std::max(held[notes[i].key], std::max(notes[i].end, begin + 2 * held_least));
+      const double end = std::max(std::min(notes[i].end, now), begin + solo_overlap + held_least);
+      held[notes[i].key] = std::max(held[notes[i].key], end);
     }
-    const auto is_down = [&](double end) { return end > begin + held_least; };
+    const auto is_down = [&](double end) { return end > begin + solo_overlap; };
     const int low = std::ranges::find_if(held, is_down) - held.begin();
     const int high = held.rend() - std::find_if(held.rbegin(), held.rend(), is_down) - 1;
     begins.push_back(begin);
-    wide.push_back(high - low > hand_span);
+    wide.push_back(high - low > hand_span || is_wide_run(notes, last - 1));
   }
 
   const int count = begins.size();
@@ -179,7 +203,10 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
     high = new_high;
 
     // what each split makes of the keys down
-    const auto is_down = [&](int key) { return struck[key] > 0 || held[key] > begin + held_least; };
+    const auto is_down = [&](int key) {
+      return struck[key] > 0 || (solo ? std::min(held[key], notes.back().begin) > begin + solo_overlap
+                                      : held[key] > begin + held_least);
+    };
     int lowest = 0;
     int highest = key_count - 1;
     while (!is_down(lowest)) {
@@ -237,7 +264,8 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
         cost += wide_weight * std::max(0, highest - right_low - hand_span);
       }
       if (has_left && has_right) {
-        cost += solo ? solo_split_cost : -gap_weight * std::min(gap_most, right_low - left_top);
+        cost +=
+            solo ? solo_split_cost * (last - first) : -gap_weight * std::min(gap_most, right_low - left_top);
       }
       const int changed = std::count_if(notes.begin() + first, notes.begin() + last, [&](const hand_note& n) {
         return n.hand >= 0 && n.hand != (n.key < split);
