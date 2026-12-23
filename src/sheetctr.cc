@@ -3729,15 +3729,32 @@ void sheetController::add_obstacle(float x0, float x1, float top, float bottom) 
 float sheetController::find_label_y(float x, float width, float ink_top, float ink_bottom, float y) const {
   // at its default height a label may sit under floating ties, but once displaced it goes over the whole
   // column, so it never ends up wedged between ties and notes
+  const auto in_column = [&](const label_obstacle& ob) {
+    return ob.x1 >= x - label_pad && ob.x0 <= x + width + label_pad;
+  };
   float column_top = std::numeric_limits<float>::max();
   bool clear = true;
   for (const auto& ob : label_obstacles) {
-    if (ob.x1 >= x - label_pad && ob.x0 <= x + width + label_pad) {
+    if (in_column(ob)) {
       column_top = std::min(column_top, ob.top);
       clear &= ob.bottom <= y + ink_top - label_pad;
     }
   }
-  return clear ? y : std::min(y, column_top - ink_bottom - label_pad);
+  const float over = clear ? y : std::min(y, column_top - ink_bottom - label_pad);
+  if (over >= ctr.menuHeight) {
+    return over;
+  }
+
+  // with no room over it, the lowest gap it fits in
+  for (float gap = y; gap >= ctr.menuHeight; --gap) {
+    const auto hits = [&](const label_obstacle& ob) {
+      return in_column(ob) && ob.bottom > gap + ink_top - label_pad && ob.top < gap + ink_bottom + label_pad;
+    };
+    if (std::ranges::none_of(label_obstacles, hits)) {
+      return gap;
+    }
+  }
+  return over;
 }
 
 void sheetController::place_measure_labels() {
