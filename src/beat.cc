@@ -403,11 +403,16 @@ double beat_tracker::find_place_cost(int from, int pos, int gap, int thirds) con
 
 void beat_tracker::add_note(double time, int pitch) {
   constexpr double longest_chord = 2.5;
+  constexpr double longest_roll = 8;
   constexpr double low_step = 9;
   constexpr double follow = 0.1;
-  if (chord_size > 0 && time - last_note <= opt.chord && time - chord_time <= longest_chord * opt.chord) {
+  const bool is_rolled = chord_size > 0 && rolls && pitch > chord_top;
+  const double longest = (is_rolled ? longest_roll : longest_chord) * opt.chord;
+  if (chord_size > 0 && time - last_note <= opt.chord && time - chord_time <= longest) {
     // struck with the notes before it
     ++chord_size;
+    rolls = is_rolled;
+    chord_top = std::max(chord_top, pitch);
     chords.back().low = std::min(chords.back().low, pitch);
     ++chords.back().size;
   }
@@ -418,6 +423,8 @@ void beat_tracker::add_note(double time, int pitch) {
     chord_time = time;
     chord_size = 1;
     chord_low = false;
+    chord_top = pitch;
+    rolls = true;
     if (chords.size() >= most_chords) {
       chords.erase(chords.begin());
     }

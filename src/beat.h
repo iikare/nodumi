@@ -162,6 +162,8 @@ class beat_tracker {
   double chord_time = 0;
   int chord_size = 0;
   bool chord_low = false;  // has a note well below those before it
+  int chord_top = 0;
+  bool rolls = false;  // whether each note is above the last
   double mean_pitch = 0;
   struct chord {
     double time;

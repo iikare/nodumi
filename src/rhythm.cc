@@ -78,6 +78,8 @@ constexpr int level_count = 3;
 constexpr double lone_gap[level_count] = {0, 10, 3.5};  // in 64ths
 constexpr float lone_cost[level_count] = {0, 1, 4};
 
+constexpr float most_crowd_cost = 8;  // for two strikes on one place
+
 int find_level(int pos) { return pos % 8 == 0 ? 0 : pos % 4 == 0 ? 1 : 2; }
 
 // the cheapest way to put consecutive strikes on rising places
@@ -88,8 +90,7 @@ struct placement {
 
 placement place_strikes(const vector<strike>& strikes, int first, int last, const vector<double>& at,
                         const vector<float>& place_cost, const vector<int>& level, bool start_taken,
-                        double spread) {
-  constexpr float crowd_cost = 8;
+                        double spread, double near) {
   const int count = last - first;
   const int place_count = at.size();
   placement result;
@@ -101,6 +102,11 @@ placement place_strikes(const vector<strike>& strikes, int first, int last, cons
   vector<float> best(count * place_count, never);
   vector<int> from(count * place_count, -1);
   for (int k = 0; k < count; ++k) {
+    // those of a performance may share a place when too close to write apart
+    const int before_strike = first + k - 1;
+    const double apart = before_strike >= 0 ? strikes[first + k].at - strikes[before_strike].at : near;
+    const float crowd_cost = most_crowd_cost * (apart < near ? std::pow(apart / near, 2) : 1);
+
     // the cheapest place for the strike before, among those up to each place
     float before = k == 0 ? 0 : never;
     int before_place = -1;
@@ -210,6 +216,8 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
   vector<float> place_cost;
   vector<int> level;
   double spread = opt.spread;
+  constexpr double near_share = 0.65;  // of a 16th or the grid
+  const double near = opt.exact ? 0 : near_share * std::max(grid, 4);
   for (int step = 0; step < step_count; ++step) {
     const int begin = step_at(step);
     const int first = first_strike(begin);
@@ -221,7 +229,8 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
         if (std::ranges::none_of(routes[step], open)) {
           continue;
         }
-        const placement placed = place_strikes(strikes, first, last, at, place_cost, level, taken, spread);
+        const placement placed =
+            place_strikes(strikes, first, last, at, place_cost, level, taken, spread, near);
         for (int k = 0; k < kind_count; ++k) {
           const route& before = routes[step][k][taken];
           if (before.cost >= never) {
