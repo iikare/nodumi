@@ -441,6 +441,7 @@ class sheetController {
       0.03 * UNIT_TPS;                                   // most time a note is played ahead of its barline
   static constexpr double early_max_count = 3;           // and most 64ths
   static constexpr double roll_step = 0.07 * UNIT_TPS;   // most time between notes struck as one chord
+  static constexpr double played_roll_step = 0.085 * UNIT_TPS;  // or when played
   static constexpr double roll_span = 0.4 * UNIT_TPS;    // most time from first to last
   static constexpr double roll_hold = 0.1 * UNIT_TPS;    // least time they ring together after the last
   static constexpr double roll_min_spread = 0.06 * UNIT_TPS;  // least spread heard as a roll

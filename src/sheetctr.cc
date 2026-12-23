@@ -601,8 +601,21 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
   // spreads far enough to be heard that way, and otherwise only played loosely, which is looked for across all tracks
   // first, as a roll can pass from one hand to the other, and then in each track, as both hands can roll at once
   const midi& stream = ctr.getStream();
+  const double step = is_played() ? played_roll_step : roll_step;
   int rolls = 0;
   vector<int> order;
+
+  // notes that rise together, whether marked as rolled or not
+  struct climb {
+    vector<int> members;
+    double first;
+    double last;
+    double end;  // of the first to stop
+    int bottom;
+    int top;
+    int strikes;
+  };
+  vector<climb> climbs;
   auto scan = [&](bool by_track) {
     order.clear();
     for (unsigned int k = 0; k < onsets.size(); ++k) {
@@ -622,7 +635,7 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
 
     for (unsigned int i = 0; i < order.size();) {
       unsigned int j = i + 1;
-      while (j < order.size() && (!by_track || at(j).track == at(i).track) && at(j).x - at(j - 1).x <= roll_step &&
+      while (j < order.size() && (!by_track || at(j).track == at(i).track) && at(j).x - at(j - 1).x <= step &&
              at(j).x - at(i).x <= roll_span) {
         ++j;
       }
@@ -659,9 +672,19 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
         first_begin = std::min(first_begin, onsets[order[k]].begin);
         last_begin = std::max(last_begin, onsets[order[k]].begin);
       }
-      const bool near =
-          spread <= chord_spread || (spread <= chord_spread_far && last_begin - first_begin <= thirty_second);
-      const bool loose = rings && apart && near;
+      const bool near = spread <= (is_played() ? roll_min_spread : chord_spread);
+      const bool nearly = spread <= chord_spread_far && last_begin - first_begin <= thirty_second;
+      // placed together for now, played notes can still come apart in a tuplet
+      const bool loose = rings && (apart ? near || nearly : near && is_played());
+      if (rings && rising && strikes >= 2 && (by_track || rolled || loose)) {
+        climb& c = climbs.emplace_back(vector<int>(), at(i).x, at(j - 1).x,
+                                       std::numeric_limits<double>::max(), at(i).y, strike_hi, strikes);
+        for (unsigned int k = i; k < j; ++k) {
+          c.members.push_back(order[k]);
+          c.bottom = std::min(c.bottom, at(k).y);
+          c.end = std::min(c.end, at(k).x + at(k).duration);
+        }
+      }
       if (!rolled && !loose) {
         // a shorter run from a later note may still be one
         i += rings ? j - i : 1;
@@ -680,6 +703,48 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
   };
   scan(false);
   scan(true);
+
+  // a roll takes in what leads up to it or goes on after it, even when a hand also plays something else
+  const auto joins = [&](const climb& c, const note& n) {
+    const double first = std::min(c.first, n.x);
+    const double last = std::max(c.last, n.x);
+    const bool after = n.x >= c.last && n.x - c.last <= step && n.y > c.top;
+    const bool before = n.x <= c.first && c.first - n.x <= step && n.y < c.bottom;
+    return (after || before) && c.strikes >= 2 && last - first >= roll_min_spread &&
+           last - first <= roll_span &&
+           std::min(c.end, n.x + n.duration) >= last + std::max(roll_hold, last - first);
+  };
+  std::ranges::sort(order, {}, [&](int k) { return stream.notes[onsets[k].note].x; });
+  const auto find_first = [&](double x) {
+    return std::ranges::lower_bound(order, x, {}, [&](int k) { return stream.notes[onsets[k].note].x; });
+  };
+  for (climb& c : climbs) {
+    for (auto it = find_first(c.first - step); it != order.end();) {
+      const int k = *it;
+      const note& n = stream.notes[onsets[k].note];
+      if (n.x > c.last + step) {
+        break;
+      }
+      if (onsets[k].lead >= 0 || !joins(c, n)) {
+        ++it;
+        continue;
+      }
+      const int before = onsets[c.members.front()].arpeggio;
+      const int arpeggio = before >= 0 ? before : rolls++;
+      c.members.insert(n.x < c.first ? c.members.begin() : c.members.end(), k);
+      for (int member : c.members) {
+        onsets[member].lead = onsets[c.members.front()].note;
+        onsets[member].arpeggio = arpeggio;
+      }
+      c.first = std::min(c.first, n.x);
+      c.last = std::max(c.last, n.x);
+      c.end = std::min(c.end, n.x + n.duration);
+      c.top = std::max(c.top, n.y);
+      c.bottom = std::min(c.bottom, n.y);
+      ++c.strikes;
+      it = find_first(c.first - step);
+    }
+  }
 }
 
 void sheetController::find_performance(const midi& stream) {
