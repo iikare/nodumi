@@ -313,15 +313,30 @@ double beat_tracker::find_tempo_cost(double period) const {
   return opt.tempo * square(std::log2(period / opt.usual) / opt.spread) / 2;
 }
 
-double beat_tracker::find_place_cost(int level) const {
-  // chords and low notes are likelier on a beat
+double beat_tracker::find_loose_share(const guess& g) const {
+  // of the usual variance
+  return std::clamp(opt.steady_gain * g.looseness, opt.steadiest, 1.0);
+}
+
+double beat_tracker::find_looseness() const {
+  return after.empty() ? 1 : std::sqrt(find_loose_share(after.front()));
+}
+
+double beat_tracker::find_place_cost(int from, int pos) const {
+  // chords and low notes are likelier on a beat, and triplets have more than one note off it
+  constexpr int triplet = 3;
+  constexpr int longest = 2 * beat_parts / 3;
+  const int level = find_level(pos);
   if (level == 0) {
     return opt.on[0];
   }
   constexpr int most = 4;
   const double accent = opt.accent_note * (std::min(chord_size, most) - 1) + (chord_low ? opt.accent_low : 0);
   constexpr std::array<int, 6> lengths = {16, 8, 4, 8, 2, 4};  // 64ths, without the tuplet
-  return opt.on[level] + (level == 1 ? accent / 2 : accent) + (lengths[level] < grid ? opt.unwritten : 0);
+  const bool again = level == triplet && pos - from <= longest && from % (beat_parts / 6) == 0 &&
+                     from % (beat_parts / 2) != 0;
+  return (again ? opt.on_triplet : opt.on[level]) + (level == 1 ? accent / 2 : accent) +
+         (lengths[level] < grid ? opt.unwritten : 0);
 }
 
 void beat_tracker::add_note(double time, int pitch) {
@@ -386,7 +401,7 @@ void beat_tracker::add_first() {
   // a song can also start inside a beat
   constexpr std::pair<int, double> starts[] = {{0, 0.0}, {12, 3.0}, {18, 5.0}, {6, 5.0}, {8, 6.0}, {16, 6.0}};
   for (const auto& [pos, cost] : starts) {
-    guess g{pos, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, -1, -1, 0};
+    guess g{pos, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, 1, -1, -1, 0};
     add_guess(g, -1);
     if (last_period > 0) {
       // the tempo from before a rest likely goes on
@@ -428,8 +443,8 @@ void beat_tracker::find_first_steps(const guess& g) {
     n.time_var = var;
     n.shared_var = var / beats;
     n.period_var = 2 * var / square(beats);
-    n.cost +=
-        find_place_cost(level) + find_off_cost(g.pos, pos) + find_tempo_cost(period) * std::min(passed, 2.0);
+    n.cost += find_place_cost(g.pos, pos) + find_off_cost(g.pos, pos) +
+              find_tempo_cost(period) * std::min(passed, 2.0);
     add_guess(n, g.path);
   }
 }
@@ -446,8 +461,12 @@ int beat_tracker::find_late_beat(const guess& g) const {
 }
 
 void beat_tracker::find_steps(const guess& g) {
+  constexpr double most_loose = 4;
   const double passed = chord_time - g.time;
-  const double noise = square(opt.jitter);
+  const double usual_noise = square(opt.jitter);
+  const double loose = find_loose_share(g);
+  const double noise = usual_noise * loose;
+  const double usual_drift = square(opt.drift * g.period) * loose;
   const double tempo_cost = find_tempo_cost(g.period) * std::min(chord_time - steps[g.path].time, 2.0);
 
   // kept off the grid, as in a rolled chord or an ornament
@@ -458,7 +477,7 @@ void beat_tracker::find_steps(const guess& g) {
   constexpr double farthest = 3.5;  // deviations from when a position is expected
   const double far_beats = passed / g.period;
   const double far_var = g.time_var + 2 * far_beats * g.shared_var + square(far_beats) * g.period_var +
-                         square(opt.drift * g.period) * std::max(far_beats, 0.0) + noise;
+                         usual_drift * std::max(far_beats, 0.0) + noise;
   const double window = farthest * std::sqrt(far_var) / g.period;
   const int first =
       std::max(g.pos + 1, g.pos + static_cast<int>(std::floor((far_beats - window) * beat_parts)));
@@ -468,13 +487,13 @@ void beat_tracker::find_steps(const guess& g) {
     if (level < 0) {
       continue;
     }
-    const double least = g.cost + find_place_cost(level) + find_off_cost(g.pos, pos) + tempo_cost;
+    const double least = g.cost + find_place_cost(g.pos, pos) + find_off_cost(g.pos, pos) + tempo_cost;
     if (least > best_cost + max_behind) {
       continue;
     }
     // the time and tempo expected there, corrected by when the chord came
     const double beats = (pos - g.pos) / static_cast<double>(beat_parts);
-    const double drift = square(opt.drift * g.period) * beats;
+    const double drift = usual_drift * beats;
     const double time_var =
         g.time_var + 2 * beats * g.shared_var + square(beats) * g.period_var + drift * beats / 3;
     const double shared_var = g.shared_var + beats * g.period_var + drift / 2;
@@ -497,7 +516,8 @@ void beat_tracker::find_steps(const guess& g) {
     n.time_var = time_var * (1 - time_gain);
     n.shared_var = shared_var * (1 - time_gain);
     n.period_var = period_var - period_gain * shared_var;
-    n.cost = least + square(error) / (2 * var) + std::log(var / noise) / 2;
+    n.cost = least + square(error) / (2 * var) + std::log(var / usual_noise) / 2;
+    n.looseness += opt.steady_rate * (std::min(loose * square(error) / var, most_loose) - n.looseness);
     add_guess(n, g.path);
   }
 

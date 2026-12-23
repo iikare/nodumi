@@ -8,7 +8,8 @@ using std::vector;
 
 struct beat_options {
   // cost of an onset on each level of the beat, from the beat itself to its 32nds
-  std::array<double, 6> on = {0.23, 0.73, 1.7, 2.6, 2.8, 4.0};
+  std::array<double, 6> on = {0.23, 0.73, 1.7, 2.8, 2.8, 4.0};
+  double on_triplet = 1;  // of one on a third of a beat soon after another
   // cost of passing a beat, its half, and its quarters without an onset
   std::array<double, 3> off = {1.4, 0.65, 0.15};
   double max_off = 2.25;
@@ -19,6 +20,9 @@ struct beat_options {
   double pause = 6;          // time standing still before a beat
   double jitter = 0.018;     // seconds
   double drift = 0.065;      // change of tempo in a beat
+  double steadiest = 0.12;   // least share of both for steady playing
+  double steady_gain = 2;    // share of both over how far notes fall from their place
+  double steady_rate = 0.07;
   double usual = 0.63;       // seconds in a usual beat
   double spread = 0.3;       // octaves of tempo around it
   double tempo = 0.8;        // cost per second of a tempo that far off
@@ -82,6 +86,8 @@ class beat_tracker {
   void keep_beats(int beat);
   // seconds in a beat
   double find_period() const;
+  // how far notes fall from their place, from a share of the usual up to all of it
+  double find_looseness() const;
   const vector<beat_mark>& get_marks() const { return marks; }
   // whether the beat comes from notes
   bool is_following() const { return !after.empty(); }
@@ -104,6 +110,7 @@ class beat_tracker {
     double period_var;
     double cost;
     double pause;
+    double looseness;  // how far notes fall from their place, 1 if as usual
     int path;
     int from;  // the path it goes on from
     long long key;
@@ -112,7 +119,8 @@ class beat_tracker {
   static int find_level(int pos);
   double find_off_cost(int from, int to) const;
   double find_tempo_cost(double period) const;
-  double find_place_cost(int level) const;
+  double find_loose_share(const guess& g) const;
+  double find_place_cost(int from, int pos) const;
   void add_chord();
   void add_first();
   void find_first_steps(const guess& g);
