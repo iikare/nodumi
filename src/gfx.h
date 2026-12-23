@@ -137,12 +137,8 @@ class gfx_controller {
     out[2] = c;
     out[3] = d;
     vertex_count += 4;
-
     if (light > 0) {
-      for (vertex lit : {a, b, c, d}) {
-        lit.col.a = static_cast<unsigned char>(lit.col.a * light);
-        lit_vertices.push_back(lit);
-      }
+      keep_light(out);
     }
   }
   void solid_quad(const vec2& a, const vec2& b, const vec2& c, const vec2& d, const rgba& col) {
@@ -168,6 +164,7 @@ class gfx_controller {
   void attach_target(render_target& target);
   void set_blend(const blend_mode& mode);
   void bind_target();
+  void keep_light(const vertex* corners);
 
   vector<vertex> vertices;
   int vertex_count = 0;

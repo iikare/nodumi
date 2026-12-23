@@ -327,12 +327,20 @@ namespace {
 int circle_segments(int segments, float radius) {
   constexpr float error_rate = 0.5f;
   constexpr int min_segments = 4;
+  // circles of the same size often follow each other
+  static float last_radius = -1;
+  static int last_segments = 0;
+  if (segments < min_segments && radius == last_radius) {
+    return last_segments;
+  }
   if (segments < min_segments) {
     const float th = std::acos(2 * std::pow(1 - error_rate / radius, 2.0f) - 1);
     segments = static_cast<int>(360.0f * std::ceil(2 * static_cast<float>(M_PI) / th) / 360);
     if (segments <= 0) {
       segments = min_segments;
     }
+    last_radius = radius;
+    last_segments = segments;
   }
   return segments;
 }

@@ -351,6 +351,14 @@ void gfx_controller::present(const render_target& target, int width, int height)
   glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
+void gfx_controller::keep_light(const vertex* corners) {
+  for (int i = 0; i < 4; i++) {
+    vertex lit = corners[i];
+    lit.col.a = static_cast<unsigned char>(lit.col.a * light);
+    lit_vertices.push_back(lit);
+  }
+}
+
 void gfx_controller::draw_light() {
   light = 0;
   set_blend(blend_light);

@@ -654,8 +654,10 @@ int main(int argc, char* argv[]) {
         drawRectangle(floor(x), y, ceil(w), h, col);
         return;
       }
-      const float top = round(y);
-      drawRectangle(x, top, max(w, 1.0f), round(y + h) - top, col);
+      // casts are faster than round()
+      const int top = y + 0.5f;
+      const int bottom = y + h + 0.5f;
+      drawRectangle(x, top, max(w, 1.0f), bottom - top, col);
     };
 
     // note rendering
