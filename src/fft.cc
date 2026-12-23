@@ -80,8 +80,15 @@ void fftController::reset() {
 
 void fftController::index_notes() {
   const vector<note>& notes = ctr.getNotes();
+  const size_t last_count = std::exchange(indexed_count, notes.size());
   indexed_data = notes.data();
-  indexed_count = notes.size();
+  if (ctr.getLiveState() && last_count < notes.size()) {
+    // live notes are already sorted
+    for (size_t i = last_count; i < notes.size(); ++i) {
+      order.push_back(i);
+    }
+    return;
+  }
 
   order.resize(notes.size());
   for (size_t i = 0; i < order.size(); i++) {
