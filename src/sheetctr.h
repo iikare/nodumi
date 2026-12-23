@@ -181,6 +181,7 @@ class sheetController {
   bool is_performance = false;  // played freely around the beat, not written on it
   bool two_hands = false;       // each of two tracks holds what one hand plays
   int upper_track = 1;          // the right hand's
+  vector<char> hands;           // of each note, when tracks don't tell
   vector<sheetMeasure> displayMeasure;
 
   // per-frame scratch space, kept to avoid reallocating every frame
@@ -217,6 +218,7 @@ class sheetController {
   void find_performance(const midi& stream);
   bool is_played() const;
   void find_tracks(const midi& stream);
+  void split_hands(const midi& stream);
   void find_clefs(midi& stream);
   bool is_by_hand() const;  // two tracks, one for each stave
   double find_64th_time(const midi& stream, const measureController& measure) const;

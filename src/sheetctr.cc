@@ -10,6 +10,7 @@
 
 #include "define.h"
 #include "enum.h"
+#include "hands.h"
 #include "spelling.h"
 #include "wrap.h"
 
@@ -713,7 +714,9 @@ void sheetController::find_tracks(const midi& stream) {
     int high = 0;
   };
   two_hands = stream.getTrackCount() == 2;
+  hands.clear();
   if (!two_hands) {
+    split_hands(stream);
     return;
   }
   double pitch[2] = {0, 0};
@@ -743,6 +746,29 @@ void sheetController::find_tracks(const midi& stream) {
     two_hands = two_hands && count[track] > 0 && wide <= most_wide * count[track];
   }
   upper_track = two_hands && pitch[0] / count[0] > pitch[1] / count[1] ? 0 : 1;
+  if (!two_hands) {
+    split_hands(stream);
+  }
+}
+
+void sheetController::split_hands(const midi& stream) {
+  // the notes of a file are in order of their tracks
+  vector<int> order(stream.notes.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::ranges::stable_sort(order, {}, [&](int idx) { return stream.notes[idx].tick; });
+
+  vector<hand_note> played;
+  played.reserve(order.size());
+  const double tpq = std::max(1, stream.getTPQ());
+  for (int idx : order) {
+    const note& n = stream.notes[idx];
+    played.push_back({n.tick / tpq, (n.tick + n.tickDuration) / tpq, std::clamp(n.y, 0, 127)});
+  }
+  const vector<char> found = find_hands(played);
+  hands.resize(order.size());
+  for (unsigned int i = 0; i < order.size(); ++i) {
+    hands[order[i]] = found[i];
+  }
 }
 
 void sheetController::find_clefs(midi& stream) {
@@ -985,11 +1011,13 @@ void sheetController::link_measures(midi& stream, int first_measure, int first_n
 }
 
 bool sheetController::is_by_hand() const {
-  return ctr.getLiveState() ? ctr.option.get(OPTION::TRACK_DIVISION_LIVE) : two_hands;
+  return !ctr.getLiveState() || ctr.option.get(OPTION::TRACK_DIVISION_LIVE);
 }
 
 int sheetController::find_hand(const note& n) const {
-  // two tracks are two hands, and anything else is split at middle c
+  if (!ctr.getLiveState() && n.number < static_cast<int>(hands.size())) {
+    return hands[n.number];
+  }
   if (is_by_hand()) {
     return n.track == upper_track ? 0 : 1;
   }
