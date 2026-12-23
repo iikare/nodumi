@@ -205,7 +205,8 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
         first_begin = std::min(first_begin, onsets[order[k]].begin);
         last_begin = std::max(last_begin, onsets[order[k]].begin);
       }
-      const bool near = spread <= (is_played() ? roll_min_spread : chord_spread);
+      const double most_played = j - i >= 4 ? played_spread_wide : roll_min_spread;
+      const bool near = spread <= (is_played() ? most_played : chord_spread);
       const bool nearly = spread <= chord_spread_far && last_begin - first_begin <= thirty_second;
       // placed together for now, played notes can still come apart in a tuplet
       const bool loose = rings && (apart ? near || nearly : near && is_played());
