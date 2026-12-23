@@ -30,6 +30,19 @@ colorRGB hue_color(float hue, float saturation) {
   return colorRGB(channel(5), channel(3), channel(1));
 }
 
+// longest start of a label that leaves room for the number of its item
+string fit_label(string label) {
+  constexpr int room = 18;
+  while (!label.empty() && measureTextEx(label).x > ITEM_WIDTH - room) {
+    size_t last = label.size() - 1;
+    while (last > 0 && (label[last] & 0xC0) == 0x80) {
+      --last;  // to the start of a UTF-8 character
+    }
+    label.resize(last);
+  }
+  return label;
+}
+
 }  // namespace
 
 menuItem::menuItem() : x(0), y(0), width(0), height(0), content("") {}
@@ -235,7 +248,7 @@ void menu::update(const vector<string>& itemNames) {
   items.resize(itemCount);
 
   for (int i = 0; i < itemCount; i++) {
-    items[i].setContent(itemNames[i]);
+    items[i].setContent(fit_label(itemNames[i]));
     items[i].setX(x);
     items[i].setY(y + i * ITEM_HEIGHT);
     items[i].setWidth(ITEM_WIDTH);
@@ -404,6 +417,19 @@ void menu::setRingColor() {
   }
 }
 
+void menu::draw_number(int idx) const {
+  // the first item of a main menu is its title
+  const int number = type == TYPE_MAIN ? idx : idx + 1;
+  if (number > key_count) {
+    return;
+  }
+  constexpr int margin = 4;
+  constexpr unsigned char alpha = 110;
+  const string label = std::to_string(number % key_count);
+  drawTextEx(label, getItemX(idx) + width - margin - static_cast<int>(measureTextEx(label).x),
+             getItemY(idx) + 5, ctr.bgDark, alpha);
+}
+
 void menu::draw() {
   findActiveElement(getMousePosition());
   if (type == TYPE_MAIN) {
@@ -437,6 +463,7 @@ void menu::draw() {
         }
         else {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
+          draw_number(i);
         }
       }
     }
@@ -520,6 +547,9 @@ void menu::draw() {
         }
         else {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
+          if (type == TYPE_SUB) {
+            draw_number(i);
+          }
         }
       }
     }

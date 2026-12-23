@@ -87,6 +87,8 @@ class menu {
 
   void draw();
 
+  static constexpr int key_count = 10;  // number keys that pick an item, 1 to 9, then 0
+
   bool render;
 
   int mainSize;
@@ -115,6 +117,8 @@ class menu {
   colorRGB record_col;
 
   void setRingColor();
+  // the key that picks an item
+  void draw_number(int idx) const;
 
   static constexpr float circleRatio = 0.425;
   static constexpr float circleWidth = 0.075;

@@ -49,10 +49,9 @@ bool menuController::process_keys() {
     pick_key = SDL_SCANCODE_UNKNOWN;
   }
 
-  constexpr int key_count = 10;  // 1 to 9, then 0
   int number = 0;
   int key = SDL_SCANCODE_UNKNOWN;
-  for (int i = 0; i < key_count; ++i) {
+  for (int i = 0; i < menu::key_count; ++i) {
     for (int code : {SDL_SCANCODE_1 + i, SDL_SCANCODE_KP_1 + i}) {
       if (isKeyPressed(code)) {
         number = i + 1;

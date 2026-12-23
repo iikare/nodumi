@@ -167,7 +167,6 @@ vector<string>& formatPortName(vector<string>& ports) {
         break;
       }
     }
-    ports[i].insert(0, to_string(i) + ": ");
   }
 
   return ports;
