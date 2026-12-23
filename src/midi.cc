@@ -51,6 +51,17 @@ void midi::buildLineMap() {
   }
 }
 
+const vector<lineData>& midi::getLines() {
+  if (lines_stale) {
+    for (auto& t : tracks) {
+      t.buildChordMap();
+    }
+    buildLineMap();
+    lines_stale = false;
+  }
+  return lines;
+}
+
 void midi::buildTickSet() {
   if (!tpq) {
     logW(LL_CRIT, "MIDI lacks TPQ marker");
@@ -244,6 +255,7 @@ void midi::clear() {
   notes.clear();
   message.clear();
   lines.clear();
+  lines_stale = false;
   note_times.clear();
   line_times.clear();
   tempoMap.clear();

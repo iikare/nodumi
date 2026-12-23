@@ -657,10 +657,7 @@ void midiInput::update() {
   set_out_measures();
 
   if (notes_changed) {
-    for (auto& t : noteStream.getTracks()) {
-      t.buildChordMap();
-    }
-    noteStream.buildLineMap();
+    noteStream.drop_lines();
     notes_changed = false;
   }
   if (ctr.renderSheet) {

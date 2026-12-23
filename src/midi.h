@@ -69,7 +69,9 @@ class midi {
   void clear();
   void load(MidiFile& midifile);
 
-  const vector<lineData>& getLines() { return lines; }
+  // builds lines first if notes changed
+  const vector<lineData>& getLines();
+  void drop_lines() { lines_stale = true; }
   int findMeasure(double offset) const;
   // index of the first measure at or after an offset
   unsigned int find_first_measure(double left) const;
@@ -146,6 +148,7 @@ class midi {
 
   time_index note_times;
   time_index line_times;
+  bool lines_stale = false;
 
   // kept between frames, and extended as live measures arrive
   vector<unsigned int> numbered_measures;
