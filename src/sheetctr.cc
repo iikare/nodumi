@@ -4312,6 +4312,13 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
 
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
     // each stave's grace notes in a row ending before the chord, with stems up unless they belong to a lower voice
+    // and the upper one plays
+    const int pos = dm.chords[ch].first;
+    const bool both = std::ranges::any_of(dm.chords, [&](const auto& c) {
+      return std::ranges::any_of(c.second, [&](const sheetNote* n) {
+        return n->stave == stave && n->voice == 0 && n->displayBegin <= pos && n->displayBegin + note_len(n) > pos;
+      });
+    });
     struct grace_head {
       const sheetNote* n;
       float x;
@@ -4328,7 +4335,7 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
       }
       const float acc = has_acc(g) ? getGlyphWidth(getAccType(g->displayAcc), grace_size) + grace_acc_gap : 0;
       row[count++] = {g, x + acc, static_cast<float>(findStaveY(g->sheet_y, stave))};
-      down = down || (dm.two_voice[stave] && g->voice == 1);
+      down = down || (dm.two_voice[stave] && both && g->voice == 1);
       x += find_grace_width(g);
     }
     if (count == 0) {
