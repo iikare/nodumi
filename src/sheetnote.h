@@ -28,4 +28,6 @@ struct sheetNote {
   int ring_end;  // up to where the pedal holds its note, or 0
   int tuplet;    // the tuplet of the measure it is written in, or -1
   bool staccato;  // written longer than it sounds
+
+  bool has_acc() const { return displayAcc >= 0 && displayAcc != ACC_NONE; }
 };
