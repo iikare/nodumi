@@ -301,8 +301,16 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
       const auto is_swung = [&](const strike& s) {
         return s.at >= begin + swing_begin && s.at <= begin + swing_end;
       };
+      // one of a wider triplet has the next note of that soon after the beat
+      constexpr double beat_near = 3;
+      constexpr double beat_far = 8;
+      const auto is_late = [&](const strike& s) {
+        return s.at > shape_end + beat_near && s.at < shape_end + beat_far;
+      };
+      const auto next = strikes.begin() + first + inner;
       const bool swung = grid <= 2 && shape.len == 16 && shape.actual == 3 && inside == 1 &&
-                         std::any_of(strikes.begin() + first, strikes.begin() + first + inner, is_swung);
+                         std::any_of(strikes.begin() + first, next, is_swung) &&
+                         (next == strikes.end() || !is_late(*next));
       spread = swung ? std::max(swing_spread, opt.spread) : opt.spread;
       extend(step + shape.len / step_len, i, shape.kind, swung ? swing_cost : shape.cost + loose + across);
     }
