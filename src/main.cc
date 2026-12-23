@@ -119,10 +119,10 @@ int main(int argc, char* argv[]) {
   // inverse of convertSSX
   const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / find_zoom(); };
 
-  // index ranges of notes that reach between two positions on the screen, live notes are all included
+  // index ranges of notes that reach between two positions on the screen, up to the newest in live play
   const auto find_notes_between = [&](double left, double right) {
     if (ctr.getLiveState()) {
-      return vector<pair<int, int>>{{0, ctr.getNoteCount()}};
+      return vector<pair<int, int>>{{ctr.getStream().find_first_live(inverse_ssx(left)), ctr.getNoteCount()}};
     }
     return ctr.getStream().find_notes(inverse_ssx(left), inverse_ssx(right));
   };

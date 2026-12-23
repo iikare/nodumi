@@ -249,6 +249,14 @@ void midi::build_time_index() {
   line_times.build(lines, [](const lineData& l) { return l.x_l; }, [](const lineData& l) { return l.x_r; });
 }
 
+int midi::find_first_live(double left) {
+  for (size_t i = live_ends.size(); i < notes.size() && !notes[i].isOn; ++i) {
+    const double end = notes[i].x + notes[i].duration;
+    live_ends.push_back(live_ends.empty() ? end : max(live_ends.back(), end));
+  }
+  return std::ranges::lower_bound(live_ends, left) - live_ends.begin();
+}
+
 unsigned int midi::find_first_line(double left) const {
   const auto found = line_times.find(left, std::numeric_limits<double>::max());
   return found.empty() ? lines.size() : found.front().first;
@@ -274,6 +282,7 @@ void midi::clear() {
   first_stale = 0;
   note_times.clear();
   line_times.clear();
+  live_ends.clear();
   tempoMap.clear();
   marks.clear();
   tracks.clear();

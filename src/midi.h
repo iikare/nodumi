@@ -82,6 +82,8 @@ class midi {
 
   // index ranges of the notes near a span of time, only for loaded files
   vector<pair<int, int>> find_notes(double left, double right) const { return note_times.find(left, right); }
+  // first live note that can reach past an offset
+  int find_first_live(double left);
   // first line that reaches past an offset, lines before it are all to its left
   unsigned int find_first_line(double left) const;
 
@@ -150,6 +152,7 @@ class midi {
 
   time_index note_times;
   time_index line_times;
+  vector<double> live_ends;  // latest end up to each live note, before the first held one
   bool lines_stale = false;
   int first_stale = 0;  // note that can still change lines
 
