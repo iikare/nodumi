@@ -26,6 +26,7 @@ constexpr float ledger_cost = 0.25f;    // per ledger line between the staves pa
 constexpr float first_ledger_cost = 0.1f;
 constexpr float wide_cost = 5;  // per semitone past the span of a hand
 constexpr int usual_span = 12;
+constexpr float beyond_cost = 30;  // past the range of a hand
 constexpr float gap_worth = 0.3f;  // per semitone between the hands
 constexpr int gap_most = 12;
 constexpr float full_ledger_weight = 4;  // when two hands can't play all that sounds
@@ -203,30 +204,42 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
     high = new_high;
 
     // what each split makes of the keys down
+    bool counts_held = true;
     const auto is_down = [&](int key) {
-      return struck[key] > 0 || (solo ? std::min(held[key], notes.back().begin) > begin + solo_overlap
-                                      : held[key] > begin + held_least);
+      return struck[key] > 0 ||
+             (counts_held && (solo ? std::min(held[key], notes.back().begin) > begin + solo_overlap
+                                   : held[key] > begin + held_least));
     };
     int lowest = 0;
-    int highest = key_count - 1;
-    while (!is_down(lowest)) {
-      ++lowest;
-    }
-    while (!is_down(highest)) {
-      --highest;
-    }
+    int highest = 0;
+    const auto is_in_reach = [&] {
+      lowest = 0;
+      highest = key_count - 1;
+      while (!is_down(lowest)) {
+        ++lowest;
+      }
+      while (!is_down(highest)) {
+        --highest;
+      }
+      int reach = lowest + hand_range;
+      while (reach >= lowest && (reach >= key_count || !is_down(reach))) {
+        --reach;
+      }
+      int rest_low = reach + 1;
+      while (rest_low < highest && !is_down(rest_low)) {
+        ++rest_low;
+      }
+      return highest - rest_low <= hand_range;
+    };
 
-    // chords too wide or full for two hands only follow the staves
+    // chords too wide or full for two hands only follow the staves, and keys held out of reach are left out
     constexpr int most_struck = 10;
-    int reach = lowest + hand_range;
-    while (reach >= lowest && (reach >= key_count || !is_down(reach))) {
-      --reach;
+    bool playable = is_in_reach();
+    if (!playable) {
+      counts_held = false;
+      playable = is_in_reach();
     }
-    int rest_low = reach + 1;
-    while (rest_low < highest && !is_down(rest_low)) {
-      ++rest_low;
-    }
-    const bool playable = last - first <= most_struck && highest - rest_low <= hand_range;
+    playable = playable && last - first <= most_struck;
     const float wide_weight = playable ? wide_cost : 0;
     const float inner_weight = playable ? 1 : full_ledger_weight;
     const float gap_weight = playable ? gap_worth : full_gap_worth;
@@ -257,11 +270,14 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
       float cost = inner * inner_weight;
       const bool has_left = left_top >= 0;
       const bool has_right = right_low <= highest;
+      float beyond = 0;
       if (has_left) {
         cost += wide_weight * std::max(0, left_top - lowest - hand_span);
+        beyond += playable && left_top - lowest > hand_range ? beyond_cost : 0;
       }
       if (has_right) {
         cost += wide_weight * std::max(0, highest - right_low - hand_span);
+        beyond += playable && highest - right_low > hand_range ? beyond_cost : 0;
       }
       if (has_left && has_right) {
         cost +=
@@ -270,7 +286,7 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
       const int changed = std::count_if(notes.begin() + first, notes.begin() + last, [&](const hand_note& n) {
         return n.hand >= 0 && n.hand != (n.key < split);
       });
-      best[i] += cost * weight + known_cost * changed / (last - first);
+      best[i] += cost * weight + beyond + known_cost * changed / (last - first);
     }
 
     for (int i = first; i < last; ++i) {
