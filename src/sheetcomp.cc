@@ -4,6 +4,7 @@
 #include <array>
 #include <climits>
 #include <cstdlib>
+#include <limits>
 
 #include "define.h"
 #include "note.h"
@@ -306,6 +307,17 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
     const int over = (pos + units) % step;
     return units > step && pos % step == 0 && over > 0 ? min(room, units + step - over) : units;
   };
+  // the other voice of its stave can strike a note again first
+  const auto find_repeat = [&](int ch, const sheetNote* n) {
+    for (int later = ch + 1; later < static_cast<int>(chords.size()); ++later) {
+      for (const sheetNote* m : chords[later].second) {
+        if (!m->tie_in && m->stave == n->stave && m->sheet_y == n->sheet_y) {
+          return chords[later].first;
+        }
+      }
+    }
+    return std::numeric_limits<int>::max();
+  };
   for (int part = 0; part < part_count; ++part) {
     const int stave = part_stave(part);
     const int voice = part_voice(part);
@@ -327,8 +339,13 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         if (n->tie_out || pos + units == next) {
           continue;
         }
-        if (n->tuplet < 0 && pos + units < next && rings_until(n->ring_end, pos + units, next)) {
-          units = next - pos;
+        const int repeat = next > pos + units ? find_repeat(ch, n) : next;
+        const int until = repeat < pos + units ? next : min(next, repeat);
+        if (pos + units == until) {
+          continue;
+        }
+        if (n->tuplet < 0 && pos + units < until && rings_until(n->ring_end, pos + units, until)) {
+          units = until - pos;
         }
         // the next note can start inside a tuplet this one lasts through
         const bool joins = n->tuplet < 0 && next_tuplet >= 0 && pos + units > next &&
@@ -347,7 +364,7 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
           }
           continue;
         }
-        const int room = next - pos;
+        const int room = until - pos;
         int held = units > room || played ? find_held(units, room) : find_written(pos, units, room);
         note_value value = find_exact_value(held);
         // or as long as one value can be
