@@ -270,6 +270,34 @@ vector<bar> find_bars(const vector<beat_note>& notes, const bar_start& start, co
   return bars;
 }
 
+bool are_in_two(const vector<beat_note>& notes, const vector<bar>& bars, bool before) {
+  constexpr double most_count = 3;  // notes of a chord
+  constexpr double most_change = 2;
+  constexpr double most_lead = 10;
+  constexpr double clear_lead = 4;
+  constexpr std::array<double, 3> places = {1, 1.5, 2};  // beats, with the second half between them
+  bool in_two = before;
+  double lead = 0;
+  unsigned int next = 0;
+  for (unsigned int i = 0; i + 1 < bars.size(); ++i) {
+    std::array<int, 3> count = {0, 0, 0};
+    const double end = bars[i].begin + bars[i].beats - early;
+    for (; next < notes.size() && notes[next].begin < end; ++next) {
+      for (unsigned int place = 0; place < places.size(); ++place) {
+        count[place] += std::abs(notes[next].begin - bars[i].begin - places[place]) < early ? 1 : 0;
+      }
+    }
+    if (bars[i].beats != 3) {
+      continue;
+    }
+    const auto weigh = [&](int place) { return std::min<double>(count[place], most_count); };
+    const double change = weigh(1) - (weigh(0) + weigh(2)) / 2;
+    lead = std::clamp(lead + std::clamp(change, -most_change, most_change), -most_lead, most_lead);
+    in_two = std::abs(lead) >= clear_lead ? lead > 0 : in_two;
+  }
+  return in_two;
+}
+
 int find_bar_beats(const vector<bar>& bars, int begin) {
   // a single beat joins the bar after it
   constexpr int shortest = 2;

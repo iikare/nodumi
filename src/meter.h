@@ -27,5 +27,8 @@ struct bar_start {
 vector<bar> find_bars(const vector<beat_note>& notes, const bar_start& start = {}, const bar& before = {},
                       double* lead = nullptr);
 
+// whether bars of three beats are felt in two halves instead, unless about as much as before
+bool are_in_two(const vector<beat_note>& notes, const vector<bar>& bars, bool before);
+
 // how long the bar from a beat on is, less than two beats only for an upbeat
 int find_bar_beats(const vector<bar>& bars, int begin);

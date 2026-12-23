@@ -99,6 +99,7 @@ class midiInput {
   int bar_tick = 0;
   int bar_note = 0;
   int bar_meter = measure_beats;  // beats in the measures before them
+  bool bar_in_two = false;        // whether three beats are written as six eighths
   bool bar_goes_on = false;       // whether they follow those without a silence
   double bar_lead = 0;            // over any other bars
   bool resting = false;  // whether the last measure lasts until the next note

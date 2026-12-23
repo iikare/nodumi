@@ -101,6 +101,7 @@ void midiInput::resetInput(bool keepPort) {
   bar_tick = 0;
   bar_note = 0;
   bar_meter = measure_beats;
+  bar_in_two = false;
   bar_goes_on = false;
   bar_lead = 0;
   measure_keys.clear();
@@ -437,7 +438,7 @@ void midiInput::add_measure(const vector<double>& beats, int meter) {
   }
   measureController* last = index > 0 ? &measures.back() : nullptr;
   keySig key(measure_keys[index], false, tick);
-  const timeSig time(meter, 4, tick);
+  const timeSig time = meter == 3 && bar_in_two ? timeSig(6, 8, tick) : timeSig(meter, 4, tick);
   measureController measure(index + 1, beats.front(), tick, count * LIVE_TPQ, time, key);
   measure.beats = beats;
   measure.looseness = tracker.find_looseness();
@@ -464,6 +465,7 @@ void midiInput::find_live_bars() {
   }
   const bar_start start = {bar_tick == 0 ? 0 : bar_meter, bar_goes_on};
   live_bars = find_bars(played, start, live_bars.empty() ? bar{} : live_bars.back(), &bar_lead);
+  bar_in_two = are_in_two(played, live_bars, bar_in_two);
 }
 
 bool midiInput::are_bars_clear() const {
