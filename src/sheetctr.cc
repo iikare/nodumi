@@ -481,13 +481,16 @@ void sheetController::draw_playhead() {
   if (playhead_stops.empty()) {
     return;
   }
-  constexpr float arrow_size = 10;
-  constexpr float arrow_side = 4;
+  constexpr float stem_width = 2;
+  constexpr float stem_height = 5;
+  constexpr float head_height = 6;
+  constexpr float head_side = 4.5f;
   const float x = find_playhead_x();
-  const float tip = ctr.menuHeight + arrow_size;
-  draw_line_smooth(x, ctr.menuHeight, x, tip, 1, ctr.bgNow);
-  draw_line_smooth(x - arrow_side, tip - arrow_side, x, tip, 1, ctr.bgNow);
-  draw_line_smooth(x + arrow_side, tip - arrow_side, x, tip, 1, ctr.bgNow);
+  const float head = ctr.menuHeight + stem_height;
+  const vec2 left[2] = {{x - head_side, head}, {x, head + head_height}};
+  const vec2 right[2] = {{x + head_side, head}, {x, head + head_height}};
+  draw_line_smooth(x, ctr.menuHeight, x, head, stem_width, ctr.bgNow);
+  draw_aa_strip(left, right, 2, ctr.bgNow);
 }
 
 void sheetController::add_playhead_stop(double time, float x) {
