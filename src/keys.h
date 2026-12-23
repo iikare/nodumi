@@ -22,6 +22,7 @@ class key_tracker {
   void start();
   void add_measure(const pitch_counts& counts);
   int find_key() const;
+  bool is_known() const { return is_found; }
 
  private:
   key_scores leads = {};  // over the key so far

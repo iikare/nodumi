@@ -101,6 +101,8 @@ void midiInput::resetInput(bool keepPort) {
   bar_tick = 0;
   bar_note = 0;
   bar_meter = measure_beats;
+  bar_goes_on = false;
+  bar_lead = 0;
   measure_keys.clear();
   resting = false;
   noteCount = 0;
@@ -420,7 +422,7 @@ int midiInput::find_open_tick() const {
   return last.getTick() + last.getTickLen();
 }
 
-void midiInput::add_measure(const vector<double>& beats) {
+void midiInput::add_measure(const vector<double>& beats, int meter) {
   auto& measures = noteStream.measureMap;
   const unsigned int index = measures.size();
   const int count = beats.size() - 1;
@@ -429,10 +431,13 @@ void midiInput::add_measure(const vector<double>& beats) {
   // a measure keeps its key when it is set out again
   if (index >= measure_keys.size()) {
     measure_keys.push_back(find_next_key());
+    if (open_measure == 0) {
+      std::ranges::fill(measure_keys, measure_keys.back());
+    }
   }
   measureController* last = index > 0 ? &measures.back() : nullptr;
   keySig key(measure_keys[index], false, tick);
-  const timeSig time(count, 4, tick);
+  const timeSig time(meter, 4, tick);
   measureController measure(index + 1, beats.front(), tick, count * LIVE_TPQ, time, key);
   measure.beats = beats;
   measure.looseness = tracker.find_looseness();
@@ -457,14 +462,25 @@ void midiInput::find_live_bars() {
     played.push_back({(n.tick - bar_tick) / static_cast<double>(LIVE_TPQ),
                       n.tickDuration / static_cast<double>(LIVE_TPQ), n.y});
   }
-  live_bars = find_bars(played, bar_meter, live_bars.empty() ? bar{} : live_bars.back());
+  const bar_start start = {bar_tick == 0 ? 0 : bar_meter, bar_goes_on};
+  live_bars = find_bars(played, start, live_bars.empty() ? bar{} : live_bars.back(), &bar_lead);
 }
 
-void midiInput::start_bars() {
+bool midiInput::are_bars_clear() const {
+  constexpr double clear_lead = 6;
+  constexpr int longest_first = 20;  // beats to wait at the start of bars
+  constexpr int longest = 8;
+  const int most = find_open_tick() == bar_tick && !bar_goes_on ? longest_first : longest;
+  const bool is_clear = bar_lead >= clear_lead && (open_measure > 0 || keys.is_known());
+  return live_bars.empty() || is_clear || tracker.find_position(ctr.livePlayOffset / UNIT_TPS) > most;
+}
+
+void midiInput::start_bars(bool goes_on) {
   // counts on from the first open measure
   bar_meter = live_bars.empty() ? bar_meter : live_bars.back().beats;
   bar_tick = find_open_tick();
   bar_note = open_note;
+  bar_goes_on = goes_on;
   live_bars.clear();
 }
 
@@ -490,7 +506,10 @@ void midiInput::add_measures(double until) {
     for (double& beat : beats) {
       beat *= UNIT_TPS;
     }
-    add_measure(beats);
+    // an upbeat is a short measure
+    const bool is_upbeat =
+        !live_bars.empty() && tick == bar_tick && !bar_goes_on && live_bars.front().begin < 0;
+    add_measure(beats, is_upbeat ? std::max(count, live_bars.front().beats) : count);
     first += count;
     if (resting) {
       break;
@@ -569,14 +588,14 @@ void midiInput::set_out_measures() {
     open_ties = measures[open_measure].tie_in_notes;
   };
   const auto is_last = [&]() { return open_measure + 1 >= static_cast<int>(measures.size()); };
-  while (!resting && !is_last() && tracker.is_settled(count_beats(), now / UNIT_TPS)) {
+  while (!resting && !is_last() && are_bars_clear() && tracker.is_settled(count_beats(), now / UNIT_TPS)) {
     keep_measure();
   }
 
   // what was played long ago no longer matters
   constexpr int longest_bars = 256 * LIVE_TPQ;
   if (find_open_tick() - bar_tick > longest_bars && numOn == 0) {
-    start_bars();
+    start_bars(true);
   }
 
   // a whole measure of silence goes on until the next note

@@ -61,14 +61,16 @@ class midiInput {
 
   // the measures around the present are set out again each frame until they can't change anymore
   void set_out_measures();
-  void add_measure(const vector<double>& beats);
+  void add_measure(const vector<double>& beats, int meter);
   void add_measures(double until);
   void follow_tempo();
   void end_rest();
   int find_next_key();
   int find_open_tick() const;
   void find_live_bars();
-  void start_bars();
+  void start_bars(bool goes_on = false);
+  // whether the notes so far are clear enough about bars, and a first key, to keep a measure
+  bool are_bars_clear() const;
   bool use_classifier();
   void assign_hands();
   void add_to_track(int idx, int hand);
@@ -97,6 +99,8 @@ class midiInput {
   int bar_tick = 0;
   int bar_note = 0;
   int bar_meter = measure_beats;  // beats in the measures before them
+  bool bar_goes_on = false;       // whether they follow those without a silence
+  double bar_lead = 0;            // over any other bars
   bool resting = false;  // whether the last measure lasts until the next note
   bool notes_changed = false;
   string port_name;
