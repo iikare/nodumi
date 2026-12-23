@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
+#include <sstream>
+#include <utility>
 
 #include "data.h"
 #include "define.h"
@@ -214,6 +217,13 @@ bool isValidExtension(const string& ext, int pathType) {
 
 bool isValidExtension(const string& ext, int pathType, int pathTypes...) {
   return isValidExtension(ext, pathType) || isValidExtension(ext, pathTypes);
+}
+
+string read_file(const string& path) {
+  std::ifstream file(std::filesystem::path(path), std::ios::binary);
+  std::ostringstream bytes;
+  bytes << file.rdbuf();
+  return std::move(bytes).str();
 }
 
 string toHex(int dec) {

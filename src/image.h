@@ -13,7 +13,6 @@
 #include "enum.h"
 #include "palette.h"
 
-using std::ifstream;
 using std::max;
 using std::min;
 using std::string;

@@ -23,7 +23,6 @@
 #include "voronoi.h"
 #include "wrap.h"
 
-using std::ifstream;
 using std::make_pair;
 using std::ofstream;
 using std::stringstream;
@@ -1130,8 +1129,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
   string bytes;
   if (isValidPath(path, PATH_DATA)) {
-    ifstream stream(std::filesystem::path(path), std::ios::in | std::ios::binary);
-    bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    bytes = read_file(path);
   }
 
   // the open file stays as it is unless all of the new one can be read
@@ -1155,7 +1153,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
   if (type == FILE_MKI) {
     logW(LL_INFO, "load MKI:", path);
-    stringstream input(bytes);
+    stringstream input(std::move(bytes));
     input.imbue(std::locale::classic());
 
     char byteBuf = 0;

@@ -5,9 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <unordered_set>
 #include <utility>
 
@@ -52,8 +49,7 @@ void imageController::start_load(const string& path) {
   pending->format = getExtension(path) == "png" ? IMAGE_PNG : IMAGE_JPG;
   pending->worker = std::thread([&job = *pending, path] {
     if (isValidPath(path, PATH_IMAGE)) {
-      ifstream file(std::filesystem::path(path), std::ios::binary);
-      job.bytes.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+      job.bytes = read_file(path);
       decode(job);
     }
     job.done = true;
