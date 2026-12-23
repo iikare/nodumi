@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <numeric>
 #include <tuple>
 
@@ -16,6 +17,7 @@ constexpr int fifths_per_step[TONIC_COUNT] = {0, -5, 2,  -3, 4,  -1,
                                               6, 1,  -4, 3,  -2, 5};  // by semitones over a tonic
 constexpr int letter_of_fifth[7] = {0, 4, 1, 5, 2, 6, 3};             // c g d a e b f
 
+constexpr int pitch_count = 128;
 constexpr int min_fifth = -15;  // f double flat
 constexpr int max_fifth = 19;   // b double sharp
 
@@ -124,6 +126,41 @@ void spell_runs(const vector<note>& notes, const vector<int>& order, int first,
   }
 }
 
+// how much more votes a name has than those of the same key next to it
+struct rival_names {
+  float flatter;
+  float sharper;
+};
+
+// perfect fourths and fifths struck together are named as such
+void spell_fifths(const vector<note>& notes, const vector<int>& order, int first,
+                  const vector<rival_names>& rivals, vector<int>& fifths) {
+  const int count = order.size();
+  const auto is_simple = [](int fifth) { return std::abs(find_alteration(fifth)) <= 1; };
+  for (int k = first; k < count; ++k) {
+    const note& high = notes[order[k]];
+    for (int i = k - 1; i >= first && high.x - notes[order[i]].x <= chord_time; --i) {
+      const int interval = wrap(high.y - notes[order[i]].y, TONIC_COUNT);
+      const int apart = fifths[k] - fifths[i];
+      if ((interval != 5 && interval != 7) || std::abs(apart) <= 1) {
+        continue;
+      }
+      // the name with less to say for it changes
+      const int step = apart > 0 ? -TONIC_COUNT : TONIC_COUNT;
+      const float lead = step < 0 ? rivals[k].flatter : rivals[k].sharper;
+      const float other_lead = step < 0 ? rivals[i].sharper : rivals[i].flatter;
+      const bool changes = is_simple(fifths[k] + step);
+      const bool other_changes = is_simple(fifths[i] - step);
+      if (changes && (lead <= other_lead || !other_changes)) {
+        fifths[k] += step;
+      }
+      else if (other_changes) {
+        fifths[i] -= step;
+      }
+    }
+  }
+}
+
 }  // namespace
 
 int find_key_accidental(const keySig& key, int sheet_y) {
@@ -160,6 +197,11 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
   int from = 0;
   int to = 0;
   vector<int> fifths(count);
+  vector<rival_names> rivals(count);
+  constexpr float change_lead = 4;  // for a key to change its name within a measure
+  std::array<int, pitch_count> last_measure;
+  std::array<int, pitch_count> last_fifth = {};
+  last_measure.fill(-1);
 
   for (int k = first; k < count; ++k) {
     note& n = notes[order[k]];
@@ -193,14 +235,26 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
         best = fifth;
       }
     }
+    const auto find_lead = [&](int fifth) {
+      return fifth >= min_fifth && fifth <= max_fifth ? votes[best - min_fifth] - votes[fifth - min_fifth]
+                                                      : std::numeric_limits<float>::max();
+    };
+    const int pitch = std::clamp(n.y, 0, pitch_count - 1);
+    if (last_measure[pitch] == n.measure && std::abs(find_alteration(last_fifth[pitch])) <= 1 &&
+        find_lead(last_fifth[pitch]) < change_lead) {
+      best = last_fifth[pitch];
+    }
+    last_measure[pitch] = n.measure;
+    last_fifth[pitch] = best;
     fifths[k] = best;
+    rivals[k] = {find_lead(best - TONIC_COUNT), find_lead(best + TONIC_COUNT)};
   }
+  spell_fifths(notes, order, first, rivals, fifths);
 
   spell_runs(notes, order, first, measures, fifths);
 
   // two pitches struck together on one line are named a step apart when neither needs a double accidental for
   // it
-  constexpr int pitch_count = 128;
   constexpr int no_name = max_fifth + 1;
   std::array<int, pitch_count> names;
   names.fill(no_name);
