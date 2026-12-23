@@ -30,8 +30,13 @@ constexpr float gap_worth = 0.3f;  // per semitone between the hands
 constexpr int gap_most = 12;
 constexpr float full_ledger_weight = 4;  // when two hands can't play all that sounds
 constexpr float full_gap_worth = 0.1f;
+constexpr float known_cost = 0.12f;    // for a chord to change from the hand already shown
+constexpr double solo_time = 8;        // quarter notes to the nearest chord that takes two hands
+constexpr float solo_change_cost = 5;  // for a hand playing alone to hand over to the other
+constexpr float solo_split_cost = 3;   // or to share a chord with it
 
 using split_costs = std::array<float, split_count>;
+using split_origins = std::array<char, split_count>;
 
 // ledger lines a key needs on the side of the other stave
 float find_inner_cost(int key, bool right) {
@@ -41,14 +46,74 @@ float find_inner_cost(int key, bool right) {
   return ledgers == 0 ? 0 : first_ledger_cost + ledger_cost * (ledgers - 1);
 }
 
+int find_chord_end(const vector<hand_note>& notes, int first) {
+  int last = first;
+  while (last < static_cast<int>(notes.size()) && notes[last].begin - notes[first].begin < chord_spread) {
+    ++last;
+  }
+  return last;
+}
+
+// whether each chord belongs to a passage that one hand can play
+vector<char> find_solos(const vector<hand_note>& notes, int hand_span) {
+  vector<double> begins;
+  vector<char> wide;
+  std::array<double, key_count> held;
+  held.fill(std::numeric_limits<double>::lowest());
+  for (int first = 0, last = 0; first < static_cast<int>(notes.size()); first = last) {
+    const double begin = notes[first].begin;
+    last = find_chord_end(notes, first);
+    for (int i = first; i < last; ++i) {
+      held[notes[i].key] = std::max(held[notes[i].key], std::max(notes[i].end, begin + 2 * held_least));
+    }
+    const auto is_down = [&](double end) { return end > begin + held_least; };
+    const int low = std::ranges::find_if(held, is_down) - held.begin();
+    const int high = held.rend() - std::find_if(held.rbegin(), held.rend(), is_down) - 1;
+    begins.push_back(begin);
+    wide.push_back(high - low > hand_span);
+  }
+
+  const int count = begins.size();
+  vector<char> solos(count, true);
+  double nearest = std::numeric_limits<double>::lowest();
+  for (int i = 0; i < count; ++i) {
+    nearest = wide[i] ? begins[i] : nearest;
+    solos[i] = begins[i] - nearest >= solo_time;
+  }
+  nearest = std::numeric_limits<double>::max();
+  for (int i = count - 1; i >= 0; --i) {
+    nearest = wide[i] ? begins[i] : nearest;
+    solos[i] = solos[i] && nearest - begins[i] >= solo_time;
+  }
+  return solos;
+}
+
+// moves the split any number of keys, given the cost to reach each one from the one under it
+void move_split(split_costs& costs, const split_costs& steps, split_origins& from) {
+  for (int i = 0; i < split_count; ++i) {
+    from[i] = i;
+    if (i > 0 && costs[i - 1] + steps[i] < costs[i]) {
+      costs[i] = costs[i - 1] + steps[i];
+      from[i] = from[i - 1];
+    }
+  }
+  for (int i = split_count - 2; i >= 0; --i) {
+    if (costs[i + 1] + steps[i + 1] < costs[i]) {
+      costs[i] = costs[i + 1] + steps[i + 1];
+      from[i] = from[i + 1];
+    }
+  }
+}
+
 }  // namespace
 
 vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
   const int hand_span = std::min(usual_span, hand_range) + std::max(0, hand_range - MAX_HAND_RANGE);
   const int note_count = notes.size();
   vector<char> hands(note_count, 0);
-  vector<std::array<char, split_count>> from;  // the split before each one, for every chord
+  vector<split_origins> from;  // the split before each one, for every chord
   vector<int> chord_begin;
+  const vector<char> solos = find_solos(notes, hand_span);
 
   split_costs best;
   for (int i = 0; i < split_count; ++i) {
@@ -60,11 +125,14 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
   std::array<double, key_count> last_struck = held;
   std::array<int, key_count> struck;
   split_costs steps;  // for the split to move between each one and the one under it
+  int low = 0;        // of the chord before
+  int high = 0;
   for (int first = 0, last = 0; first < note_count; first = last) {
     const double begin = notes[first].begin;
     struck.fill(0);
-    for (last = first; last < note_count && notes[last].begin - begin < chord_spread; ++last) {
-      ++struck[notes[last].key];
+    last = find_chord_end(notes, first);
+    for (int i = first; i < last; ++i) {
+      ++struck[notes[i].key];
     }
     const double pause = first == 0 ? 0 : begin - notes[chord_begin.back()].begin;
     chord_begin.push_back(first);
@@ -76,18 +144,39 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
       const int key = lowest_split + i - 1;
       steps[i] =
           move_cost / (1 + std::max(0.0, pause)) + (struck[key] > 0 && is_repeated(key) ? repeat_cost : 0);
-      before[i] = i;
-      if (i > 0 && best[i - 1] + steps[i] < best[i]) {
-        best[i] = best[i - 1] + steps[i];
-        before[i] = before[i - 1];
+    }
+    const bool solo = solos[from.size() - 1];
+    const auto is_struck = [](int notes) { return notes > 0; };
+    const int new_low = std::ranges::find_if(struck, is_struck) - struck.begin();
+    const int new_high = struck.rend() - std::find_if(struck.rbegin(), struck.rend(), is_struck) - 1;
+    if (!solo || first == 0) {
+      move_split(best, steps, before);
+    }
+    else {
+      // a hand playing alone goes on with the next chord
+      constexpr float never = 1e9f;
+      const float change = solo_change_cost / (1 + std::max(0.0, pause - 1));
+      split_costs left = best;
+      split_costs right = best;
+      split_origins from_left;
+      split_origins from_right;
+      for (int i = 0; i < split_count; ++i) {
+        const int split = lowest_split + i;
+        left[i] = low >= split ? never : left[i];
+        right[i] = high < split ? never : right[i];
+      }
+      move_split(left, steps, from_left);
+      move_split(right, steps, from_right);
+      for (int i = 0; i < split_count; ++i) {
+        const int split = lowest_split + i;
+        left[i] += new_low >= split ? change : 0;
+        right[i] += new_high < split ? change : 0;
+        best[i] = std::min(left[i], right[i]);
+        before[i] = left[i] < right[i] ? from_left[i] : from_right[i];
       }
     }
-    for (int i = split_count - 2; i >= 0; --i) {
-      if (best[i + 1] + steps[i + 1] < best[i]) {
-        best[i] = best[i + 1] + steps[i + 1];
-        before[i] = before[i + 1];
-      }
-    }
+    low = new_low;
+    high = new_high;
 
     // what each split makes of the keys down
     const auto is_down = [&](int key) { return struck[key] > 0 || held[key] > begin + held_least; };
@@ -148,9 +237,12 @@ vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
         cost += wide_weight * std::max(0, highest - right_low - hand_span);
       }
       if (has_left && has_right) {
-        cost -= gap_weight * std::min(gap_most, right_low - left_top);
+        cost += solo ? solo_split_cost : -gap_weight * std::min(gap_most, right_low - left_top);
       }
-      best[i] += cost * weight;
+      const int changed = std::count_if(notes.begin() + first, notes.begin() + last, [&](const hand_note& n) {
+        return n.hand >= 0 && n.hand != (n.key < split);
+      });
+      best[i] += cost * weight + known_cost * changed / (last - first);
     }
 
     for (int i = first; i < last; ++i) {

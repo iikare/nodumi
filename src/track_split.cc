@@ -32,7 +32,8 @@ vector<int> find_hand_tracks(const vector<note>& notes, int first) {
     }
     begin = n.x - begin < chord_gap ? begin : n.x;
     const double end = n.isOn ? std::numeric_limits<double>::max() : (n.x + n.duration) / quarter;
-    played.push_back({begin / quarter, end, std::clamp(n.y, 0, 127)});
+    const int hand = i >= first ? -1 : (n.track == 0 ? 1 : 0);
+    played.push_back({begin / quarter, end, std::clamp(n.y, 0, 127), hand});
     places.push_back(i);
   }
 
