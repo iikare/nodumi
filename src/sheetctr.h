@@ -497,7 +497,8 @@ class sheetController {
   static constexpr float arpeggio_width = 164 * glyph_unit;    // of leland's wiggle segment, turned upright
   static constexpr float arpeggio_segment = 220 * glyph_unit;  // its length
   static constexpr float arpeggio_ext = 3.0f;  // past the outer noteheads
-  static constexpr int octave_easy_ledgers = 4;       // ledger lines that are still easy to read
+  static constexpr int octave_free_ledgers = 2;       // ledger lines that read as well as none
+  static constexpr int octave_easy_ledgers = 4;       // and those still easy to read
   static constexpr int octave_oob_cost = 8;           // ledger lines a note too far off the stave to draw counts as
   static constexpr int octave_most = 2;               // furthest a line moves notes
   static constexpr float octave_start_cost[2] = {

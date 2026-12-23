@@ -76,8 +76,9 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         const bool other_side = stave == STAVE_TREBLE ? moved < 2 : moved > -2;
         const bool at_edge = moved > getStaveRenderLimit().first - octave_line_reach ||
                              moved < getStaveRenderLimit().second + octave_line_reach;
-        cost[ch][octaves] += after + octave_note_cost[octaves] + crowded + (at_edge ? octave_edge_cost : 0) +
-                             (other_side && after > octave_far_side ? octave_far_cost : 0);
+        cost[ch][octaves] +=
+            after + octave_note_cost[octaves] + crowded + (at_edge ? octave_edge_cost : 0) +
+            (other_side && find_ledger_count(moved, stave) > octave_far_side ? octave_far_cost : 0);
       }
     }
   }

@@ -37,9 +37,9 @@ int sheetController::find_ledger_count(int sheet_y, int stave) const {
 }
 
 int sheetController::find_ledger_cost(int sheet_y, int stave) const {
-  // each ledger line past the first few counts twice
+  // the first few ledger lines are free, and each one far off counts twice
   const int count = find_ledger_count(sheet_y, stave);
-  return count + std::max(0, count - octave_easy_ledgers);
+  return std::max(0, count - octave_free_ledgers) + std::max(0, count - octave_easy_ledgers);
 }
 
 void sheetController::find_clefs(midi& stream) {
