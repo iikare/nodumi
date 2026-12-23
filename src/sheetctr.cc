@@ -496,7 +496,7 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         const float held = tied[ch] ? octave_held_cost : 0;
         const float change = p == s       ? 0.0f
                              : locked[ch] ? never
-                             : s > 0      ? octave_start_cost + held
+                             : s > 0      ? octave_start_cost[stave] + held
                                           : octave_stop_cost + held;
         const float total = before + change + cost[ch][s];
         if (total < best[ch][s] - 0.001f || (p == s && total < best[ch][s] + 0.001f)) {

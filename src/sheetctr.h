@@ -475,7 +475,8 @@ class sheetController {
   static constexpr int octave_easy_ledgers = 4;       // ledger lines that are still easy to read
   static constexpr int octave_oob_cost = 8;           // ledger lines a note too far off the stave to draw counts as
   static constexpr int octave_most = 2;               // furthest a line moves notes
-  static constexpr float octave_start_cost = 4.0f;    // ledger lines a line must save to start
+  static constexpr float octave_start_cost[2] = {
+      4.0f, 8.0f};                                    // ledger lines a line of each stave must save to start
   static constexpr float octave_stop_cost = 1.0f;     // and to stop, so short islands are left out
   static constexpr float octave_held_cost = 10.0f;    // and to do either while a tied note stays as it was
   static constexpr float octave_hidden_cost = 16.0f;  // for a note too far off to draw
