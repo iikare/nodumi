@@ -1308,8 +1308,10 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   opt.spread =
       is_played() ? std::clamp(strike_spread * measure.looseness / time_64th, least, most_spread) : 0.25;
   // a wide chord has no gap between its notes
+  const int shortest = std::max(grid, note_units[NOTE_16] / unit_64th);
   const auto find_together = [&](double most) {
-    return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * grid * time_64th)) / time_64th : 0.25;
+    return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * shortest * time_64th)) / time_64th
+                       : 0.25;
   };
   const double together = find_together(chord_spread);
   const double together_far = find_together(chord_spread_wide);
@@ -1338,9 +1340,19 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
 
   // how far each chord is from whatever else either hand strikes
   vector<double> gaps(onsets.size(), 0);
+  const double hands_together = std::max(together, hand_spread / time_64th);
+  const auto find_hand_at = [&](unsigned int k) {
+    return find_hand(stream.notes[onsets[order[k].second].note]);
+  };
   for (unsigned int first = 0, last = 0; first < order.size() && is_played(); first = last) {
-    for (last = first + 1; last < order.size() && order[last].first - order[first].first <= together;) {
-      ++last;
+    bool one_hand = true;
+    for (last = first + 1; last < order.size(); ++last) {
+      // the hands may strike further apart than the notes of a chord
+      const double passed = order[last].first - order[first].first;
+      one_hand = one_hand && find_hand_at(last) == find_hand_at(first);
+      if (passed > together && (passed > hands_together || one_hand)) {
+        break;
+      }
     }
     const double before = first == 0 ? count : order[first].first - order[first - 1].first;
     const double after = last == order.size() ? count : order[last].first - order[last - 1].first;
