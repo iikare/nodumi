@@ -208,6 +208,7 @@ int sheetController::find_flag_y(const stem_group& g, int stave, float top, floa
   // stems stay close to their notes, longer only when extra flags need the room
   const int len = stem_len + (g.has_flag() ? flag_extra[g.flag_type - FLAGTYPE_8] : 0);
   const int shortest = len - (stem_len - stem_min_len);
+  const int shortest_edge = len - (stem_len - stem_edge_len);
   const int lo_y = findStaveY(g.stem_lo, stave);
   const int hi_y = findStaveY(g.stem_hi, stave);
 
@@ -219,14 +220,14 @@ int sheetController::find_flag_y(const stem_group& g, int stave, float top, floa
     }
     // even when nothing else works, a stem stops at the edge of the sheet, and short of an octave line there
     // as long as it keeps its shortest length
-    const float edge = std::max<float>(bottom, lo_y + shortest);
+    const float edge = std::max<float>(bottom, lo_y + shortest_edge);
     return std::min<int>(tip, std::min(edge, find_sheet_bottom()));
   }
   int tip = hi_y - len;
   if (g.limited) {
     tip = std::min<int>(std::max<float>(tip, g.limit), hi_y - shortest);
   }
-  const float edge = std::min<float>(top, hi_y - shortest);
+  const float edge = std::min<float>(top, hi_y - shortest_edge);
   return std::max<int>(tip, std::max(edge, find_sheet_top()));
 }
 

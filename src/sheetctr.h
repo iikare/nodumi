@@ -397,6 +397,7 @@ class sheetController {
   static constexpr float stem_attach = 1.6f;  // stems start slightly past the notehead center
   static constexpr int stem_len = 34;
   static constexpr int stem_min_len = 24;  // how short a voice's stem may get to keep clear of the other stave
+  static constexpr int stem_edge_len = 18;              // and to keep clear of an octave line
   static constexpr int flag_extra[4] = {0, 4, 11, 17};  // extra stem for 8th to 64th flags
   static constexpr float flag_step = 6.5f;               // between stacked flags
   static constexpr float flag_scale_single = 0.75f;      // flag tails end about a space above the note to clear dots
@@ -505,7 +506,7 @@ class sheetController {
       6.0f, 8.0f};                                    // ledger lines a line of each stave must save to start
   static constexpr float octave_stop_cost = 1.0f;     // and to stop, so short islands are left out
   static constexpr float octave_held_cost = 10.0f;    // and to do either while a tied note stays as it was
-  static constexpr float octave_hidden_cost = 16.0f;  // for a note too far off to draw
+  static constexpr float octave_hidden_cost = 64.0f;  // for a note too far off to draw
   static constexpr float octave_note_cost[octave_most + 1] = {
       0, 0.6f, 4.1f};  // for each note moved so far, so notes near the stave stay put
   static constexpr int octave_line_reach = 3;         // steps a line needs at the edge of the sheet
