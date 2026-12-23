@@ -13,6 +13,9 @@ struct beat_options {
   // cost of passing a beat, its half, and its quarters without an onset
   std::array<double, 3> off = {1.4, 0.65, 0.15};
   double max_off = 2.25;
+  double uneven = 0.5;       // for notes evenly spaced by lengths like a beat and a half
+  double uneven_start = 3;   // and for the first two that far apart
+  double recount = 1;        // for other beats than those kept
   double skip = 6.7;         // an onset kept off the grid
   double skip_note = 1.5;    // and each further note struck with it
   double accent_note = 0.7;  // for each further note of a chord off the beat
@@ -103,6 +106,7 @@ class beat_tracker {
   };
   struct guess {
     int pos;        // of the last onset on the grid, in parts of a beat
+    int gap;        // from the one before to it
     double time;    // and when it should have come
     double period;  // seconds in a beat, 0 when nothing is known of it
     double time_var;

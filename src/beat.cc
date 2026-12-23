@@ -1,6 +1,7 @@
 #include "beat.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -18,6 +19,14 @@ double square(double x) { return x * x; }
 int find_next(int pos, int step) {
   // the next multiple of a step
   return pos + step - (pos % step + step) % step;
+}
+
+bool is_even(int gap) {
+  // a power of two times a beat or a third of one
+  constexpr std::array<int, 3> parts = {3, 4, 8};
+  return std::ranges::any_of(parts, [&](int part) {
+    return gap % part == 0 && std::has_single_bit(static_cast<unsigned int>(gap / part));
+  });
 }
 
 constexpr size_t least_lag_notes = 30;
@@ -401,7 +410,7 @@ void beat_tracker::add_first() {
   // a song can also start inside a beat
   constexpr std::pair<int, double> starts[] = {{0, 0.0}, {12, 3.0}, {18, 5.0}, {6, 5.0}, {8, 6.0}, {16, 6.0}};
   for (const auto& [pos, cost] : starts) {
-    guess g{pos, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, 1, -1, -1, 0};
+    guess g{pos, 0, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, 1, -1, -1, 0};
     add_guess(g, -1);
     if (last_period > 0) {
       // the tempo from before a rest likely goes on
@@ -438,13 +447,14 @@ void beat_tracker::find_first_steps(const guess& g) {
     }
     guess n = g;
     n.pos = pos;
+    n.gap = len;
     n.time = chord_time;
     n.period = period;
     n.time_var = var;
     n.shared_var = var / beats;
     n.period_var = 2 * var / square(beats);
     n.cost += find_place_cost(g.pos, pos) + find_off_cost(g.pos, pos) +
-              find_tempo_cost(period) * std::min(passed, 2.0);
+              find_tempo_cost(period) * std::min(passed, 2.0) + (is_even(len) ? 0 : opt.uneven_start);
     add_guess(n, g.path);
   }
 }
@@ -487,7 +497,9 @@ void beat_tracker::find_steps(const guess& g) {
     if (level < 0) {
       continue;
     }
-    const double least = g.cost + find_place_cost(g.pos, pos) + find_off_cost(g.pos, pos) + tempo_cost;
+    const int gap = pos - g.pos;
+    const double least = g.cost + find_place_cost(g.pos, pos) + find_off_cost(g.pos, pos) + tempo_cost +
+                         (gap == g.gap && !is_even(gap) ? opt.uneven : 0);
     if (least > best_cost + max_behind) {
       continue;
     }
@@ -508,6 +520,7 @@ void beat_tracker::find_steps(const guess& g) {
     const double period_gain = shared_var / var;
     guess n = g;
     n.pos = pos;
+    n.gap = gap;
     n.time = expected + time_gain * error;
     n.period = g.period + period_gain * error;
     if (n.period < fastest || n.period > slowest) {
@@ -684,6 +697,7 @@ void beat_tracker::keep_beats(int beat) {
       guess n = g;
       n.pos -= shift;
       n.path = -1;
+      n.cost += shift != beat * beat_parts ? opt.recount : 0;
       for (size_t i = 0; i < path.size(); ++i) {
         if (path[i].pos >= shift || i + 1 == path.size()) {
           kept_steps.push_back({n.path, path[i].pos - shift, path[i].time, path[i].pause});
