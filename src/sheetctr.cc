@@ -512,7 +512,11 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
   for (int octaves = 1; count > 0 && octaves <= most; ++octaves) {
     s = best[count - 1][octaves] < best[count - 1][s] - 0.001f ? octaves : s;
   }
-  dm.octave_out[stave] = s;
+  // a line ends before a measure of rest
+  const bool rests = std::ranges::none_of(dm.chords, [&](const auto& c) {
+    return std::ranges::any_of(c.second, [&](const sheetNote* n) { return n->stave == stave; });
+  });
+  dm.octave_out[stave] = rests ? 0 : s;
   for (int ch = count - 1; ch >= 0; --ch) {
     state[ch] = s;
     s = came[ch][s];
