@@ -51,18 +51,11 @@ constexpr auto curve_points = [] {
   return points;
 }();
 
-// draws the rungs of a strip as quads
-void emit_quad_strip(const vec2* points, int count, const rgba& color) {
-  for (int i = 2; i + 1 < count; i += 2) {
-    ctr.gfx.solid_quad(points[i - 2], points[i - 1], points[i + 1], points[i], color);
-  }
-}
-
-// emit_quad_strip with the edges softened the way draw_aa_strip does the sheet: each rung is pulled in by
+// solid_strip with the edges softened the way draw_aa_strip does the sheet: each rung is pulled in by
 // half the fringe and a one pixel fringe fades out past it, for targets with no msaa
 void emit_smooth_quad_strip(const vec2* points, int count, const rgba& color) {
   if (ctr.gfx.has_smooth_target()) {
-    emit_quad_strip(points, count, color);
+    ctr.gfx.solid_strip(points, count, color);
     return;
   }
   constexpr int max_rungs = 25;
@@ -92,7 +85,7 @@ void emit_smooth_quad_strip(const vec2* points, int count, const rgba& color) {
 
   const rgba clear = {color.r, color.g, color.b, 0};
   for (int i = 1; i < rungs; i++) {
-    // fringe, core, fringe, each walked from the a side to the b side like emit_quad_strip's quads
+    // fringe, core, fringe, each walked from the a side to the b side like solid_strip's quads
     ctr.gfx.solid_quad(fringe_a[i - 1], core_a[i - 1], core_a[i], fringe_a[i], clear, color, color, clear);
     ctr.gfx.solid_quad(core_a[i - 1], core_b[i - 1], core_b[i], core_a[i], color);
     ctr.gfx.solid_quad(core_b[i - 1], fringe_b[i - 1], fringe_b[i], core_b[i], color, clear, clear, color);
@@ -120,7 +113,7 @@ void drawLineEx(float xi, float yi, float xf, float yf, float thick, const color
                          {xi + radius.x, yi + radius.y},
                          {xf - radius.x, yf - radius.y},
                          {xf + radius.x, yf + radius.y}};
-  emit_quad_strip(strip, 4, color);
+  ctr.gfx.solid_strip(strip, 4, color);
 }
 
 void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const colorRGB& col,
@@ -152,9 +145,13 @@ void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const c
   // distance of a single segment from the curve, which shrinks with the square of their number
   const float height = std::fabs(span_y);
   const float bend = std::min(1.5f * height, 0.61f * std::sqrt(std::fabs(span_x) * height));
-  const float wanted = std::ceil(std::sqrt(bend / most_off));
-  const int segments =
-      !(wanted < max_curve_segments) ? max_curve_segments : std::max(1, static_cast<int>(wanted));
+  const float wanted = std::sqrt(bend / most_off);
+  int segments = max_curve_segments;
+  if (wanted < max_curve_segments) {
+    // rounded up
+    segments = static_cast<int>(wanted);
+    segments = std::max(1, segments + (segments < wanted));
+  }
   const float step = span_x / static_cast<float>(segments);
 
   vec2 points[2 * max_curve_segments + 2];

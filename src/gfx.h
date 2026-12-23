@@ -153,6 +153,9 @@ class gfx_controller {
          {c.x, c.y, solid_uv, solid_uv, col_c}, {d.x, d.y, solid_uv, solid_uv, col_d});
   }
 
+  // quads between rungs of two points each
+  void solid_strip(const vec2* points, int count, const rgba& col);
+
   static constexpr int solid_texture_size = 1024;
   static constexpr int solid_block = 3;
 

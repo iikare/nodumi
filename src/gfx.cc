@@ -389,6 +389,34 @@ void gfx_controller::use_texture(unsigned int id) {
   bound_solid = false;
 }
 
+void gfx_controller::solid_strip(const vec2* points, int count, const rgba& col) {
+  use_solid();
+  const rgba color = col;
+  const int quads = count / 2 - 1;
+  for (int first = 0; first < quads;) {
+    if (vertex_count + 4 > max_vertices) {
+      flush();
+    }
+    const int last = std::min(quads, first + (max_vertices - vertex_count) / 4);
+    vertex* const start = vertices.data() + vertex_count;
+    vertex* out = start;
+    for (int i = first; i < last; ++i, out += 4) {
+      const vec2* rung = points + 2 * i;
+      out[0] = {rung[0].x, rung[0].y, solid_uv, solid_uv, color};
+      out[1] = {rung[1].x, rung[1].y, solid_uv, solid_uv, color};
+      out[2] = {rung[3].x, rung[3].y, solid_uv, solid_uv, color};
+      out[3] = {rung[2].x, rung[2].y, solid_uv, solid_uv, color};
+    }
+    if (light > 0) {
+      for (const vertex* quad = start; quad < out; quad += 4) {
+        keep_light(quad);
+      }
+    }
+    vertex_count += 4 * (last - first);
+    first = last;
+  }
+}
+
 void gfx_controller::use_solid() {
   if (!bound_solid) {
     use_solid_texture(solid_texture);
