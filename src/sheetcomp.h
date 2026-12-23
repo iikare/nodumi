@@ -175,6 +175,8 @@ class sheetMeasure {
   void buildChordMap(deque<sheetNote>& vecNote);
   void find_voices(int len);
   void cut_ties(int len);
+  // whether the pedal holds a note from its end up to the next one
+  static bool rings_until(int ring_end, int end, int next);
   void close_gaps(int len, bool open, bool played);
   void find_rests(int len, bool open);
   void build_stem_groups(int len);

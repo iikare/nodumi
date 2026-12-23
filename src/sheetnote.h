@@ -24,6 +24,7 @@ struct sheetNote {
   int arpeggio;  // the rolled chord this piece starts, or -1
   int grace_of;  // the note this grace note leads into, drawn small before it, or -1 for a note taking time
   int units;     // how long this piece lasts, in parts of a 64th
+  int ring_end;  // up to where the pedal holds its note, or 0
   int tuplet;    // the tuplet of the measure it is written in, or -1
   bool staccato;  // written longer than it sounds
 };

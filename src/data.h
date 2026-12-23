@@ -12,6 +12,11 @@
 
 // time is kept in units of 1 / UNIT_TPS seconds
 #define UNIT_TPS 500
+
+#define PEDAL_CONTROLLER 64
+#define PEDAL_DOWN 64
+// how long a note is taken to sound at most once its key is up
+#define LONGEST_RING (10 * UNIT_TPS)
 // zoom is shown and saved in pixels per 1 / ZOOM_TPS seconds, the time unit before UNIT_TPS
 #define ZOOM_TPS 500
 

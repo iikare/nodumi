@@ -124,6 +124,7 @@ class sheetController {
     int arpeggio;
     bool tie_in;
     bool tie_out;
+    int ring_end = 0;
   };
 
   struct head_box {

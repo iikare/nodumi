@@ -24,6 +24,7 @@ class note {
     measure = 0;
 
     duration = 0;
+    ring = 0;
     x = 0;
 
     y = 0;
@@ -44,6 +45,7 @@ class note {
   int track;
   int measure;
   double duration;
+  double ring;  // how long the pedal lets it sound, or 0 without one
   double x;
   int y;
   int velocity;

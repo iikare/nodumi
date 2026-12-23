@@ -323,6 +323,47 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
   return ends;
 }
 
+static void find_rings(const MidiFile& midifile, vector<note>& notes, const vector<int>& channels) {
+  // the pedal of a channel holds its notes until it comes up or their key is struck again
+  constexpr int channel_count = 16;
+  vector<pair<double, bool>> pedal[channel_count];
+  for (int i = 0; i < midifile.getTrackCount(); ++i) {
+    for (int j = 0; j < midifile[i].size(); ++j) {
+      const auto& event = midifile[i][j];
+      if (event.isController() && event.getControllerNumber() == PEDAL_CONTROLLER) {
+        pedal[event.getChannel()].push_back(
+            make_pair(event.seconds * UNIT_TPS, event.getControllerValue() >= PEDAL_DOWN));
+      }
+    }
+  }
+  for (auto& p : pedal) {
+    std::ranges::stable_sort(p, {}, &pair<double, bool>::first);
+  }
+
+  vector<int> order(notes.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::ranges::stable_sort(order, std::greater<>(), [&](int idx) { return notes[idx].x; });
+  constexpr double never = std::numeric_limits<double>::max();
+  vector<std::array<double, 128>> struck(channel_count);
+  for (auto& s : struck) {
+    s.fill(never);
+  }
+  for (int idx : order) {
+    note& n = notes[idx];
+    const auto& p = pedal[channels[idx]];
+    double& next = struck[channels[idx]][std::clamp(n.y, 0, 127)];
+    const double end = n.x + n.duration;
+    auto it = std::ranges::upper_bound(p, end, {}, &pair<double, bool>::first);
+    if (it != p.begin() && std::prev(it)->second && next > end) {
+      while (it != p.end() && it->second) {
+        ++it;
+      }
+      n.ring = std::min({it != p.end() ? it->first : never, next, end + LONGEST_RING}) - n.x;
+    }
+    next = n.x;
+  }
+}
+
 static void find_drums(vector<note>& notes, const vector<int>& channels) {
   // the percussion channel can also hold a melody, which has no few keys struck over and over
   constexpr int drum_channel = 9;
@@ -553,6 +594,7 @@ void midi::load(MidiFile& midifile) {
   }
 
   find_drums(notes, channels);
+  find_rings(midifile, notes, channels);
 
   // a recording that keeps its own time is measured by its own beat
   vector<pair<double, int>> played;

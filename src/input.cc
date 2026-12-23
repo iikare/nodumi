@@ -106,6 +106,7 @@ void midiInput::resetInput(bool keepPort) {
   noteCount = 0;
   numOn = 0;
   struck_held = -1;
+  ringing.clear();
 
   keys.start();
   key_note = 0;
@@ -137,6 +138,7 @@ void midiInput::resetStream() {
 void midiInput::pauseInput() {
   midiIn->closePort();
   release_all();
+  set_pedal(false);
 }
 
 void midiInput::resumeInput() {
@@ -201,10 +203,35 @@ void midiInput::handle_message() {
       release_key(msgQueue[1]);
     }
   }
-  else if (msgQueue.size() > 2 && status == 0xB0 &&
-           (msgQueue[1] == all_sound_off || msgQueue[1] >= all_notes_off)) {
-    release_all();
+  else if (msgQueue.size() > 2 && status == 0xB0) {
+    if (msgQueue[1] == PEDAL_CONTROLLER) {
+      set_pedal(msgQueue[2] >= PEDAL_DOWN);
+    }
+    else if (msgQueue[1] == all_sound_off || msgQueue[1] >= all_notes_off) {
+      release_all();
+    }
   }
+}
+
+void midiInput::set_pedal(bool down) {
+  if (!down) {
+    for (int idx : ringing) {
+      note& n = noteStream.notes[idx];
+      n.ring = event_time - n.x;
+    }
+    ringing.clear();
+  }
+  pedal_down = down;
+}
+
+void midiInput::end_ring(int key) {
+  std::erase_if(ringing, [&](int idx) {
+    note& n = noteStream.notes[idx];
+    if (n.y == key) {
+      n.ring = event_time - n.x;
+    }
+    return n.y == key;
+  });
 }
 
 void midiInput::press_key(int key, int velocity) {
@@ -223,6 +250,8 @@ void midiInput::press_key(int key, int velocity) {
     release_key(key);
     struck_held = noteCount;
   }
+
+  end_ring(key);
 
   end_rest();
   if (ctr.option.get(OPTION::FOLLOW_TEMPO_LIVE)) {
@@ -261,6 +290,9 @@ void midiInput::release_key(int key) {
   note& n = noteStream.notes[idx];
   n.isOn = false;
   n.duration = std::max(min_duration, event_time - n.x);
+  if (pedal_down) {
+    ringing.push_back(idx);
+  }
   --numOn;
   notes_changed = true;
 }
@@ -367,6 +399,11 @@ void midiInput::updatePosition() {
       ++held;
     }
   }
+  std::erase_if(ringing, [&](int idx) {
+    note& n = noteStream.notes[idx];
+    n.ring = ctr.livePlayOffset - n.x;
+    return n.ring > n.duration + LONGEST_RING;
+  });
 }
 
 int midiInput::find_open_tick() const {

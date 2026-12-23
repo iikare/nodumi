@@ -271,6 +271,11 @@ void sheetMeasure::cut_ties(int len) {
   }
 }
 
+bool sheetMeasure::rings_until(int ring_end, int end, int next) {
+  // the pedal often comes up a little early
+  return ring_end > end && ring_end >= next - (next - end) / 4;
+}
+
 void sheetMeasure::close_gaps(int len, bool open, bool played) {
   // a note stopping within a rest of the next one in its part is held until it, when that makes one
   // value, and a played one is written as an eighth or as half the way to the next one at least
@@ -318,9 +323,12 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
         }
         present = true;
         tuplet_here = max(tuplet_here, n->tuplet);
-        const int units = note_len(n);
+        int units = note_len(n);
         if (n->tie_out || pos + units == next) {
           continue;
+        }
+        if (n->tuplet < 0 && pos + units < next && rings_until(n->ring_end, pos + units, next)) {
+          units = next - pos;
         }
         // the next note can start inside a tuplet this one lasts through
         const bool joins = n->tuplet < 0 && next_tuplet >= 0 && pos + units > next &&
@@ -348,11 +356,11 @@ void sheetMeasure::close_gaps(int len, bool open, bool played) {
             value = v;
           }
         }
-        if (units <= room && value.count * unit_64th < units) {
+        if (units <= room && value.count * unit_64th < note_len(n)) {
           continue;
         }
         held = value.count * unit_64th;
-        if (held != units && value.type != NOTE_NONE) {
+        if (held != note_len(n) && value.type != NOTE_NONE) {
           n->staccato = !played && !n->tie_in && held == note_units[NOTE_8] && 2 * units <= held;
           n->display_type = value.type;
           n->dots = value.dots;

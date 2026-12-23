@@ -1449,6 +1449,7 @@ void sheetController::write_note(measureController& measure, const written_note&
     piece.arpeggio = first && !w.tie_in ? w.arpeggio : -1;
     piece.grace_of = -1;
     piece.units = units;
+    piece.ring_end = w.ring_end;
     piece.tuplet = tuplet;
     measure.displayNotes.push_back(piece);
   };
@@ -1610,6 +1611,25 @@ void sheetController::build_display_notes(measureController& measure) {
     }
   }
 
+  // the pedal lets a played note last until the next one of its hand
+  const double time_64th = find_64th_time(stream, measure);
+  const auto find_ring_end = [&](const note& src, int begin, bool tie_in) {
+    if (!is_played() || src.ring <= src.duration) {
+      return 0;
+    }
+    const double sound = tie_in ? src.x + src.ring - measure.getLocation() : src.ring;
+    return static_cast<int>(std::min<double>(2 * len, (tie_in ? 0 : begin) + sound / time_64th * unit_64th));
+  };
+  const auto find_next = [&](int hand, int begin) {
+    int next = std::numeric_limits<int>::max();
+    for (const note_onset& o : onsets) {
+      if (o.begin > begin && find_hand(stream.notes[o.note]) == hand) {
+        next = std::min(next, o.begin);
+      }
+    }
+    return next;
+  };
+
   auto add_note = [&](const note_onset& o, bool tie_in) {
     const int idx = o.note;
     const note& src = stream.notes[idx];
@@ -1617,16 +1637,24 @@ void sheetController::build_display_notes(measureController& measure) {
     const int begin = o.begin;
     const bool tie_out = std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end();
     int end = len;
+    const int ring_end = find_ring_end(src, begin, tie_in);
     if (!tie_out) {
       // the notes of a chord last as if struck with its first, and one continued from another measure until
       // it ends
       const int from = o.lead >= 0 && !o.keeps_length ? stream.notes[o.lead].tick : src.tick;
       const double played = to_64ths(stream, src.tick + src.written_ticks - from);
-      const double real_end =
-          tie_in ? to_64ths(stream, src.tick + src.written_ticks - measure.getTick()) * unit_64th
-                 : begin + played * unit_64th;
+      double real_end = tie_in
+                            ? to_64ths(stream, src.tick + src.written_ticks - measure.getTick()) * unit_64th
+                            : begin + played * unit_64th;
       end = tie_in ? (find_note_end(stream, src) - bar_begin) * unit_64th
                    : begin + find_value_count(played) * unit_64th;
+      if (ring_end > end) {
+        const int next = find_next(hand, begin);
+        if (next > end && next < len && sheetMeasure::rings_until(ring_end, end, next)) {
+          end = next;
+          real_end = next;
+        }
+      }
       end = std::min(len, fit_end(measure, onsets, hand, begin, end, real_end));
       if (is_played()) {
         end = std::min(len, round_end(measure, onsets, hand, begin, end, real_end));
@@ -1649,7 +1677,7 @@ void sheetController::build_display_notes(measureController& measure) {
     if (begin < clef_begin[hand]) {
       end = std::min(end, clef_begin[hand]);
     }
-    write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out});
+    write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out, ring_end});
   };
 
   for (const auto& o : onsets) {
