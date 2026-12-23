@@ -2753,6 +2753,11 @@ void sheetController::separate_staves(sheetMeasure& dm, int (&crowded)[2]) {
   auto fits_flipped = [&](const stem_unit& u, int stave) {
     return !u.fixed && (stave == STAVE_TREBLE ? u.flipped_tip >= sheet_top(u) : u.flipped_tip <= sheet_bottom(u));
   };
+  // or, for a beam in the way of another, when its shortened stems do
+  auto fits_short = [&](const stem_unit& u, int stave) {
+    return !u.fixed && (stave == STAVE_TREBLE ? u.flipped_tip + u.give >= sheet_top(u)
+                                              : u.flipped_tip - u.give <= sheet_bottom(u));
+  };
   // a voice may still turn away from the gap when that keeps it clear of the other voice on its own stave
   auto turns_aside = [&](const stem_unit& u, int stave) {
     const bool fits = stave == STAVE_TREBLE ? u.flipped_tip >= sheet_top(u) : u.flipped_tip <= sheet_bottom(u);
@@ -2802,6 +2807,12 @@ void sheetController::separate_staves(sheetMeasure& dm, int (&crowded)[2]) {
       else if (can_flip_t) {
         flip(t, STAVE_TREBLE);
       }
+      else if (fits_short(b, STAVE_BASS) && (!fits_short(t, STAVE_TREBLE) || t.strength > b.strength)) {
+        flip(b, STAVE_BASS);
+      }
+      else if (fits_short(t, STAVE_TREBLE)) {
+        flip(t, STAVE_TREBLE);
+      }
       else if (turns_aside(b, STAVE_BASS)) {
         flip(b, STAVE_BASS);
       }
@@ -2835,7 +2846,7 @@ void sheetController::separate_staves(sheetMeasure& dm, int (&crowded)[2]) {
     if (overlap > u.give && turns_aside(u, stave)) {
       flip(u, stave);
     }
-    else if (overlap <= u.give || !fits_flipped(u, stave)) {
+    else if (overlap <= u.give || !fits_short(u, stave)) {
       pull_back(u, limit);
       const float reach = treble ? u.tip + stave_clearance - content : content - (u.tip - stave_clearance);
       crowded[stave] += u.fixed && reach > u.give;
@@ -4808,17 +4819,31 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
   };
   const float edge_top = find_sheet_top() + half;
   const float edge_bottom = find_sheet_bottom() - half;
+  // the notes and rests of the other stave
+  const auto find_other_reach = [&](int ch) {
+    const int other = find_other_stave(stave);
+    reach ink = {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest()};
+    for (int voice = 0; voice < 2; ++voice) {
+      const int part = find_part(other, voice);
+      const sheetChordData& cd = dm.s_chordData[ch];
+      if (!cd.groups[part].empty()) {
+        ink.top = std::min(ink.top, part_reach[ch][part].top);
+        ink.bottom = std::max(ink.bottom, part_reach[ch][part].bottom);
+      }
+      if (cd.rests[part] >= 0) {
+        const float y = find_rest_y(cd.rests[part], other, cd.rest_shift[part]);
+        ink.top = std::min(ink.top, y - find_rest_extent(cd.rests[part], false));
+        ink.bottom = std::max(ink.bottom, y + find_rest_extent(cd.rests[part], true));
+      }
+    }
+    return ink;
+  };
   const auto meets_other_stave = [&](float x, float y) {
     for (int ch = mark.first; ch <= mark.last; ++ch) {
-      for (int voice = 0; voice < 2; ++voice) {
-        const int part = find_part(find_other_stave(stave), voice);
-        const reach& ink = part_reach[ch][part];
-        const bool beside =
-            std::abs(chord_x[ch] + head_width_exact / 2 - x) < (head_width_exact + text_w) / 2;
-        if (beside && !dm.s_chordData[ch].groups[part].empty() && ink.top < y + half &&
-            ink.bottom > y - half) {
-          return true;
-        }
+      const reach ink = find_other_reach(ch);
+      const bool beside = std::abs(chord_x[ch] + head_width_exact / 2 - x) < (head_width_exact + text_w) / 2;
+      if (beside && ink.top < y + half && ink.bottom > y - half) {
+        return true;
       }
     }
     return false;
@@ -4886,15 +4911,12 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
   bracket line = place(up);
   // a mark that leaves the sheet or meets the other stave goes to the other side when there is room
   const auto fits = [&](const bracket& b, bool above) {
-    const int other = stave == STAVE_TREBLE ? STAVE_BASS : STAVE_TREBLE;
     float limit = above ? find_sheet_top() : find_sheet_bottom();
     if (above != (stave == STAVE_TREBLE)) {
       limit = above ? findStaveY(2, STAVE_TREBLE) : findStaveY(-2, STAVE_BASS);
       for (int ch = mark.first; ch <= mark.last; ++ch) {
-        for (int voice = 0; voice < 2; ++voice) {
-          const reach& ink = part_reach[ch][find_part(other, voice)];
-          limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
-        }
+        const reach ink = find_other_reach(ch);
+        limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
       }
     }
     return above ? b.outermost >= limit : b.outermost <= limit;
