@@ -21,7 +21,7 @@ class menuController {
   void render();
   void hide();
 
-  // number keys pick an item of the open menu, and with alt open a menu
+  // number keys pick an item of the open menu, and with alt open a menu first
   bool process_keys();
   // whether typed digits belong to a menu
   bool takes_digits() const;
@@ -50,4 +50,5 @@ class menuController {
   menu* pick_menu = nullptr;
   int pick_item = 0;
   int pick_key = SDL_SCANCODE_UNKNOWN;  // until let go
+  bool alt_picked = false;              // since alt was pressed
 };

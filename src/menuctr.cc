@@ -48,6 +48,9 @@ bool menuController::process_keys() {
   if (!isKeyDown(pick_key)) {
     pick_key = SDL_SCANCODE_UNKNOWN;
   }
+  const SDL_Keymod mods = SDL_GetModState();
+  const bool alt = (mods & SDL_KMOD_ALT) != 0;
+  alt_picked = alt_picked && alt;
 
   int number = 0;
   int key = SDL_SCANCODE_UNKNOWN;
@@ -59,14 +62,14 @@ bool menuController::process_keys() {
       }
     }
   }
-  const SDL_Keymod mods = SDL_GetModState();
   if (number == 0 || (mods & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_GUI | SDL_KMOD_MODE)) != 0) {
     return false;
   }
 
   menu* target = nullptr;
   int item = 0;
-  if ((mods & SDL_KMOD_ALT) != 0) {
+  // with alt still held after opening a menu, further numbers pick from it
+  if (alt && !(alt_picked && find_open())) {
     for (menu* m : menuSet) {
       number -= m->type == TYPE_MAIN ? 1 : 0;
       if (number == 0) {
@@ -75,7 +78,7 @@ bool menuController::process_keys() {
       }
     }
   }
-  else if (takes_digits()) {
+  else if (alt || takes_digits()) {
     target = find_open();
     // the first item of a main menu is its title
     item = target && target->type == TYPE_MAIN ? number : number - 1;
@@ -86,6 +89,7 @@ bool menuController::process_keys() {
   pick_menu = target;
   pick_item = item;
   pick_key = key;
+  alt_picked = alt;
   return true;
 }
 
