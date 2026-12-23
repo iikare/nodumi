@@ -11,6 +11,7 @@ using std::vector;
 struct strike {
   double at;    // in 64ths from the start of the measure
   int pos = 0;  // where it is written, up to the end of the measure
+  double gap = 0;  // to whatever is struck nearest to it by either hand, when that is a performance
 };
 
 struct rhythm_options {

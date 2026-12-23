@@ -73,6 +73,13 @@ float find_error_cost(double error, double spread) {
   return e <= bend ? e * e / 2 : bend * e - bend * bend / 2;
 }
 
+// places on eighths, sixteenths, and finer ones, which a performance hardly ever means for a note on its own
+constexpr int level_count = 3;
+constexpr double lone_gap[level_count] = {0, 10, 3.5};  // in 64ths
+constexpr float lone_cost[level_count] = {0, 1, 4};
+
+int find_level(int pos) { return pos % 8 == 0 ? 0 : pos % 4 == 0 ? 1 : 2; }
+
 // the cheapest way to put consecutive strikes on rising places
 struct placement {
   float cost[2] = {never, never};  // without and with a strike on the last place
@@ -80,7 +87,8 @@ struct placement {
 };
 
 placement place_strikes(const vector<strike>& strikes, int first, int last, const vector<double>& at,
-                        const vector<float>& place_cost, bool start_taken, double spread) {
+                        const vector<float>& place_cost, const vector<int>& level, bool start_taken,
+                        double spread) {
   constexpr float crowd_cost = 8;
   const int count = last - first;
   const int place_count = at.size();
@@ -97,7 +105,9 @@ placement place_strikes(const vector<strike>& strikes, int first, int last, cons
     float before = k == 0 ? 0 : never;
     int before_place = -1;
     for (int p = 0; p < place_count; ++p) {
-      const float cost = place_cost[p] + find_error_cost(strikes[first + k].at - at[p], spread);
+      const strike& s = strikes[first + k];
+      const float cost = place_cost[p] + find_error_cost(s.at - at[p], spread) +
+                         (s.gap >= lone_gap[level[p]] ? lone_cost[level[p]] : 0);
       const bool taken = p == 0 && start_taken;
       float total = before + cost + (taken ? crowd_cost : 0);
       int origin = before_place;
@@ -198,6 +208,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
 
   vector<double> at;
   vector<float> place_cost;
+  vector<int> level;
   double spread = opt.spread;
   for (int step = 0; step < step_count; ++step) {
     const int begin = step_at(step);
@@ -210,7 +221,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
         if (std::ranges::none_of(routes[step], open)) {
           continue;
         }
-        const placement placed = place_strikes(strikes, first, last, at, place_cost, taken, spread);
+        const placement placed = place_strikes(strikes, first, last, at, place_cost, level, taken, spread);
         for (int k = 0; k < kind_count; ++k) {
           const route& before = routes[step][k][taken];
           if (before.cost >= never) {
@@ -234,12 +245,15 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
     const int end = step_at(step + 1);
     at.clear();
     place_cost.clear();
+    level.clear();
     for (int pos = begin; pos < end; pos += grid) {
       at.push_back(pos);
       place_cost.push_back(find_position_cost(pos, time));
+      level.push_back(find_level(pos));
     }
     at.push_back(end);
     place_cost.push_back(0);
+    level.push_back(0);
     spread = opt.spread;
     extend(step + 1, -1, kind_plain, 0);
 
@@ -274,6 +288,7 @@ vector<tuplet> find_rhythm(vector<strike>& strikes, int len, const timeSig& time
         at.push_back(begin + p * part);
         place_cost.push_back(p == 0 || p == shape.actual ? 0 : shape.part_cost);
       }
+      level.assign(at.size(), 0);
       // a performance is less sure to mean it, most of all for the rarer ones
       constexpr float loose_cost = 1.5f;
       constexpr float loose_rare_cost = 2.0f;

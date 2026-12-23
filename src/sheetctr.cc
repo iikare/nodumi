@@ -1336,6 +1336,19 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     run_begin[order[k].second] = close ? run_begin[order[k - 1].second] : order[k].first;
   }
 
+  // how far each chord is from whatever else either hand strikes
+  vector<double> gaps(onsets.size(), 0);
+  for (unsigned int first = 0, last = 0; first < order.size() && is_played(); first = last) {
+    for (last = first + 1; last < order.size() && order[last].first - order[first].first <= together;) {
+      ++last;
+    }
+    const double before = first == 0 ? count : order[first].first - order[first - 1].first;
+    const double after = last == order.size() ? count : order[last].first - order[last - 1].first;
+    for (unsigned int k = first; k < last; ++k) {
+      gaps[order[k].second] = std::min(before, after);
+    }
+  }
+
   vector<strike> strikes;
   vector<int> strike_of;
   for (int hand = 0; hand < 2; ++hand) {
@@ -1347,7 +1360,7 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     for (const auto& [at, i] : order) {
       const bool joins = at - first <= together || (at - first <= together_far && run_begin[i] <= first);
       if (strikes.empty() || !joins) {
-        strikes.push_back({at});
+        strikes.push_back({at, 0, gaps[i]});
         first = at;
         held = 1;
       }
