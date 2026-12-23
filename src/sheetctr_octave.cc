@@ -25,6 +25,8 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
   vector<octave_costs> cost(count, octave_costs{});
   vector<bool> locked(count, false);  // no change before this chord, which for the first is at the barline
   vector<bool> tied(count, false);    // a tied note sounds there
+  constexpr int idle_ledgers = 1;     // most ledger lines in a measure with no use for a line
+  bool idle = true;
 
   // a stave gathering more parts than two hands, as in an orchestral file, only gets busier with lines coming
   // and going
@@ -65,6 +67,8 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       if (i > 0 && c[i - 1]->stave == stave && find_line(*dm.measure, c[i - 1], stave) == sheet_y) {
         continue;
       }
+      const bool line_side = stave == STAVE_TREBLE ? sheet_y > 0 : sheet_y < 0;
+      idle = idle && !(line_side && find_ledger_count(sheet_y, stave) > idle_ledgers);
       const auto find_cost = [&](int y) {
         const bool hidden = y > getStaveRenderLimit().first || y < getStaveRenderLimit().second;
         return find_ledger_cost(y, stave) + (hidden && crowded == 0 ? octave_hidden_cost : 0);
@@ -119,7 +123,7 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         const float change = p == s       ? 0.0f
                              : locked[ch] ? never
                              : s > 0      ? octave_start_cost[stave] + held
-                                          : octave_stop_cost + held;
+                                          : (idle ? 0.0f : octave_stop_cost) + held;
         const float total = before + change + cost[ch][s];
         if (total < best[ch][s] - 0.001f || (p == s && total < best[ch][s] + 0.001f)) {
           best[ch][s] = total;
