@@ -204,6 +204,20 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
     return bracket{y0, slope, up ? std::min(y0, y1) - half : std::max(y0, y1) + half};
   };
 
+  // whether a rolled chord under the mark runs through the gap between the staves
+  const auto rolls_across = [&] {
+    for (int ch = mark.first + 1; ch <= mark.last; ++ch) {
+      bool rolled[2] = {false, false};
+      for (const sheetNote* n : dm.chords[ch].second) {
+        rolled[n->stave] = rolled[n->stave] || (n->arpeggio >= 0 && !n->out_of_bounds);
+      }
+      if (rolled[STAVE_TREBLE] && rolled[STAVE_BASS]) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   bool up = mark.beam >= 0 ? !mark.up : mark.up;
   bracket line = place(up);
   // a mark that leaves the sheet or meets the other stave goes to the other side when there is room
@@ -216,6 +230,9 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
           const reach ink = find_voice_reach(ch, find_part(find_other_stave(stave), voice));
           limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
         }
+      }
+      if (rolls_across()) {
+        return false;
       }
     }
     return above ? b.outermost >= limit : b.outermost <= limit;
