@@ -240,7 +240,9 @@ double lag_path::find_lag(double beat) const {
 vector<beat_mark> follow_recording(const vector<std::pair<double, int>>& notes, double end) {
   // each part is decided once enough has followed it
   constexpr int part = 16;
+  constexpr int sixteenth = 4;  // 64ths, and shorter notes speak for a faster beat
   beat_tracker tracker;
+  tracker.set_grid(sixteenth);
   vector<beat_mark> marks;
   double begin = 0;
   const auto add_marks = [&](double until) {

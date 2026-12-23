@@ -428,7 +428,7 @@ bool midi::keeps_own_time(const lag_path& drift) const {
   constexpr double least_gathered = 0.3;
   constexpr double least_on_beat = 0.1;
   constexpr double exact = 0.85;
-  constexpr double least_simple = 0.15;
+  constexpr double least_simple = 0.18;
   constexpr double most_unwritten = 0.4;    // gathered around beats when hardly any step is simple
   constexpr double least_drift_fit = -1.9;  // of notes that drift against the beat but follow it
   constexpr double most_drift = 0.2;
