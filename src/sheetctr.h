@@ -218,9 +218,10 @@ class sheetController {
   void find_performance(const midi& stream);
   bool is_played() const;
   void find_tracks(const midi& stream);
+  bool shares_register(const midi& stream) const;
   void split_hands(const midi& stream);
   void find_clefs(midi& stream);
-  bool is_by_hand() const;  // two tracks, one for each stave
+  bool is_by_hand() const;  // each hand has a stave
   double find_64th_time(const midi& stream, const measureController& measure) const;
   double find_overhang(const midi& stream, const measureController& measure) const;
   int find_hand(const note& n) const;

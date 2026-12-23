@@ -811,9 +811,45 @@ void sheetController::find_tracks(const midi& stream) {
     two_hands = two_hands && count[track] > 0 && wide <= most_wide * count[track];
   }
   upper_track = two_hands && pitch[0] / count[0] > pitch[1] / count[1] ? 0 : 1;
+  two_hands = two_hands && !shares_register(stream);
   if (!two_hands) {
     split_hands(stream);
   }
+}
+
+bool sheetController::shares_register(const midi& stream) const {
+  // two hands cross now and then, two parts all the time
+  constexpr double most_crossed = 0.4;
+  constexpr double least_held = 0.05 * UNIT_TPS;
+  const auto& notes = stream.notes;
+  vector<int> order(notes.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::ranges::stable_sort(order, {}, [&](int idx) { return notes[idx].x; });
+
+  int crossed = 0;
+  int upper = 0;
+  std::array<double, 128> held;  // end of the last note of each key in the lower track
+  held.fill(std::numeric_limits<double>::lowest());
+  for (unsigned int first = 0, last = 0; first < order.size(); first = last) {
+    const double begin = notes[order[first]].x;
+    for (last = first; last < order.size() && notes[order[last]].x - begin <= chord_spread; ++last) {
+      const note& n = notes[order[last]];
+      if (n.track != upper_track) {
+        double& end = held[std::clamp(n.y, 0, 127)];
+        end = std::max(end, n.x + n.duration);
+      }
+    }
+    int top = 127;
+    while (top >= 0 && held[top] <= begin + least_held) {
+      --top;
+    }
+    for (unsigned int i = first; i < last; ++i) {
+      const note& n = notes[order[i]];
+      upper += n.track == upper_track;
+      crossed += n.track == upper_track && n.y <= top;
+    }
+  }
+  return crossed > most_crossed * upper;
 }
 
 void sheetController::split_hands(const midi& stream) {
