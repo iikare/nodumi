@@ -395,6 +395,32 @@ vector<double> midi::find_beats() const {
   return beats;
 }
 
+static double find_simple_steps(vector<double> beats) {
+  // share of the steps from one chord to the next that are as long as common note values
+  constexpr std::array<double, 16> values = {1 / 8.0, 1 / 6.0, 1 / 4.0, 1 / 3.0, 3 / 8.0, 1 / 2.0,
+                                             2 / 3.0, 3 / 4.0, 1,       4 / 3.0, 3 / 2.0, 2,
+                                             3,       4,       6,       8};
+  constexpr double most_error = 0.04;
+  constexpr double chord_step = 0.09;
+  std::ranges::sort(beats);
+  double last = beats.front();
+  int count = 0;
+  int simple = 0;
+  for (const double beat : beats) {
+    const double step = beat - last;
+    if (step <= chord_step) {
+      continue;
+    }
+    last = beat;
+    if (step <= values.back() * (1 + most_error)) {
+      ++count;
+      simple += std::ranges::any_of(
+          values, [&](double value) { return std::abs(step - value) <= most_error * value; });
+    }
+  }
+  return count > 0 ? static_cast<double>(simple) / count : 1;
+}
+
 bool midi::keeps_own_time(const lag_path& drift) const {
   // notes played to the beat of the file gather around its beats or halves, and others fall anywhere, though
   // steady notes can still happen to match some finer division
@@ -402,6 +428,8 @@ bool midi::keeps_own_time(const lag_path& drift) const {
   constexpr double least_gathered = 0.3;
   constexpr double least_on_beat = 0.1;
   constexpr double exact = 0.85;
+  constexpr double least_simple = 0.15;
+  constexpr double most_unwritten = 0.4;    // gathered around beats when hardly any step is simple
   constexpr double least_drift_fit = -1.9;  // of notes that drift against the beat but follow it
   constexpr double most_drift = 0.2;
   if (noteCount < least_notes) {
@@ -422,6 +450,10 @@ bool midi::keeps_own_time(const lag_path& drift) const {
   const double beats = max(find_gathered(1), find_gathered(2));
   const double finer = std::max({find_gathered(3), find_gathered(4), find_gathered(6), find_gathered(8)});
   const bool on_beat = beats >= max(least_gathered, chance);
+  // an even pace can match a finer division by chance, though in steps that are rarely written
+  if (beats < most_unwritten && find_simple_steps(find_beats()) < least_simple) {
+    return true;
+  }
   if (finer < exact && drift.fit < least_drift_fit && drift.range > most_drift) {
     return true;
   }
