@@ -282,6 +282,8 @@ void beat_tracker::start(double time, double period) {
   chord_time = 0;
   chord_size = 0;
   chord_low = false;
+  recent.fill({});
+  recent_count = 0;
   mean_pitch = 0;
   chords.clear();
   threes = 0;
@@ -401,14 +403,47 @@ double beat_tracker::find_place_cost(int from, int pos, int gap, int thirds) con
   return cost + (level == 1 ? accent / 2 : accent) + (lengths[level] < grid ? opt.unwritten : 0);
 }
 
+bool beat_tracker::is_trilled(double time, int pitch) const {
+  constexpr int widest = 2;  // semitones
+  const auto find_before = [&](size_t from, auto&& matches) {
+    while (from-- > 0) {
+      const recent_note& n = recent[(recent_count + from) % recent.size()];
+      if (matches(n)) {
+        return from;
+      }
+    }
+    return recent.size();
+  };
+  const size_t other = find_before(recent.size(), [&](const recent_note& n) {
+    const int step = std::abs(n.pitch - pitch);
+    return step > 0 && step <= widest && n.time < time && time - n.time <= opt.trill;
+  });
+  if (other == recent.size()) {
+    return false;
+  }
+  const double last = recent[(recent_count + other) % recent.size()].time;
+  return find_before(other, [&](const recent_note& n) {
+           return n.pitch == pitch && n.time < last && last - n.time <= opt.trill;
+         }) != recent.size();
+}
+
 void beat_tracker::add_note(double time, int pitch) {
   constexpr double longest_chord = 2.5;
   constexpr double longest_roll = 8;
+  constexpr double longest_roll_step = 1.5;
+  constexpr int least_roll_step = 3;  // semitones, past those of a scale
   constexpr double low_step = 9;
   constexpr double follow = 0.1;
+  // only the first notes of a trill tell of the beat
+  const bool trilled = is_trilled(time, pitch);
+  recent[recent_count++ % recent.size()] = {time, pitch};
+  if (trilled) {
+    return;
+  }
   const bool is_rolled = chord_size > 0 && rolls && pitch > chord_top;
   const double longest = (is_rolled ? longest_roll : longest_chord) * opt.chord;
-  if (chord_size > 0 && time - last_note <= opt.chord && time - chord_time <= longest) {
+  const double longest_step = is_rolled && pitch - chord_top >= least_roll_step ? longest_roll_step : 1;
+  if (chord_size > 0 && time - last_note <= longest_step * opt.chord && time - chord_time <= longest) {
     // struck with the notes before it
     ++chord_size;
     rolls = is_rolled;

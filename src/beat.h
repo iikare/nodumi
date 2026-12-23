@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -38,6 +39,7 @@ struct beat_options {
   double spread = 0.3;       // octaves of tempo around it
   double tempo = 0.8;        // cost per second of a tempo that far off
   double chord = 0.045;      // seconds between notes struck together
+  double trill = 0.115;      // and most between those of a trill
   double unwritten = 4;      // for an onset finer than the grid
 };
 
@@ -139,6 +141,8 @@ class beat_tracker {
   double find_place_cost(int from, int pos, int gap, int thirds) const;
   // how much more the last notes repeat every three than every two or four, from -1 to 1
   double find_threes() const;
+  // whether a note goes back to the key before the last, next to it
+  bool is_trilled(double time, int pitch) const;
   void add_chord();
   void add_first();
   void find_first_steps(const guess& g);
@@ -165,6 +169,12 @@ class beat_tracker {
   int chord_top = 0;
   bool rolls = false;  // whether each note is above the last
   double mean_pitch = 0;
+  struct recent_note {
+    double time = std::numeric_limits<double>::lowest();
+    int pitch = 0;
+  };
+  std::array<recent_note, 8> recent;
+  size_t recent_count = 0;
   struct chord {
     double time;
     int low;
