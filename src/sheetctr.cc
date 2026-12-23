@@ -597,17 +597,40 @@ int sheetController::find_prev_struck(int idx) const {
   return prev >= 0 && find_next_struck(prev) == idx ? prev : -1;
 }
 
+int sheetController::count_quick_before(int idx) const {
+  // how many steps of a played run lead to a note
+  constexpr double uneven = 1.5;
+  constexpr double chord_step_min = 0.02 * UNIT_TPS;
+  const auto& notes = ctr.getStream().notes;
+  int count = 0;
+  double later = notes[idx].x;
+  for (int i = idx - 1; i >= 0 && count <= grace_max_count; --i) {
+    const note& n = notes[i];
+    const double step = later - n.x;
+    if (!is_grace_time(notes[idx], step / uneven)) {
+      break;
+    }
+    if (n.track == notes[idx].track && step > chord_step_min) {
+      ++count;
+      later = n.x;
+    }
+  }
+  return count;
+}
+
 int sheetController::find_grace_main(int idx) const {
   // a very short note running straight into a clearly longer one nearby is a grace note, and so are up to two more
   // before it, but a longer run of short notes is written out, so the first of them must not follow another
   if (!is_grace_length(idx)) {
     return -1;
   }
-  int count = 1;
-  for (int prev = find_prev_struck(idx); prev >= 0 && is_grace_length(prev); prev = find_prev_struck(prev)) {
-    if (++count > grace_max_count) {
-      return -1;
-    }
+  int count = 1 + (is_played() ? count_quick_before(idx) : 0);
+  for (int prev = is_played() ? -1 : find_prev_struck(idx); prev >= 0 && is_grace_length(prev);
+       prev = find_prev_struck(prev)) {
+    ++count;
+  }
+  if (count > grace_max_count) {
+    return -1;
   }
   int main = find_next_struck(idx);
   for (int last = idx; main >= 0; last = main, main = find_next_struck(main)) {
@@ -1321,7 +1344,6 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   const int grid = find_grid();
 
   rhythm_options opt;
-  opt.grid = grid;
   opt.exact = !is_played();
   // in 64ths
   constexpr double least_spread = 0.3;
@@ -1330,14 +1352,12 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   const double least = std::max(least_spread, least_loose_spread * measure.looseness);
   opt.spread =
       is_played() ? std::clamp(strike_spread * measure.looseness / time_64th, least, most_spread) : 0.25;
-  const int shortest = std::max(grid, note_units[NOTE_16] / unit_64th);
-  const auto find_together = [&](double most) {
+  constexpr int value_16th = note_units[NOTE_16] / unit_64th;
+  const auto find_together = [&](double most, int shortest) {
     return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * shortest * time_64th)) / time_64th
                        : 0.25;
   };
-  const double together = find_together(chord_spread);
-  // a wide chord has no gap between its notes
-  const double together_far = find_together(chord_spread_wide);
+  const double usual_together = find_together(chord_spread, std::max(grid, value_16th));
   const double gap = chord_step / time_64th;
 
   measure.tuplets.clear();
@@ -1363,7 +1383,7 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
 
   // how far each chord is from whatever else either hand strikes
   vector<double> gaps(onsets.size(), 0);
-  const double hands_together = std::max(together, hand_spread / time_64th);
+  const double hands_together = std::max(usual_together, hand_spread / time_64th);
   const auto find_hand_at = [&](unsigned int k) {
     return find_hand(stream.notes[onsets[order[k].second].note]);
   };
@@ -1373,7 +1393,7 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
       // the hands may strike further apart than the notes of a chord
       const double passed = order[last].first - order[first].first;
       one_hand = one_hand && find_hand_at(last) == find_hand_at(first);
-      if (passed > together && (passed > hands_together || one_hand)) {
+      if (passed > usual_together && (passed > hands_together || one_hand)) {
         break;
       }
     }
@@ -1384,10 +1404,40 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
     }
   }
 
+  // whether a hand clearly plays 32nds, whatever the grid
+  const auto has_fast_run = [&]() {
+    constexpr int least_count = 6;
+    constexpr double longest_step = 3;  // in 64ths
+    constexpr double longest_mean = 2.3;
+    const double shortest_step = find_together(chord_spread, 1);
+    double begin = 0;
+    double last = -count;
+    int steps = 0;
+    for (const auto& [at, i] : order) {
+      if (at - last <= shortest_step) {
+        continue;
+      }
+      steps = at - last <= longest_step ? steps + 1 : 0;
+      begin = steps == 0 ? at : begin;
+      last = at;
+      if (steps >= least_count && (at - begin) / steps <= longest_mean) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   vector<strike> strikes;
   vector<int> strike_of;
   for (int hand = 0; hand < 2; ++hand) {
     find_order(hand);
+    const bool is_fast = is_played() && grid == value_16th && has_fast_run();
+    const int hand_grid = is_fast ? grid / 2 : grid;
+    const int shortest = is_fast ? hand_grid : std::max(grid, value_16th);
+    const double together = find_together(chord_spread, shortest);
+    // a wide chord has no gap between its notes
+    const double together_far = find_together(chord_spread_wide, shortest);
+    opt.grid = hand_grid;
     strikes.clear();
     strike_of.clear();
     double first = 0;
@@ -1411,19 +1461,17 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
       t.hand = hand;
       measure.tuplets.push_back(t);
     }
-    const int last = (count - 1) / grid * grid * unit_64th;
+    const int last = (count - 1) / hand_grid * hand_grid * unit_64th;
     for (unsigned int k = 0; k < order.size(); ++k) {
       note_onset& o = onsets[order[k].second];
       o.begin = strikes[strike_of[k]].pos;
-      if (o.begin > last) {
+      const auto is_inside = [&](int pos) {
+        return [&, pos](const tuplet& t) { return t.hand == hand && t.has_inside(pos); };
+      };
+      if (o.begin > last && std::ranges::none_of(measure.tuplets, is_inside(o.begin))) {
         // the last place in the measure, which may be in a tuplet
-        o.begin = last;
-        for (const tuplet& t : measure.tuplets) {
-          if (t.hand == hand && t.has_inside(last)) {
-            const int part = t.len / t.actual;
-            o.begin = t.begin + (last - t.begin) / part * part;
-          }
-        }
+        const auto t = std::ranges::find_if(measure.tuplets, is_inside(last));
+        o.begin = t != measure.tuplets.end() ? t->end() - t->len / t->actual : last;
       }
     }
   }
@@ -1805,6 +1853,14 @@ void sheetController::build_display_notes(measureController& measure) {
     if (trilled != trills.end() && trilled->next >= 0) {
       const auto next = std::ranges::find(onsets, trilled->next, &note_onset::note);
       end = next != onsets.end() && next->begin > begin ? next->begin : end;
+    }
+    // a rest too short to write is part of the note before it
+    if (!tie_out && std::ranges::none_of(measure.tuplets, [&](const tuplet& t) {
+          return t.hand == hand && (t.has_inside(end) || t.has_inside(begin) || t.begin == begin);
+        })) {
+      const int next = find_next(hand, end - 1);
+      const bool nearly = is_played() && end - begin >= (next - begin) / 4 * 3;
+      end = nearly || next - end < rest_min_units ? next : end;
     }
     // a key played again well before a note's rounded end cuts that note short, on the sixteenth grid if it can
     const int restrike = find_restrike(idx, begin);

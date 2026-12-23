@@ -264,6 +264,7 @@ class sheetController {
   bool is_grace_step(int idx, int next) const;
   int find_next_struck(int idx) const;
   int find_prev_struck(int idx) const;
+  int count_quick_before(int idx) const;
   int find_grace_main(int idx) const;
   vector<int> follow_trill(const vector<int>& order, int first, int second, double longest) const;
   vector<trill> find_trills(const measureController& measure) const;
