@@ -1,6 +1,7 @@
 #include "wrap.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -29,7 +30,7 @@ void emit_glyph(const glyph& g, const vec2& at, const vec2& across, const vec2& 
 }
 
 // cubic ease in and out
-float ease_cubic_in_out(float t, float b, float c, float d) {
+constexpr float ease_cubic_in_out(float t, float b, float c, float d) {
   t /= 0.5f * d;
   if (t < 1) {
     return 0.5f * c * t * t * t + b;
@@ -37,6 +38,18 @@ float ease_cubic_in_out(float t, float b, float c, float d) {
   t -= 2;
   return 0.5f * c * (t * t * t + 2.0f) + b;
 }
+
+constexpr int max_curve_segments = 24;
+// ease from 0 to 1 at the end of each segment, by number of segments
+constexpr auto curve_points = [] {
+  std::array<std::array<float, max_curve_segments + 1>, max_curve_segments + 1> points = {};
+  for (int count = 1; count <= max_curve_segments; ++count) {
+    for (int i = 0; i <= count; ++i) {
+      points[count][i] = ease_cubic_in_out(i, 0, 1, count);
+    }
+  }
+  return points;
+}();
 
 // draws the rungs of a strip as quads
 void emit_quad_strip(const vec2* points, int count, const rgba& color) {
@@ -133,21 +146,23 @@ void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const
 void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col) {
   const rgba color = to_rgba(col);
 
-  // segments a few pixels long look the same as shorter ones
-  constexpr int max_segments = 24;
-  constexpr float segment_px = 4;
+  constexpr float most_off = 0.2f;  // pixels between a segment and the curve
   const float span_x = xf - xi;
   const float span_y = yf - yi;
-  // the eased curve is steepest in the middle, at 1.5 times its average slope
-  const float wanted = std::ceil((std::fabs(span_x) + 1.5f * std::fabs(span_y)) / segment_px);
-  const int segments = !(wanted < max_segments) ? max_segments : std::max(1, static_cast<int>(wanted));
+  // distance of a single segment from the curve, which shrinks with the square of their number
+  const float height = std::fabs(span_y);
+  const float bend = std::min(1.5f * height, 0.61f * std::sqrt(std::fabs(span_x) * height));
+  const float wanted = std::ceil(std::sqrt(bend / most_off));
+  const int segments =
+      !(wanted < max_curve_segments) ? max_curve_segments : std::max(1, static_cast<int>(wanted));
+  const float step = span_x / static_cast<float>(segments);
 
-  vec2 points[2 * max_segments + 2];
+  vec2 points[2 * max_curve_segments + 2];
   vec2 previous = {xi, yi};
   for (int i = 1; i <= segments; i++) {
     vec2 current;
-    current.y = ease_cubic_in_out(static_cast<float>(i), yi, span_y, static_cast<float>(segments));
-    current.x = previous.x + span_x / static_cast<float>(segments);
+    current.y = yi + span_y * curve_points[segments][i];
+    current.x = previous.x + step;
 
     const float dy = current.y - previous.y;
     const float dx = current.x - previous.x;
