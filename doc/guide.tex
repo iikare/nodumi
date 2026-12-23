@@ -470,7 +470,7 @@ page at a time above the visualization, and the measure under the \textit{now}-l
 Notes are split into notatable values per measure, tied across beats and barlines, and given flags or beams grouped by
 the time signature. Rests fill the gaps, and each stave holds up to two voices with their own stem directions.
 Dotted values, tuplets, accidentals, staccato, clef changes, ledger lines, octave lines for passages far from the stave,
-rolled chords, and grace notes are also notated.
+rolled chords, grace notes, and played trills are also notated.
 
 Since MIDI files record performances rather than notation, note timings are first snapped to a grid. The grid is set
 separately for files and for live input by the \textit{Quantization Threshold} preference
@@ -952,9 +952,10 @@ notated. The grid is set separately for MIDI/MKI files (default: $32^\text{nd}$ 
 \subsection{Follow Played Tempo}
 \label{subsec:followtempo}
 
-For live input, the beat, meter, and key are found from the notes played. When this option is disabled, measures are counted
-in 4/4 at a fixed tempo. For MIDI/MKI files, recordings that ignore the beat of the file are measured by their own beat, and
-notes played consistently ahead of or behind the beat are written on it. Reload the file for this option to take effect.
+For live input, the beat, meter (3/4, 4/4, or 6/8), and key are found from the notes played. The first measures can change
+until these are clear. When this option is disabled, measures are counted in 4/4 at a fixed tempo. For MIDI/MKI files,
+recordings that ignore the beat of the file are measured by their own beat, and notes played consistently ahead of or behind
+the beat are written on it. Reload the file for this option to take effect.
 There are separate options for live input and files. Both are enabled by default.
 
 \subsection{Image Adjustment}
