@@ -623,11 +623,12 @@ void midi::load(MidiFile& midifile) {
       t.reset();
     }
 
-    // the classifier sees the whole file at once, findTrack is the fallback without it
-    const vector<int> hands =
-        ctr.option.get(OPTION::USE_LSTM) ? ctr.input.classify_file(notes) : vector<int>();
+    vector<int> hands = ctr.option.get(OPTION::USE_LSTM) ? ctr.input.classify_file(notes) : vector<int>();
+    if (hands.empty()) {
+      hands = find_hand_tracks(notes);
+    }
     for (int idx = 0; auto& n : notes) {
-      n.track = hands.empty() ? findTrack(n, *this) : hands[idx];
+      n.track = hands[idx];
       // logQ(n.track);
       // logQ(tracks.at(n.track).getNoteCount());
       tracks.at(n.track).insert(idx);

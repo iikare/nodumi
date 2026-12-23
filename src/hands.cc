@@ -25,7 +25,7 @@ constexpr float repeat_weight = 0.25f;  // of a chord made up of such keys
 constexpr float ledger_cost = 0.25f;    // per ledger line between the staves past the first
 constexpr float first_ledger_cost = 0.1f;
 constexpr float wide_cost = 5;  // per semitone past the span of a hand
-constexpr int hand_span = 12;
+constexpr int usual_span = 12;
 constexpr float gap_worth = 0.3f;  // per semitone between the hands
 constexpr int gap_most = 12;
 constexpr float full_ledger_weight = 4;  // when two hands can't play all that sounds
@@ -43,7 +43,8 @@ float find_inner_cost(int key, bool right) {
 
 }  // namespace
 
-vector<char> find_hands(const vector<hand_note>& notes) {
+vector<char> find_hands(const vector<hand_note>& notes, int hand_range) {
+  const int hand_span = std::min(usual_span, hand_range) + std::max(0, hand_range - MAX_HAND_RANGE);
   const int note_count = notes.size();
   vector<char> hands(note_count, 0);
   vector<std::array<char, split_count>> from;  // the split before each one, for every chord
@@ -101,8 +102,7 @@ vector<char> find_hands(const vector<hand_note>& notes) {
 
     // chords too wide or full for two hands only follow the staves
     constexpr int most_struck = 10;
-    constexpr int widest = 16;
-    int reach = lowest + widest;
+    int reach = lowest + hand_range;
     while (reach >= lowest && (reach >= key_count || !is_down(reach))) {
       --reach;
     }
@@ -110,7 +110,7 @@ vector<char> find_hands(const vector<hand_note>& notes) {
     while (rest_low < highest && !is_down(rest_low)) {
       ++rest_low;
     }
-    const bool playable = last - first <= most_struck && highest - rest_low <= widest;
+    const bool playable = last - first <= most_struck && highest - rest_low <= hand_range;
     const float wide_weight = playable ? wide_cost : 0;
     const float inner_weight = playable ? 1 : full_ledger_weight;
     const float gap_weight = playable ? gap_worth : full_gap_worth;

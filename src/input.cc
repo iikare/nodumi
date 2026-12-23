@@ -16,7 +16,7 @@ namespace {
 constexpr double decision_delay = 0.04;
 
 // without the classifier, hands are found again for notes this recent whenever another one arrives
-constexpr double chord_time = 0.12 * UNIT_TPS;
+constexpr double revise_time = 0.3 * UNIT_TPS;
 
 // a key pressed twice this close together with no release in between is one note sent on two channels
 constexpr double double_time = 0.05 * UNIT_TPS;
@@ -348,11 +348,12 @@ void midiInput::assign_hands() {
       first = std::min(first, idx);
     }
     if (!unassigned.empty() && ctr.option.get(OPTION::TRACK_DIVISION_LIVE)) {
-      while (first > open_note && ctr.livePlayOffset - noteStream.notes[first - 1].x < chord_time) {
+      while (first > open_note && ctr.livePlayOffset - noteStream.notes[first - 1].x < revise_time) {
         --first;
       }
+      const vector<int> tracks = find_hand_tracks(noteStream.notes, first);
       for (int idx = first; idx < noteCount; ++idx) {
-        move_to_track(idx, findTrack(noteStream.notes[idx], noteStream));
+        move_to_track(idx, tracks[idx - first]);
       }
     }
     unassigned.clear();
