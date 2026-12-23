@@ -217,6 +217,8 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
   std::array<int, pitch_count> last_measure;
   std::array<int, pitch_count> last_fifth = {};
   last_measure.fill(-1);
+  int last_key = std::numeric_limits<int>::max();
+  std::array<int, TONIC_COUNT> nearest = {};  // name of each pitch class in the key
 
   for (int k = first; k < count; ++k) {
     note& n = notes[order[k]];
@@ -229,6 +231,12 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
 
     const int key = find_key(n, measures);
     const double center = key + center_offset;
+    if (key != last_key) {
+      last_key = key;
+      for (int i = 0; i < TONIC_COUNT; ++i) {
+        nearest[i] = find_nearest_fifth(i, center);
+      }
+    }
     const int major_tonic = wrap(7 * key, TONIC_COUNT);
     const int minor_tonic = wrap(major_tonic + 9, TONIC_COUNT);
     const int pitch_class = n.y % TONIC_COUNT;
@@ -237,13 +245,12 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
     for (int tonic = 0; tonic < TONIC_COUNT; ++tonic) {
       const float weight = heard[tonic] + (tonic == major_tonic ? major_weight : 0) +
                            (tonic == minor_tonic ? minor_weight : 0);
-      const int fifth =
-          find_nearest_fifth(tonic, center) + fifths_per_step[wrap(pitch_class - tonic, TONIC_COUNT)];
+      const int fifth = nearest[tonic] + fifths_per_step[wrap(pitch_class - tonic, TONIC_COUNT)];
       if (weight > 0 && fifth >= min_fifth && fifth <= max_fifth) {
         votes[fifth - min_fifth] += weight;
       }
     }
-    int best = find_nearest_fifth(pitch_class, center);
+    int best = nearest[pitch_class];
     for (int fifth = min_fifth; fifth <= max_fifth; ++fifth) {
       const float lead = votes[fifth - min_fifth] - votes[best - min_fifth];
       if (lead > 0 || (lead == 0 && std::abs(fifth - center) < std::abs(best - center))) {
