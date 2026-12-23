@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -71,7 +72,8 @@ class midi {
 
   // builds lines first if notes changed
   const vector<lineData>& getLines();
-  void drop_lines() { lines_stale = true; }
+  // for a new, released, or moved note
+  void drop_lines(int changed);
   int findMeasure(double offset) const;
   // index of the first measure at or after an offset
   unsigned int find_first_measure(double left) const;
@@ -141,7 +143,7 @@ class midi {
   void place_on_beat(const lag_path& drift);
   int to_own_tick(double seconds) const;
 
-  void buildLineMap();
+  void buildLineMap(double from = std::numeric_limits<double>::lowest());
   void build_time_index();
   void buildTickSet();
   void buildMessageMap(const MidiFile& mf);
@@ -149,6 +151,7 @@ class midi {
   time_index note_times;
   time_index line_times;
   bool lines_stale = false;
+  int first_stale = 0;  // note that can still change lines
 
   // kept between frames, and extended as live measures arrive
   vector<unsigned int> numbered_measures;

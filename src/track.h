@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -27,12 +28,13 @@ class trackController {
   int getNoteCount() const { return noteCount; }
   double getAverageY() const { return static_cast<double>(noteSum) / noteCount; }
 
-  void buildChordMap();
-  void buildLineMap();
+  // builds chords from a time on, and lines from the chord before; returns when the first line starts
+  double buildChordMap(double from = std::numeric_limits<double>::lowest());
 
   friend class midi;
 
  private:
+  void buildLineMap(unsigned int first);
   void buildLine(unsigned int l, unsigned int r);
 
   vector<note>* n_vec;

@@ -282,6 +282,7 @@ void midiInput::press_key(int key, int velocity) {
   // update last index only AFTER track splitter
   ++noteCount;
   noteStream.setNoteCount(noteCount);
+  noteStream.drop_lines(n.number);
   notes_changed = true;
 }
 
@@ -298,6 +299,7 @@ void midiInput::release_key(int key) {
     ringing.push_back(idx);
   }
   --numOn;
+  noteStream.drop_lines(idx);
   notes_changed = true;
 }
 
@@ -396,6 +398,7 @@ void midiInput::move_to_track(int idx, int hand) {
   }
   noteStream.getTracks()[noteStream.notes[idx].track].remove(idx);
   add_to_track(idx, hand);
+  noteStream.drop_lines(idx);
   notes_changed = true;
 }
 
@@ -656,10 +659,7 @@ void midiInput::update() {
   assign_hands();
   set_out_measures();
 
-  if (notes_changed) {
-    noteStream.drop_lines();
-    notes_changed = false;
-  }
+  notes_changed = false;
   if (ctr.renderSheet) {
     noteStream.sheetData.findSheetPages();
   }

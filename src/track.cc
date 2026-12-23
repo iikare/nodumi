@@ -37,15 +37,21 @@ void trackController::remove(unsigned int n) {
   }
 }
 
-void trackController::buildChordMap() {
-  chords.clear();
-  // requires notes to be added first already in note_idx
-  // logQ("track has", note_idx.size(), "notes");
-  if (note_idx.size() == 0) {
-    return;
+double trackController::buildChordMap(double from) {
+  const auto get_x = [&](unsigned int idx) { return n_vec->at(idx).x; };
+  while (!chords.empty() && get_x(chords.back().data()[0]) >= from) {
+    chords.pop_back();
+  }
+  const unsigned int kept = chords.size();
+  const double lines_from = kept == 0 ? from : get_x(chords.back().data()[0]);
+  while (!lines.empty() && lines.back().x_l >= lines_from) {
+    lines.pop_back();
   }
 
-  for (unsigned int n = 0; n < note_idx.size(); ++n) {
+  // requires notes to be added first already in note_idx
+  // logQ("track has", note_idx.size(), "notes");
+  const auto first = std::ranges::lower_bound(note_idx, from, {}, get_x);
+  for (unsigned int n = first - note_idx.begin(); n < note_idx.size(); ++n) {
     if (n != 0 && n_vec->at(note_idx[n]).x < n_vec->at(note_idx[n] - 1).x) {
       logQ("MISALIGNED @ idx:", note_idx[n], "but", n);
     }
@@ -65,8 +71,8 @@ void trackController::buildChordMap() {
   }
 
   // not guaranteed to be in increasing order of y
-  for (auto& c : chords) {
-    c.sort_asc(n_vec);
+  for (unsigned int c = kept; c < chords.size(); ++c) {
+    chords[c].sort_asc(n_vec);
   }
   // for (unsigned int c = 0; c+1 < chords.size(); ++c) {
 
@@ -78,16 +84,16 @@ void trackController::buildChordMap() {
 
   //}
 
-  buildLineMap();
+  buildLineMap(kept == 0 ? 0 : kept - 1);
 
   // logQ("avg. chord size:",
   // static_cast<double>(note_idx.size())/chords.size()); logQ("generated",
   // lines.size(), "lines");
+  return lines_from;
 }
 
-void trackController::buildLineMap() {
-  lines.clear();
-  for (unsigned int c_chord = 0; c_chord < chords.size(); ++c_chord) {
+void trackController::buildLineMap(unsigned int first) {
+  for (unsigned int c_chord = first; c_chord < chords.size(); ++c_chord) {
     if (c_chord + 1 == chords.size()) {
       buildLine(c_chord, c_chord);
     }

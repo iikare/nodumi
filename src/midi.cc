@@ -40,26 +40,41 @@ int midi::getTempo(double offset) const {
   return tempo;
 }
 
-void midi::buildLineMap() {
-  lines.clear();
+void midi::buildLineMap(double from) {
+  while (!lines.empty() && lines.back().x_l >= from) {
+    lines.pop_back();
+  }
+  const size_t kept = lines.size();
 
   // each track's lines are already in onset order
   for (const auto& track : tracks) {
-    const auto middle = lines.insert(lines.end(), track.lines.begin(), track.lines.end());
-    std::inplace_merge(lines.begin(), middle, lines.end(),
+    const auto first = std::ranges::lower_bound(track.lines, from, {}, &lineData::x_l);
+    const auto middle = lines.insert(lines.end(), first, track.lines.end());
+    std::inplace_merge(lines.begin() + kept, middle, lines.end(),
                        [](const lineData& a, const lineData& b) { return a.x_l < b.x_l; });
   }
 }
 
 const vector<lineData>& midi::getLines() {
   if (lines_stale) {
+    const double from = notes[first_stale].x;
+    double lines_from = from;
     for (auto& t : tracks) {
-      t.buildChordMap();
+      lines_from = min(lines_from, t.buildChordMap(from));
     }
-    buildLineMap();
+    buildLineMap(lines_from);
     lines_stale = false;
+    // held notes change until released
+    first_stale =
+        std::find_if(notes.begin() + first_stale, notes.end(), [](const note& n) { return n.isOn; }) -
+        notes.begin();
   }
   return lines;
+}
+
+void midi::drop_lines(int changed) {
+  first_stale = min(first_stale, changed);
+  lines_stale = true;
 }
 
 void midi::buildTickSet() {
@@ -256,6 +271,7 @@ void midi::clear() {
   message.clear();
   lines.clear();
   lines_stale = false;
+  first_stale = 0;
   note_times.clear();
   line_times.clear();
   tempoMap.clear();
