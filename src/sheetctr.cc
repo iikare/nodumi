@@ -3976,11 +3976,14 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
     draw_arpeggios(dm, ch);
   }
 
-  // a stave silent for the whole measure gets one centered whole rest
+  // a stave silent for the whole measure gets one centered rest, shorter than a whole one in a short upbeat
   if (!dm.chords.empty()) {
+    const int beats = static_cast<int>(dm.measure->beats.size()) - 1;
+    const bool is_upbeat = beats > 0 && beats < dm.measure->currentTime.getTop();
+    const int rest = is_upbeat && beats <= 2 ? (beats == 1 ? NOTE_QUARTER : NOTE_HALF) : NOTE_WHOLE;
     for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
       if (dm.bar_rest[stave]) {
-        draw_rest(NOTE_WHOLE, stave, (measure_x + measure_end - head_width_exact) / 2);
+        draw_rest(rest, stave, (measure_x + measure_end - head_width_exact) / 2);
       }
     }
   }
