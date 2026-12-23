@@ -1,10 +1,13 @@
 #include "midi.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
+#include <functional>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <set>
 #include <thread>
 #include <utility>
@@ -198,6 +201,9 @@ void midi::add_found_keys() {
   vector<pitch_counts> counts(measureMap.size());
   const int near_ticks = tpq / 8;
   for (const note& n : notes) {
+    if (n.is_drum) {
+      continue;
+    }
     const auto after =
         std::ranges::upper_bound(measureMap, n.tick + near_ticks, {}, &measureController::getTick);
     ++counts[max<int>(0, after - measureMap.begin() - 1)][n.y % TONIC_COUNT];
@@ -315,6 +321,29 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
     }
   }
   return ends;
+}
+
+static void find_drums(vector<note>& notes, const vector<int>& channels) {
+  // the percussion channel can also hold a melody, which has no few keys struck over and over
+  constexpr int drum_channel = 9;
+  constexpr int main_keys = 3;
+  constexpr double least_main = 0.4;
+  std::array<int, 128> struck = {};
+  int count = 0;
+  for (const note& n : notes) {
+    if (channels[n.number] == drum_channel) {
+      ++struck[std::clamp(n.y, 0, 127)];
+      ++count;
+    }
+  }
+  std::ranges::partial_sort(struck, struck.begin() + main_keys, std::greater<>());
+  const int most = std::accumulate(struck.begin(), struck.begin() + main_keys, 0);
+  if (count == static_cast<int>(notes.size()) || most < least_main * count) {
+    return;
+  }
+  for (note& n : notes) {
+    n.is_drum = channels[n.number] == drum_channel;
+  }
 }
 
 vector<double> midi::find_beats() const {
@@ -495,6 +524,7 @@ void midi::load(MidiFile& midifile) {
 
   // sort(trackInfo.begin(), trackInfo.end());
   notes.resize(noteCount);
+  vector<int> channels(noteCount);
   int idx = 0;
 
   for (unsigned int track = 0; track < trackInfo.size(); track++) {
@@ -510,6 +540,7 @@ void midi::load(MidiFile& midifile) {
         notes[idx].x = midifile[i][j].seconds * UNIT_TPS;
         notes[idx].y = midifile[i][j].getKeyNumber();
         notes[idx].velocity = midifile[i][j][2];
+        channels[idx] = midifile[i][j].getChannel();
 
         velocityBounds.first = min(notes[idx].velocity, velocityBounds.first);
         velocityBounds.second = max(notes[idx].velocity, velocityBounds.second);
@@ -520,6 +551,8 @@ void midi::load(MidiFile& midifile) {
       }
     }
   }
+
+  find_drums(notes, channels);
 
   // a recording that keeps its own time is measured by its own beat
   vector<pair<double, int>> played;

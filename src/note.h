@@ -30,6 +30,7 @@ class note {
     velocity = 0;
 
     isOn = false;
+    is_drum = false;
   }
 
   void findSize(const set<pair<int, int>, tickCmp>& tickSet);
@@ -47,6 +48,7 @@ class note {
   int y;
   int velocity;
   bool isOn;
+  bool is_drum;  // percussion, which has no place on the sheet
 
   int type = NOTE_NONE;
   int accType = ACC_NONE;

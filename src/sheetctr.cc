@@ -788,7 +788,7 @@ void sheetController::find_tracks(const midi& stream) {
     int low = 0;
     int high = 0;
   };
-  two_hands = stream.getTrackCount() == 2;
+  two_hands = stream.getTrackCount() == 2 && std::ranges::none_of(stream.notes, &note::is_drum);
   hands.clear();
   if (!two_hands) {
     split_hands(stream);
@@ -867,6 +867,7 @@ void sheetController::split_hands(const midi& stream) {
   vector<int> order(stream.notes.size());
   std::iota(order.begin(), order.end(), 0);
   std::ranges::stable_sort(order, {}, [&](int idx) { return stream.notes[idx].tick; });
+  std::erase_if(order, [&](int idx) { return stream.notes[idx].is_drum; });
 
   vector<hand_note> played;
   played.reserve(order.size());
@@ -876,7 +877,7 @@ void sheetController::split_hands(const midi& stream) {
     played.push_back({n.tick / tpq, (n.tick + n.tickDuration) / tpq, std::clamp(n.y, 0, 127)});
   }
   const vector<char> found = find_hands(played);
-  hands.resize(order.size());
+  hands.assign(stream.notes.size(), STAVE_BASS);
   for (unsigned int i = 0; i < order.size(); ++i) {
     hands[order[i]] = found[i];
   }
@@ -1086,6 +1087,9 @@ void sheetController::link_measures(midi& stream, int first_measure, int first_n
       ++at;
     }
     n.measure = at;
+    if (n.is_drum) {
+      continue;
+    }
     if (at + 1 < count && is_early(stream, at, n)) {
       n.measure = at + 1;
       // the notes struck with it come along
@@ -1117,7 +1121,9 @@ void sheetController::link_measures(midi& stream, int first_measure, int first_n
     link(stream.notes[idx], first_measure);
   }
   for (int i = first_note; i < note_count; ++i) {
-    link(stream.notes[i], stream.notes[i].measure);
+    if (!stream.notes[i].is_drum) {
+      link(stream.notes[i], stream.notes[i].measure);
+    }
   }
 }
 
@@ -1187,7 +1193,14 @@ void sheetController::cut_held_notes(midi& stream, const vector<int>& tied, int 
   for (int i : tied) {
     first = std::min(first, i);
   }
-  for (int i = first; i < count; ++i) {
+  // a hand can play notes of many tracks, which a file keeps apart
+  vector<int> order(count - first);
+  std::iota(order.begin(), order.end(), first);
+  std::erase_if(order, [&](int i) { return notes[i].is_drum; });
+  if (!hands.empty()) {
+    std::ranges::stable_sort(order, {}, [&](int i) { return notes[i].x; });
+  }
+  for (int i : order) {
     const note& n = notes[i];
     const int hand = find_hand(n);
     vector<held_note>& all = held[hand];

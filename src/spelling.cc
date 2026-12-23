@@ -153,6 +153,7 @@ void spell_notes(vector<note>& notes, int first_note, const deque<measureControl
   std::ranges::sort(order, [&](int a, int b) {
     return std::tie(notes[a].x, notes[a].y, a) < std::tie(notes[b].x, notes[b].y, b);
   });
+  std::erase_if(order, [&](int idx) { return notes[idx].is_drum; });
 
   const int count = order.size();
   std::array<int, TONIC_COUNT> heard = {};
