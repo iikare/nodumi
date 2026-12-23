@@ -22,21 +22,21 @@ struct beat_options {
   // cost of passing a beat, its half, and its quarters without an onset
   std::array<double, 3> off = {1.4, 0.65, 0.15};
   double max_off = 2.25;
-  double uneven = 0.5;       // for notes evenly spaced by lengths like a beat and a half
-  double uneven_start = 3;   // and for the first two that far apart
-  double recount = 1;        // for other beats than those kept
-  double change = 2;         // cost over the best guess that the one shown can have
-  double skip = 6.7;         // an onset kept off the grid
-  double apart = 0.1;        // seconds after the one before from which that counts in full
-  double skip_note = 1.5;    // and each further note struck with it
+  double uneven = 0.5;        // for notes evenly spaced by lengths like a beat and a half
+  double uneven_start = 3;    // and for the first two that far apart
+  double recount = 1;         // for other beats than those kept
+  double change = 2;          // cost over the best guess that the one shown can have
+  double skip = 6.7;          // an onset kept off the grid
+  double apart = 0.1;         // seconds after the one before from which that counts in full
+  double skip_note = 1.5;     // and each further note struck with it
   double accent_note = 0.55;  // for each further note of a chord off the beat
-  double accent_low = 1.2;   // and for a low note there
-  double pause = 8;          // time standing still before a beat
-  double stop = 4.5;         // and after a longer wait than any between the last notes
-  double jitter = 0.018;     // seconds
-  double drift = 0.065;      // change of tempo in a beat
-  double steadiest = 0.12;   // least share of both for steady playing
-  double steady_gain = 2;    // share of both over how far notes fall from their place
+  double accent_low = 1.2;    // and for a low note there
+  double pause = 8;           // time standing still before a beat
+  double stop = 4.5;          // and after a longer wait than any between the last notes
+  double jitter = 0.018;      // seconds
+  double drift = 0.065;       // change of tempo in a beat
+  double steadiest = 0.12;    // least share of both for steady playing
+  double steady_gain = 2;     // share of both over how far notes fall from their place
   double steady_rate = 0.07;
   double usual = 0.63;       // seconds in a usual beat
   double spread = 0.3;       // octaves of tempo around it
@@ -157,6 +157,7 @@ class beat_tracker {
   double find_longer_wait() const;
   // whether a note goes back to the key before the last, next to it
   bool is_trilled(double time, int pitch) const;
+  void take_in();
   void add_chord();
   void add_first();
   void find_first_steps(const guess& g);
@@ -169,7 +170,7 @@ class beat_tracker {
   void keep_reading(const guess& shown);
   vector<step> find_path(const guess& g) const;
   // where in time the beats of a guess are
-  vector<beat_mark> find_marks(const guess& g) const;
+  vector<beat_mark> find_marks(const vector<step>& path) const;
   double find_time(const guess& g, const vector<beat_mark>& from, double beat) const;
   double find_beat(const guess& g, const vector<beat_mark>& from, double time) const;
 
@@ -214,4 +215,5 @@ class beat_tracker {
   vector<step> steps;
   size_t steps_before = 0;
   vector<beat_mark> marks;  // of the best guess
+  bool marks_stale = false;
 };
