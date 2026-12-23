@@ -103,9 +103,11 @@ void midi::buildMessageMap(const MidiFile& mf) {
       message.push_back(make_pair(event.seconds * UNIT_TPS, static_cast<vector<unsigned char>>(event)));
     }
   }
-  // messages at the same time keep the file's order
-  std::stable_sort(message.begin(), message.end(),
-                   [](const auto& a, const auto& b) { return a.first < b.first; });
+  const auto is_before = [](const auto& a, const auto& b) { return a.first < b.first; };
+  if (!std::ranges::is_sorted(message, is_before)) {
+    // messages at the same time keep the file's order
+    std::ranges::stable_sort(message, is_before);
+  }
 }
 
 int midi::findMeasure(double offset) const {
