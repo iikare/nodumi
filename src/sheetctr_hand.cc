@@ -296,7 +296,14 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
         chord[hand].reach = std::max(chord[hand].reach, find_reach(n));
       }
       const bool strays = chord[hand].reach >= 2 * stray_ledgers;
-      chord[hand].most = 2 * (strays && is_far(ch, hand) ? far_stray_ledgers : stray_ledgers);
+      // a chord with many ledger lines goes there even when the hands are far apart
+      int ledgers = 0;
+      for (const sheetNote* n : chord[hand].notes) {
+        ledgers += find_reach(n) > 0 ? find_ledgers(n, n->stave) : 0;
+      }
+      const int count = chord[hand].notes.size();
+      const bool is_dense = count >= 3 && ledgers > stray_ledgers * count;
+      chord[hand].most = 2 * (strays && !is_dense && is_far(ch, hand) ? far_stray_ledgers : stray_ledgers);
       chord[hand].stray = std::ranges::count_if(
           chord[hand].notes, [&](const sheetNote* n) { return find_reach(n) >= chord[hand].most; });
       hands[hand].push_back(chord[hand]);
