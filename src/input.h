@@ -52,9 +52,10 @@ class midiInput {
   void handle_message();
   void press_key(int key, int velocity);
   void release_key(int key);
+  bool is_late_release(int key) const;
   void release_all();
   void updatePosition();
-  int findNoteIndex(int key);
+  int findNoteIndex(int key) const;
 
   // the measures around the present are set out again each frame until they can't change anymore
   void set_out_measures();
@@ -79,6 +80,7 @@ class midiInput {
   int curPort;
   int noteCount;
   int numOn;
+  int struck_held = -1;    // the last note struck while its key was held
   double event_time = 0;   // when the last message arrived
   double frame_begin = 0;  // time at the start of the frame
   int open_measure = 0;    // the first measure that can still change

@@ -20,6 +20,8 @@ constexpr double chord_time = 0.12 * UNIT_TPS;
 
 // a key pressed twice this close together is one note sent on two channels
 constexpr double double_time = 0.005 * UNIT_TPS;
+// the release of a key struck while still held can come this long after
+constexpr double late_release_time = 0.02 * UNIT_TPS;
 constexpr double min_duration = 0.002 * UNIT_TPS;
 
 }  // namespace
@@ -103,6 +105,7 @@ void midiInput::resetInput(bool keepPort) {
   resting = false;
   noteCount = 0;
   numOn = 0;
+  struck_held = -1;
 
   keys.start();
   key_note = 0;
@@ -194,7 +197,7 @@ void midiInput::handle_message() {
     if (status == 0x90 && msgQueue[2] != 0) {
       press_key(msgQueue[1], msgQueue[2]);
     }
-    else {
+    else if (!is_late_release(msgQueue[1])) {
       release_key(msgQueue[1]);
     }
   }
@@ -218,6 +221,7 @@ void midiInput::press_key(int key, int velocity) {
       return;
     }
     release_key(key);
+    struck_held = noteCount;
   }
 
   end_rest();
@@ -259,6 +263,11 @@ void midiInput::release_key(int key) {
   n.duration = std::max(min_duration, event_time - n.x);
   --numOn;
   notes_changed = true;
+}
+
+bool midiInput::is_late_release(int key) const {
+  const int idx = findNoteIndex(key);
+  return idx >= 0 && idx == struck_held && event_time - noteStream.notes[idx].x < late_release_time;
 }
 
 void midiInput::release_all() {
@@ -544,7 +553,7 @@ void midiInput::set_out_measures() {
   }
 }
 
-int midiInput::findNoteIndex(int key) {
+int midiInput::findNoteIndex(int key) const {
   // a release belongs to the latest press of that key that is still held
   for (int i = noteCount - 1; i >= 0; i--) {
     if (noteStream.notes[i].y == key && noteStream.notes[i].isOn) {
