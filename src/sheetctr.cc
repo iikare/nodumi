@@ -2303,9 +2303,11 @@ void sheetController::place_rests(sheetMeasure& dm) {
       // whole and half rests staying on a line
       const bool upper = part_voice(part) == 0;
       const stem_group& other = cd.groups[find_part(stave, upper ? 1 : 0)];
-      int shift = upper ? (type == NOTE_WHOLE || type == NOTE_HALF ? 2 : 4) : -4;
+      const bool is_block = type == NOTE_WHOLE || type == NOTE_HALF;
+      int shift = upper ? (is_block ? 2 : 4) : -4;
       bool clear = other.empty();
-      const float room = head_half + rest_clearance + (other.staccato ? staccato_room : 0);
+      const float room = head_half + (is_block ? block_rest_clearance : rest_clearance) +
+                         (other.staccato ? staccato_room : 0);
       for (int step = 0; !clear && step < rest_shift_max; ++step) {
         const float y = find_rest_y(type, stave, shift);
         clear = upper ? y + find_rest_extent(type, true) <= findStaveY(other.hi, stave) - room
