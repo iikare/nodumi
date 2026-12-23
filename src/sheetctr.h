@@ -429,6 +429,7 @@ class sheetController {
   static constexpr int voice_cross_gap = 4;      // extra room between the stems of crossing voices
   static constexpr int small_clef_width = 19;
   static constexpr int stray_ledgers = 3;  // ledger lines into the gap that send a note to the other stave
+  static constexpr int far_stray_ledgers = 6;    // or when the other hand is an octave or more away
   static constexpr int absorb_top = 1;           // highest sheetY a low treble part may have to move to the bass
   static constexpr int absorb_gap = 8;           // least distance to the treble notes over it, past an octave
   static constexpr int absorb_near = 4;          // and to those just before or after it

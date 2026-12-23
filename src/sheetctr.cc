@@ -1678,7 +1678,6 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     const int reach = n->stave == STAVE_TREBLE ? 2 - line : line + 2;
     return find_ledgers(n, find_other_stave(n->stave)) < find_ledgers(n, n->stave) ? reach : 0;
   };
-  const auto strays = [&](const sheetNote* n) { return find_reach(n) >= 2 * stray_ledgers; };
 
   // a chord moves with most of its notes unless it is too wide, and the notes of a beat only move when most
   // of them stray or some would meet the other stave
@@ -1687,10 +1686,49 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     int beat;
     int stray;
     int reach;
+    int most;  // steps into the gap that a note can go
   };
   const int beat_len = sheetMeasure::find_beat(dm.measure->currentTime);
   vector<struck> hands[2];
-  for (const auto& c : dm.chords) {
+
+  // whether the other hand's notes closest in time are an octave or more away
+  const auto is_far = [&](unsigned int ch, int hand) {
+    constexpr int octave = 7;
+    int lo = std::numeric_limits<int>::max();
+    int hi = std::numeric_limits<int>::lowest();
+    int nearest = std::numeric_limits<int>::max();
+    int other_lo = lo;
+    int other_hi = hi;
+    const int begin = dm.chords[ch].first;
+    for (const auto& c : dm.chords) {
+      for (const sheetNote* n : c.second) {
+        const int sheet_y = stream.notes[n->oriNote].sheetY;
+        if (find_hand(stream.notes[n->oriNote]) == hand) {
+          lo = c.first == begin ? std::min(lo, sheet_y) : lo;
+          hi = c.first == begin ? std::max(hi, sheet_y) : hi;
+          continue;
+        }
+        const bool during = c.first <= begin && begin < c.first + note_len(n);
+        const int away = during ? 0 : std::abs(c.first - begin);
+        if (away < nearest) {
+          nearest = away;
+          other_lo = sheet_y;
+          other_hi = sheet_y;
+        }
+        else if (away == nearest) {
+          other_lo = std::min(other_lo, sheet_y);
+          other_hi = std::max(other_hi, sheet_y);
+        }
+      }
+    }
+    if (other_hi < other_lo) {
+      return false;
+    }
+    return hand == 0 ? lo - other_hi >= octave : other_lo - hi >= octave;
+  };
+
+  for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
+    const auto& c = dm.chords[ch];
     struck chord[2];
     for (sheetNote* n : c.second) {
       const int hand = find_hand(stream.notes[n->oriNote]);
@@ -1704,11 +1742,14 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
         continue;
       }
       chord[hand].beat = c.first / beat_len;
-      chord[hand].stray = std::ranges::count_if(chord[hand].notes, strays);
       chord[hand].reach = 0;
       for (const sheetNote* n : chord[hand].notes) {
         chord[hand].reach = std::max(chord[hand].reach, find_reach(n));
       }
+      const bool strays = chord[hand].reach >= 2 * stray_ledgers;
+      chord[hand].most = 2 * (strays && is_far(ch, hand) ? far_stray_ledgers : stray_ledgers);
+      chord[hand].stray = std::ranges::count_if(
+          chord[hand].notes, [&](const sheetNote* n) { return find_reach(n) >= chord[hand].most; });
       hands[hand].push_back(chord[hand]);
     }
   }
@@ -1718,13 +1759,13 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     for (unsigned int first = 0, last = 0; first < chords.size(); first = last) {
       int stray = 0;
       int total = 0;
-      int reach = 0;
+      bool meets = false;
       for (last = first; last < chords.size() && chords[last].beat == chords[first].beat; ++last) {
         stray += chords[last].stray;
         total += chords[last].notes.size();
-        reach = std::max(reach, chords[last].reach);
+        meets = meets || chords[last].reach >= chords[last].most + 2;
       }
-      if (stray == 0 || (2 * stray <= total && reach < 2 * stray_ledgers + 2)) {
+      if (stray == 0 || (2 * stray <= total && !meets)) {
         continue;
       }
       for (unsigned int i = first; i < last; ++i) {
@@ -1736,7 +1777,8 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
         const bool splits = high - low > wide;
         for (sheetNote* n : notes) {
           const bool nearer = find_ledgers(n, other) <= find_ledgers(n, n->stave);
-          const bool goes = splits ? strays(n) : 2 * chords[i].stray > count || (2 * stray > total && nearer);
+          const bool goes = splits ? find_reach(n) >= chords[i].most
+                                   : 2 * chords[i].stray > count || (2 * stray > total && nearer);
           n->stave = goes ? other : n->stave;
         }
       }

@@ -15,6 +15,9 @@ namespace {
 // a live hand is guessed at once, then decided for good when the classifier can see this far past the onset
 constexpr double decision_delay = 0.04;
 
+// without the classifier, hands are found again for notes this recent whenever another one arrives
+constexpr double chord_time = 0.12 * UNIT_TPS;
+
 // a key pressed twice this close together is one note sent on two channels
 constexpr double double_time = 0.005 * UNIT_TPS;
 constexpr double min_duration = 0.002 * UNIT_TPS;
@@ -237,13 +240,8 @@ void midiInput::press_key(int key, int velocity) {
   noteStream.notes.push_back(n);
   ++numOn;
 
-  if (use_classifier()) {
-    // the classifier runs at the end of the frame, once every note of a chord has arrived
-    unassigned.push_back(noteCount);
-  }
-  else {
-    add_to_track(noteCount, ctr.option.get(OPTION::TRACK_DIVISION_LIVE) ? findTrack(n, noteStream) : 0);
-  }
+  // hands are found at the end of the frame
+  unassigned.push_back(noteCount);
 
   // update last index only AFTER track splitter
   ++noteCount;
@@ -303,11 +301,18 @@ void midiInput::assign_hands() {
   const vector<int> hands =
       use_classifier() ? classifier->classify_live(noteStream.notes, queries) : vector<int>();
   if (hands.size() != queries.size()) {
-    // without the classifier, new notes fall back to findTrack and earlier ones keep their first guess
+    int first = noteCount;
     for (int idx : unassigned) {
-      add_to_track(idx, ctr.option.get(OPTION::TRACK_DIVISION_LIVE)
-                            ? findTrack(noteStream.notes[idx], noteStream)
-                            : 0);
+      add_to_track(idx, 0);
+      first = std::min(first, idx);
+    }
+    if (!unassigned.empty() && ctr.option.get(OPTION::TRACK_DIVISION_LIVE)) {
+      while (first > open_note && ctr.livePlayOffset - noteStream.notes[first - 1].x < chord_time) {
+        --first;
+      }
+      for (int idx = first; idx < noteCount; ++idx) {
+        move_to_track(idx, findTrack(noteStream.notes[idx], noteStream));
+      }
     }
     unassigned.clear();
     undecided.clear();
