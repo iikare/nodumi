@@ -115,6 +115,15 @@ class sheetController {
     bool keeps_length = false;  // lasts as long as played, even with the time of another note
   };
 
+  // notes changing quickly between two keys, written as the lower one
+  struct trill {
+    vector<int> notes;
+    int main;
+    int upper;
+    int end;   // in ticks
+    int next;  // the note it ends on, or -1
+  };
+
   // a stretch of a note to write in one measure
   struct written_note {
     int note;
@@ -125,6 +134,7 @@ class sheetController {
     bool tie_in;
     bool tie_out;
     int ring_end = 0;
+    int trill = -1;
   };
 
   struct head_box {
@@ -255,6 +265,8 @@ class sheetController {
   int find_next_struck(int idx) const;
   int find_prev_struck(int idx) const;
   int find_grace_main(int idx) const;
+  vector<int> follow_trill(const vector<int>& order, int first, int second, double longest) const;
+  vector<trill> find_trills(const measureController& measure) const;
   void build_display_notes(measureController& measure);
   void assign_staves_by_pitch(sheetMeasure& dm) const;
   void assign_staves_by_hand(sheetMeasure& dm) const;
@@ -310,6 +322,7 @@ class sheetController {
   int find_grace_width(const sheetNote* g);
   void draw_graces(const sheetMeasure& dm, int ch, bool glyphs);
   void draw_arpeggios(const sheetMeasure& dm, int ch);
+  void draw_trills(const sheetMeasure& dm, int ch);
   void add_octave_span(const sheetMeasure& dm, int stave, int& open, int measure_end);
   void draw_octave_line(const octave_span& span);
 
@@ -466,6 +479,10 @@ class sheetController {
   static constexpr double grace_max_lead = 0.25 * UNIT_TPS;   // most time from a grace note to the next
   static constexpr int grace_max_count = 3;    // longer runs of short notes are written out
   static constexpr int grace_main_ratio = 3;   // the note led into lasts at least this many times as long
+  static constexpr double trill_min_time = 0.03 * UNIT_TPS;   // usually between two notes of a trill
+  static constexpr double trill_max_time = 0.115 * UNIT_TPS;  // and at most
+  static constexpr double trill_max_units = 2.8;              // and in 64ths
+  static constexpr int trill_min_count = 5;
   static constexpr int grace_size = 102;       // font size of grace notes, about two thirds of the rest
   static constexpr int grace_gap = 2;          // after each grace note
   static constexpr int grace_acc_gap = 1;      // between a grace note and its accidental
@@ -501,6 +518,8 @@ class sheetController {
   static constexpr float octave_hook_window = 24.0f;  // chords this near the end of a line limit its hook
   static constexpr float octave_room = octave_text_height + octave_pad;  // kept free at the sheet's edge under a line
   static constexpr float octave_tie_room = octave_text_height / 2 + 3.0f;  // by ties, which only meet its dashes
+  static constexpr float trill_pad = 4.0f;  // between a note and its trill sign
+  static constexpr int trill_acc_gap = 2;
   static constexpr int tuplet_size = 118;                                  // font size of tuplet numbers
   static constexpr float tuplet_text_height = 10.6f;
   static constexpr float tuplet_pad = 3.0f;  // between a tuplet's notes and its number or bracket

@@ -1496,6 +1496,7 @@ void sheetController::write_note(measureController& measure, const written_note&
     piece.sheet_y = stream.notes[w.note].sheetY;
     piece.arpeggio = first && !w.tie_in ? w.arpeggio : -1;
     piece.grace_of = -1;
+    piece.trill = first && !w.tie_in ? w.trill : -1;
     piece.units = units;
     piece.ring_end = w.ring_end;
     piece.tuplet = tuplet;
@@ -1555,6 +1556,78 @@ int sheetController::round_end(const measureController& measure, const vector<no
   return rounded;
 }
 
+vector<int> sheetController::follow_trill(const vector<int>& order, int first, int second,
+                                          double longest) const {
+  // the notes that go on changing between the keys of two of a hand
+  const auto& notes = ctr.getStream().notes;
+  vector<int> run = {order[first], order[second]};
+  for (int i = second + 1; i < static_cast<int>(order.size()); ++i) {
+    const note& n = notes[order[i]];
+    if (n.x - notes[run.back()].x > longest) {
+      break;
+    }
+    if (n.y == notes[run[run.size() - 2]].y) {
+      run.push_back(order[i]);
+    }
+  }
+  return run;
+}
+
+vector<sheetController::trill> sheetController::find_trills(const measureController& measure) const {
+  constexpr int widest = 2;  // semitones
+  constexpr double uneven = 1.5;
+  constexpr double held_ratio = 2.5;  // over the usual time between notes, for the one a trill ends on
+  vector<trill> trills;
+  if (!is_played()) {
+    return trills;
+  }
+  const midi& stream = ctr.getStream();
+  const auto& notes = stream.notes;
+  const double usual = std::min(trill_max_time, trill_max_units * find_64th_time(stream, measure));
+  vector<int> order;
+  for (int hand = STAVE_TREBLE; hand <= STAVE_BASS; ++hand) {
+    order.clear();
+    std::ranges::copy_if(measure.notes, std::back_inserter(order),
+                         [&](int idx) { return find_hand(notes[idx]) == hand; });
+    std::ranges::stable_sort(order, {}, [&](int idx) { return notes[idx].x; });
+    const int count = order.size();
+    for (int first = 0; first + trill_min_count <= count; ++first) {
+      const note& from = notes[order[first]];
+      vector<int> run;
+      for (int k = first + 1; k < count && notes[order[k]].x - from.x <= uneven * usual; ++k) {
+        const int step = std::abs(notes[order[k]].y - from.y);
+        if (step == 0 || step > widest || notes[order[k]].x - from.x <= grace_min_lead) {
+          continue;
+        }
+        vector<int> found = follow_trill(order, first, k, uneven * usual);
+        if (found.size() > run.size()) {
+          run = std::move(found);
+        }
+      }
+      if (run.size() < trill_min_count) {
+        continue;
+      }
+      const double pace = (notes[run.back()].x - from.x) / (run.size() - 1);
+      const auto held = std::ranges::find_if(run, [&](int idx) {
+        return notes[idx].duration > held_ratio * pace ||
+               std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end();
+      });
+      const int next = held == run.end() ? -1 : *held;
+      run.erase(held, run.end());
+      if (pace < trill_min_time || pace > usual || run.size() + (next >= 0) < trill_min_count) {
+        continue;
+      }
+      const note& last = notes[run.back()];
+      const int end = next >= 0 ? notes[next].tick : last.tick + last.written_ticks;
+      const bool starts_low = from.y < notes[run[1]].y;
+      const int last_place = std::ranges::find(order, run.back()) - order.begin();
+      trills.push_back({run, run[starts_low ? 0 : 1], run[starts_low ? 1 : 0], end, next});
+      first = last_place;
+    }
+  }
+  return trills;
+}
+
 void sheetController::build_display_notes(measureController& measure) {
   const midi& stream = ctr.getStream();
   const int bar_begin = count_64ths(stream, measure.getTick());
@@ -1567,7 +1640,23 @@ void sheetController::build_display_notes(measureController& measure) {
   const int index = measure.notes.empty() ? -1 : stream.notes[measure.notes.front()].measure;
   vector<pair<int, int>> graces;  // grace note and the note it leads into
   vector<note_onset> onsets;
+  const auto find_in = [](const vector<trill>& all, int idx) {
+    return std::ranges::find_if(
+        all, [&](const trill& t) { return std::ranges::find(t.notes, idx) != t.notes.end(); });
+  };
+  const vector<trill> trills = find_trills(measure);
+  const auto find_trill = [&](int idx) { return find_in(trills, idx); };
   for (int idx : measure.notes) {
+    const auto trilled = find_trill(idx);
+    if (trilled != trills.end()) {
+      // a trill can start on its upper note
+      if (idx == trilled->main) {
+        const int lead = trilled->notes.front();
+        onsets.push_back(
+            {idx, find_note_begin(stream, measure, stream.notes[lead]) * unit_64th, lead == idx ? -1 : lead});
+      }
+      continue;
+    }
     const int main = find_grace_main(idx);
     const int ahead = main >= 0 ? stream.notes[main].measure - index : -1;
     if (ahead < 0 || ahead > 1) {
@@ -1579,7 +1668,11 @@ void sheetController::build_display_notes(measureController& measure) {
   }
   if (index > 0) {
     const measureController& before = stream.measureMap[index - 1];
+    const vector<trill> trills_before = find_trills(before);
     for (int idx : before.notes) {
+      if (find_in(trills_before, idx) != trills_before.end()) {
+        continue;
+      }
       const int main = find_grace_main(idx);
       const bool leads_here = main >= 0 && stream.notes[main].measure == index;
       // a live note left out of the measure before stays a grace note when the one it leads into turns out
@@ -1686,14 +1779,15 @@ void sheetController::build_display_notes(measureController& measure) {
     const bool tie_out = std::ranges::find(measure.tie_out_notes, idx) != measure.tie_out_notes.end();
     int end = len;
     const int ring_end = find_ring_end(src, begin, tie_in);
+    const auto trilled = tie_in ? trills.end() : find_trill(idx);
+    const int last_tick = trilled != trills.end() ? trilled->end : src.tick + src.written_ticks;
     if (!tie_out) {
       // the notes of a chord last as if struck with its first, and one continued from another measure until
       // it ends
       const int from = o.lead >= 0 && !o.keeps_length ? stream.notes[o.lead].tick : src.tick;
-      const double played = to_64ths(stream, src.tick + src.written_ticks - from);
-      double real_end = tie_in
-                            ? to_64ths(stream, src.tick + src.written_ticks - measure.getTick()) * unit_64th
-                            : begin + played * unit_64th;
+      const double played = to_64ths(stream, last_tick - from);
+      double real_end =
+          tie_in ? to_64ths(stream, last_tick - measure.getTick()) * unit_64th : begin + played * unit_64th;
       end = tie_in ? (find_note_end(stream, src) - bar_begin) * unit_64th
                    : begin + find_value_count(played) * unit_64th;
       if (ring_end > end) {
@@ -1707,6 +1801,10 @@ void sheetController::build_display_notes(measureController& measure) {
       if (is_played()) {
         end = std::min(len, round_end(measure, onsets, hand, begin, end, real_end));
       }
+    }
+    if (trilled != trills.end() && trilled->next >= 0) {
+      const auto next = std::ranges::find(onsets, trilled->next, &note_onset::note);
+      end = next != onsets.end() && next->begin > begin ? next->begin : end;
     }
     // a key played again well before a note's rounded end cuts that note short, on the sixteenth grid if it can
     const int restrike = find_restrike(idx, begin);
@@ -1725,7 +1823,8 @@ void sheetController::build_display_notes(measureController& measure) {
     if (begin < clef_begin[hand]) {
       end = std::min(end, clef_begin[hand]);
     }
-    write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out, ring_end});
+    write_note(measure, {idx, hand, begin, end, o.arpeggio, tie_in, tie_out, ring_end,
+                         trilled != trills.end() ? trilled->upper : -1});
   };
 
   for (const auto& o : onsets) {
@@ -1755,6 +1854,7 @@ void sheetController::build_display_notes(measureController& measure) {
     piece.sheet_y = stream.notes[grace].sheetY;
     piece.arpeggio = -1;
     piece.grace_of = main;
+    piece.trill = -1;
     piece.units = note_units[piece.display_type];
     piece.tuplet = -1;
     measure.displayNotes.push_back(piece);
@@ -3984,6 +4084,9 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
   for (const tuplet_mark& mark : dm.tuplet_marks) {
     draw_tuplet_mark(dm, mark);
   }
+  for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
+    draw_trills(dm, ch);
+  }
 
   const int head = getSymbolWidth(SYM_HEAD_STD);
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
@@ -4558,6 +4661,58 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
     if (stave == STAVE_TREBLE) {
       chord_top[ch] = std::min(chord_top[ch], top);
       add_obstacle(left, x, top, bottom);
+    }
+    else {
+      chord_bottom[ch] = std::max(chord_bottom[ch], bottom);
+    }
+  }
+}
+
+void sheetController::draw_trills(const sheetMeasure& dm, int ch) {
+  const midi& stream = ctr.getStream();
+  for (const sheetNote* n : dm.chords[ch].second) {
+    if (n->trill < 0 || !n->visible || n->out_of_bounds) {
+      continue;
+    }
+    // over the stave, or under it for a lower voice
+    const glyph& sign = ctr.getFont("LELAND", fSize).get_glyph(SYM_TRILL);
+    const bool up = n->voice == 0;
+    const int top_line = n->stave == STAVE_TREBLE ? 10 : -2;
+    const int bottom_line = n->stave == STAVE_TREBLE ? 2 : -10;
+    float edge = findStaveY(up ? top_line : bottom_line, n->stave);
+    for (int voice = 0; voice < 2; ++voice) {
+      const int part = find_part(n->stave, voice);
+      if (!dm.s_chordData[ch].groups[part].empty()) {
+        const reach& ink = part_reach[ch][part];
+        edge = up ? std::min(edge, ink.top) : std::max(edge, ink.bottom);
+      }
+    }
+    if (n->stave == STAVE_TREBLE && up) {
+      edge = std::min(edge, chord_top[ch]);
+    }
+    else if (n->stave == STAVE_BASS && !up) {
+      edge = std::max(edge, chord_bottom[ch]);
+    }
+    const float highest = find_sheet_top();
+    const float lowest = find_sheet_bottom() - sign.height;
+    const float top = std::clamp(up ? edge - trill_pad - sign.height : edge + trill_pad, highest, lowest);
+    const float bottom = top + sign.height;
+    const float x = std::round(chord_x[ch] + (head_width_exact - sign.width) / 2);
+    drawSymbol(SYM_TRILL, fSize, x - sign.offset_x, std::round(top) - sign.offset_y, ctr.bgSheetNote);
+
+    // the upper note shows an accidental that isn't in the key
+    float right = x + sign.width;
+    const note& upper = stream.notes[n->trill];
+    if (find_key_accidental(dm.measure->currentKey, upper.sheetY) != upper.accType) {
+      const int acc = getAccType(upper.accType == ACC_NONE ? ACC_NATURAL : upper.accType);
+      const glyph& mark = ctr.getFont("LELAND", grace_size).get_glyph(acc);
+      drawSymbol(acc, grace_size, right + trill_acc_gap - mark.offset_x,
+                 std::round(top + (sign.height - mark.height) / 2.0f) - mark.offset_y, ctr.bgSheetNote);
+      right += trill_acc_gap + mark.width;
+    }
+    if (n->stave == STAVE_TREBLE) {
+      chord_top[ch] = std::min(chord_top[ch], top);
+      add_obstacle(x, right, top, bottom);
     }
     else {
       chord_bottom[ch] = std::max(chord_bottom[ch], bottom);
