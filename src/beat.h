@@ -26,8 +26,9 @@ struct beat_options {
   double uneven_start = 3;   // and for the first two that far apart
   double recount = 1;        // for other beats than those kept
   double skip = 6.7;         // an onset kept off the grid
+  double apart = 0.1;        // seconds after the one before from which that counts in full
   double skip_note = 1.5;    // and each further note struck with it
-  double accent_note = 0.7;  // for each further note of a chord off the beat
+  double accent_note = 0.55;  // for each further note of a chord off the beat
   double accent_low = 1.2;   // and for a low note there
   double pause = 6;          // time standing still before a beat
   double jitter = 0.018;     // seconds
@@ -137,6 +138,8 @@ class beat_tracker {
 
   static int find_level(int pos);
   bool is_finer(int pos) const;
+  // whether a note right before the last chord is next to one of it, as a grace note is
+  bool is_led_into() const;
   double find_off_cost(int from, int to) const;
   double find_tempo_cost(double period) const;
   double find_loose_share(const guess& g) const;

@@ -376,6 +376,20 @@ double beat_tracker::find_threes() const {
   return three < 0 || two < 0 ? 0 : std::clamp(2 * (three - two), -1.0, 1.0);
 }
 
+bool beat_tracker::is_led_into() const {
+  constexpr int widest = 4;  // semitones
+  const size_t count = std::min(recent_count, recent.size());
+  for (size_t i = 0; i < count; ++i) {
+    for (size_t j = 0; j < count; ++j) {
+      const bool leads = recent[i].time < chord_time && chord_time - recent[i].time <= opt.apart;
+      if (leads && recent[j].time >= chord_time && std::abs(recent[i].pitch - recent[j].pitch) <= widest) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 bool beat_tracker::is_finer(int pos) const {
   constexpr std::array<int, 6> lengths = {16, 8, 4, 8, 2, 4};  // 64ths, without the tuplet
   return lengths[find_level(pos)] < grid;
@@ -594,7 +608,11 @@ void beat_tracker::find_steps(const guess& g) {
 
   // kept off the grid, as in a rolled chord or an ornament
   guess skipped = g;
-  skipped.cost += opt.skip + opt.skip_note * (chord_size - 1) + tempo_cost;
+  // one soon after another can be of a chord struck loosely
+  const double apart =
+      is_led_into() || chords.size() < 2 ? opt.apart : chord_time - chords[chords.size() - 2].time;
+  const double share = std::clamp((apart - opt.chord) / (opt.apart - opt.chord), 0.0, 1.0);
+  skipped.cost += share * (opt.skip + opt.skip_note * (chord_size - 1)) + tempo_cost;
   add_guess(skipped, off_grid);
 
   constexpr double farthest = 3.5;  // deviations from when a position is expected
