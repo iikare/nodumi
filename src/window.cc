@@ -317,7 +317,7 @@ void window_controller::handle_event(const SDL_Event& event) {
       break;
     case SDL_EVENT_TEXT_INPUT: {
       // some shortcuts also arrive as text
-      if ((SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_LALT)) != 0) {
+      if ((SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0) {
         break;
       }
       const char* text = event.text.text;

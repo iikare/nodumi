@@ -2,8 +2,10 @@
 
 #include <algorithm>
 
+#include "build_target.h"
 #include "enum.h"
 #include "misc.h"
+#include "wrap.h"
 
 void menuController::registerMenu(menu& newMenu) {
   if (newMenu.type == TYPE_MAIN) {
@@ -23,6 +25,87 @@ void menuController::hide() {
   for (unsigned int i = 0; i < menuSet.size(); i++) {
     menuSet[i]->render = false;
   }
+}
+
+menu* menuController::find_open() const {
+  for (menu* m : menuSet) {
+    if (m->render && any_of(m->type, TYPE_MAIN, TYPE_SUB) && !m->childOpen()) {
+      return m;
+    }
+  }
+  return nullptr;
+}
+
+bool menuController::takes_digits() const {
+  // a held key repeats as text after its pick closed the menu
+  if (pick_key != SDL_SCANCODE_UNKNOWN) {
+    return true;
+  }
+  return find_open() != nullptr && !ctr.dialog.get_status(DIALOG::PREFERENCES) && !ctr.buffer.takes_digits();
+}
+
+bool menuController::process_keys() {
+  if (!isKeyDown(pick_key)) {
+    pick_key = SDL_SCANCODE_UNKNOWN;
+  }
+
+  constexpr int key_count = 10;  // 1 to 9, then 0
+  int number = 0;
+  int key = SDL_SCANCODE_UNKNOWN;
+  for (int i = 0; i < key_count; ++i) {
+    for (int code : {SDL_SCANCODE_1 + i, SDL_SCANCODE_KP_1 + i}) {
+      if (isKeyPressed(code)) {
+        number = i + 1;
+        key = code;
+      }
+    }
+  }
+  const SDL_Keymod mods = SDL_GetModState();
+  if (number == 0 || (mods & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_GUI | SDL_KMOD_MODE)) != 0) {
+    return false;
+  }
+
+  menu* target = nullptr;
+  int item = 0;
+  if ((mods & SDL_KMOD_ALT) != 0) {
+    for (menu* m : menuSet) {
+      number -= m->type == TYPE_MAIN ? 1 : 0;
+      if (number == 0) {
+        target = m;
+        break;
+      }
+    }
+  }
+  else if (takes_digits()) {
+    target = find_open();
+    // the first item of a main menu is its title
+    item = target && target->type == TYPE_MAIN ? number : number - 1;
+  }
+  if (!target || item >= target->getSize()) {
+    return false;
+  }
+  pick_menu = target;
+  pick_item = item;
+  pick_key = key;
+  return true;
+}
+
+bool menuController::apply_pick() {
+  if (!pick_menu) {
+    return false;
+  }
+  for (menu* m : menuSet) {
+    m->activeElement = m == pick_menu ? pick_item : MENU_INACTIVE;
+  }
+  return true;
+}
+
+void menuController::finish_pick() {
+  const bool title = pick_menu->type == TYPE_MAIN && pick_item == 0;
+  if (!title && !pick_menu->childOpen()) {
+    hide();
+  }
+  pick_menu = nullptr;
 }
 
 void menuController::updateMouse() {

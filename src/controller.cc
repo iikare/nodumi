@@ -284,6 +284,12 @@ controller::process(ACTION action) {
     return action;
   }
 
+  if (menu.process_keys()) {
+    // earlier digits would mix with keys meant for the menu
+    buffer.clear();
+    return ACTION::NONE;
+  }
+
   // process key buffer
   auto buf_action = buffer.process();
   if (buf_action != ACTION::NONE) {

@@ -5,6 +5,7 @@
 #include "build_target.h"
 #include "log.h"
 #include "menu.h"
+#include "window.h"
 
 using std::vector;
 
@@ -20,6 +21,14 @@ class menuController {
   void render();
   void hide();
 
+  // number keys pick an item of the open menu, and with alt open a menu
+  bool process_keys();
+  // whether typed digits belong to a menu
+  bool takes_digits() const;
+  // makes a picked item the active one of all menus, as if clicked
+  bool apply_pick();
+  // closes the menus unless the picked item opened one
+  void finish_pick();
 
   bool mouseOnMenu();
   // whether the pointer is on a menu title or item
@@ -31,7 +40,14 @@ class menuController {
   int getOffset() { return mainMenuOffset; }
 
  private:
+  // innermost open menu of the menu bar
+  menu* find_open() const;
+
   int mainMenuOffset;
   bool mouseMenu;
   vector<menu*> menuSet;
+
+  menu* pick_menu = nullptr;
+  int pick_item = 0;
+  int pick_key = SDL_SCANCODE_UNKNOWN;  // until let go
 };

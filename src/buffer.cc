@@ -23,7 +23,12 @@ ACTION bufferController::process() {
     }
     while (key) {
       // logQ("f",static_cast<char>(key));
-      if (key >= '0' && key <= '9' && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
+      const bool digit = key >= '0' && key <= '9';
+      if (digit && ctr.menu.takes_digits()) {
+        key = ctr.window.next_char();
+        continue;
+      }
+      if (digit && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
         ctr.dialog.show_page(key - '0');
       }
       else if (key != ' ' || entry_in_progress()) {

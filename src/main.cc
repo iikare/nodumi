@@ -1528,9 +1528,10 @@ int main(int argc, char* argv[]) {
     }
     action = ACTION::NONE;
 
-    // mouse button handling
-    if (ctr.window.is_button_pressed(SDL_BUTTON_LEFT)) {
-      if (on_fullscreen) {
+    // mouse button handling, where a menu item picked with a key counts as clicked
+    const bool picked = ctr.menu.apply_pick();
+    if (picked || ctr.window.is_button_pressed(SDL_BUTTON_LEFT)) {
+      if (on_fullscreen && !picked) {
         action = ACTION::FULLSCREEN;
       }
       switch (fileMenu.getActiveElement()) {
@@ -2000,19 +2001,23 @@ int main(int argc, char* argv[]) {
           }
           break;
       }
-      if (!hoverType.contains(HOVER_DIALOG) &&
+      if (picked) {
+        ctr.menu.finish_pick();
+      }
+      if ((picked || !hoverType.contains(HOVER_DIALOG)) &&
           !any_of(action, ACTION::PREFERENCES, ACTION::FILE_INFO, ACTION::INFO)) {
         ctr.dialog.clear_status();
       }
 
-      if (!hoverType.contains(HOVER_NOW, HOVER_NOTE, HOVER_MEASURE, HOVER_MENU, HOVER_SHEET, HOVER_DIALOG) &&
+      if (!picked &&
+          !hoverType.contains(HOVER_NOW, HOVER_NOTE, HOVER_MEASURE, HOVER_MENU, HOVER_SHEET, HOVER_DIALOG) &&
           !hoverType.containsLastFrame(HOVER_MENU, HOVER_MEASURE)) {
         if (hoverType.contains(HOVER_IMAGE)) {
           ctr.image.updateBasePosition();
         }
       }
 
-      if (ctr.dialog.get_status(DIALOG::PREFERENCES)) {
+      if (!picked && ctr.dialog.get_status(DIALOG::PREFERENCES)) {
         ctr.dialog.process();
       }
     }
