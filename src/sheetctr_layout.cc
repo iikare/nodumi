@@ -126,8 +126,10 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   std::array<std::array<int, line_count>, 2> earlier;
   earlier[STAVE_TREBLE].fill(acc_unset);
   earlier[STAVE_BASS].fill(acc_unset);
-  for (const altered_line& a : prev ? prev->altered : vector<altered_line>()) {
-    earlier[a.stave][a.line] = a.acc;
+  if (prev) {
+    for (const altered_line& a : prev->altered) {
+      earlier[a.stave][a.line] = a.acc;
+    }
   }
 
   // tied continuations keep the accidental shown on their first piece, and grace notes come before their
