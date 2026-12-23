@@ -18,8 +18,8 @@ constexpr double decision_delay = 0.04;
 // without the classifier, hands are found again for notes this recent whenever another one arrives
 constexpr double chord_time = 0.12 * UNIT_TPS;
 
-// a key pressed twice this close together is one note sent on two channels
-constexpr double double_time = 0.005 * UNIT_TPS;
+// a key pressed twice this close together with no release in between is one note sent on two channels
+constexpr double double_time = 0.05 * UNIT_TPS;
 // the release of a key struck while still held can come this long after
 constexpr double late_release_time = 0.02 * UNIT_TPS;
 constexpr double min_duration = 0.002 * UNIT_TPS;
