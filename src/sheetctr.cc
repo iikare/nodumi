@@ -1948,21 +1948,74 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     }
   }
 
-  constexpr int wide = 10;  // steps
-  for (auto& chords : hands) {
-    for (unsigned int first = 0, last = 0; first < chords.size(); first = last) {
-      int stray = 0;
-      int total = 0;
-      bool meets = false;
-      for (last = first; last < chords.size() && chords[last].beat == chords[first].beat; ++last) {
-        stray += chords[last].stray;
-        total += chords[last].notes.size();
-        meets = meets || chords[last].reach >= chords[last].most + 2;
+  // whether a hand played its last notes of the measure before on the other stave
+  const auto ended_away = [&](int hand) {
+    const int before = dm.measure->getNumber() - 2;
+    if (before < 0 || before >= static_cast<int>(stream.measureMap.size())) {
+      return false;
+    }
+    int latest = -1;
+    bool away = false;
+    for (const sheetNote& n : stream.measureMap[before].displayNotes) {
+      if (!n.tie_in && n.displayBegin >= latest && find_hand(stream.notes[n.oriNote]) == hand) {
+        latest = n.displayBegin;
+        away = n.stave != (hand == 0 ? STAVE_TREBLE : STAVE_BASS);
       }
-      if (stray == 0 || (2 * stray <= total && !meets)) {
+    }
+    return away;
+  };
+
+  constexpr int wide = 10;  // steps
+  struct beat_run {
+    unsigned int first;
+    unsigned int last;
+    int stray = 0;
+    int total = 0;
+    int nearer = 0;     // notes that the other stave is nearer to
+    bool deep = false;  // whether most notes only stay as the hands are far apart
+    bool moves = false;
+  };
+  for (auto& chords : hands) {
+    vector<beat_run> beats;
+    for (unsigned int first = 0, last = 0; first < chords.size(); first = last) {
+      beat_run b = {first, first};
+      bool meets = false;
+      int deep = 0;
+      for (last = first; last < chords.size() && chords[last].beat == chords[first].beat; ++last) {
+        b.stray += chords[last].stray;
+        b.total += chords[last].notes.size();
+        meets = meets || chords[last].reach >= chords[last].most + 2;
+        for (const sheetNote* n : chords[last].notes) {
+          const int reach = find_reach(n);
+          b.nearer += reach > 0;
+          deep += reach >= 2 * stray_ledgers;
+        }
+      }
+      b.last = last;
+      b.deep = 2 * deep > b.total;
+      b.moves = b.stray > 0 && (2 * b.stray > b.total || meets);
+      beats.push_back(b);
+    }
+
+    // a hand stays on the other stave for as long as that is nearer, and goes there a beat early when it can
+    const int count = beats.size();
+    bool away = ended_away(&chords == &hands[0] ? 0 : 1);
+    for (beat_run& b : beats) {
+      b.moves = b.moves || (away && (b.deep || b.nearer == b.total));
+      away = b.moves;
+    }
+    for (int i = count - 2; i >= 0; --i) {
+      const bool first = i == 0 || beats[i - 1].moves;
+      beats[i].moves = beats[i].moves || (beats[i + 1].moves &&
+                                          (beats[i].deep || (first && beats[i].nearer == beats[i].total)));
+    }
+
+    for (const beat_run& b : beats) {
+      if (!b.moves) {
         continue;
       }
-      for (unsigned int i = first; i < last; ++i) {
+      const bool whole = b.stray == 0;
+      for (unsigned int i = b.first; i < b.last; ++i) {
         auto& notes = chords[i].notes;
         const int low = stream.notes[notes.front()->oriNote].sheetY;
         const int high = stream.notes[notes.back()->oriNote].sheetY;
@@ -1971,8 +2024,9 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
         const bool splits = high - low > wide;
         for (sheetNote* n : notes) {
           const bool nearer = find_ledgers(n, other) <= find_ledgers(n, n->stave);
-          const bool goes = splits ? find_reach(n) >= chords[i].most
-                                   : 2 * chords[i].stray > count || (2 * stray > total && nearer);
+          const bool goes = splits
+                                ? find_reach(n) >= (whole ? 2 * stray_ledgers : chords[i].most)
+                                : 2 * chords[i].stray > count || ((whole || 2 * b.stray > b.total) && nearer);
           n->stave = goes ? other : n->stave;
         }
       }
