@@ -398,14 +398,15 @@ int sheetController::find_octave_y(int sheet_y, int stave, int octave) const {
 void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector<int>& state) const {
   // each chord goes under an 8va, 15ma, or 8vb line or none, whichever needs fewest ledger lines over the
   // measure, where starting or stopping a line and moving each note cost a little, so lines cover passages
-  // far off the stave, notes pushed far past the other side cost a lot, and a line never starts or stops
-  // while a tied note sounds
+  // far off the stave, notes pushed far past the other side cost a lot, and a line hardly ever starts or
+  // stops while a tied note sounds
   const midi& stream = ctr.getStream();
   const int count = dm.chords.size();
   using octave_costs = std::array<float, octave_most + 1>;
   const int most = stave == STAVE_TREBLE ? octave_most : 1;
   vector<octave_costs> cost(count, octave_costs{});
   vector<bool> locked(count, false);  // no change before this chord, which for the first is at the barline
+  vector<bool> tied(count, false);    // a tied note sounds there
 
   // a stave gathering more parts than two hands, as in an orchestral file, only gets busier with lines coming and
   // going
@@ -430,11 +431,11 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       if (n->stave != stave) {
         continue;
       }
-      locked[ch] = locked[ch] || n->tie_in;
+      tied[ch] = tied[ch] || n->tie_in;
       if (n->tie_out) {
         // up to the next piece of the note, or the end of the measure
         for (int k = ch + 1; k < count; ++k) {
-          locked[k] = true;
+          tied[k] = true;
           if (std::ranges::find(dm.chords[k].second, n->oriNote, &sheetNote::oriNote) !=
               dm.chords[k].second.end()) {
             break;
@@ -446,10 +447,14 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       if (i > 0 && c[i - 1]->stave == stave && find_line(*dm.measure, c[i - 1], stave) == sheet_y) {
         continue;
       }
-      cost[ch][0] += find_ledger_cost(sheet_y, stave);
+      const auto find_cost = [&](int y) {
+        const bool hidden = y > getStaveRenderLimit().first || y < getStaveRenderLimit().second;
+        return find_ledger_cost(y, stave) + (hidden && crowded == 0 ? octave_hidden_cost : 0);
+      };
+      cost[ch][0] += find_cost(sheet_y);
       for (int octaves = 1; octaves <= most; ++octaves) {
         const int moved = find_octave_y(sheet_y, stave, octaves);
-        const int after = find_ledger_cost(moved, stave);
+        const float after = find_cost(moved);
         const bool other_side = stave == STAVE_TREBLE ? moved < 2 : moved > -2;
         cost[ch][octaves] += after + octave_note_cost[octaves] + crowded +
                              (other_side && after > octave_far_side ? octave_far_cost : 0);
@@ -488,10 +493,11 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
       came[ch][s] = s;
       for (int p = 0; p <= most; ++p) {
         const float before = ch == 0 ? (p == prev ? 0.0f : never) : best[ch - 1][p];
+        const float held = tied[ch] ? octave_held_cost : 0;
         const float change = p == s       ? 0.0f
                              : locked[ch] ? never
-                             : s > 0      ? octave_start_cost
-                                          : octave_stop_cost;
+                             : s > 0      ? octave_start_cost + held
+                                          : octave_stop_cost + held;
         const float total = before + change + cost[ch][s];
         if (total < best[ch][s] - 0.001f || (p == s && total < best[ch][s] + 0.001f)) {
           best[ch][s] = total;
@@ -1965,30 +1971,34 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     assign_staves_by_pitch(dm);
   }
 
+  // the piece that a tied one goes on from, or the first when that is in another measure
+  const auto find_earlier = [&](unsigned int ch, const sheetNote* n) -> const sheetNote* {
+    const note& src = stream.notes[n->oriNote];
+    for (int earlier = static_cast<int>(ch) - 1; earlier >= 0; --earlier) {
+      for (const sheetNote* m : dm.chords[earlier].second) {
+        if (m->oriNote == n->oriNote) {
+          return m;
+        }
+      }
+    }
+    if (src.measure >= 0 && src.measure < static_cast<int>(stream.measureMap.size()) &&
+        &stream.measureMap[src.measure] != &measure) {
+      for (const sheetNote& m : stream.measureMap[src.measure].displayNotes) {
+        if (m.oriNote == n->oriNote && !m.tie_in) {
+          return &m;
+        }
+      }
+    }
+    return nullptr;
+  };
+
   // a tie never switches staves, so a continued note stays where it started
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
     for (sheetNote* n : dm.chords[ch].second) {
-      const note& src = stream.notes[n->oriNote];
       if (!n->tie_in) {
         continue;
       }
-
-      const sheetNote* prev = nullptr;
-      for (int earlier = static_cast<int>(ch) - 1; earlier >= 0 && !prev; --earlier) {
-        for (const sheetNote* m : dm.chords[earlier].second) {
-          if (m->oriNote == n->oriNote) {
-            prev = m;
-          }
-        }
-      }
-      if (!prev && src.measure >= 0 && src.measure < static_cast<int>(stream.measureMap.size()) &&
-          &stream.measureMap[src.measure] != &measure) {
-        for (const sheetNote& m : stream.measureMap[src.measure].displayNotes) {
-          if (m.oriNote == n->oriNote && !m.tie_in) {
-            prev = &m;
-          }
-        }
-      }
+      const sheetNote* prev = find_earlier(ch, n);
       if (prev && prev->stave != STAVE_NONE) {
         n->stave = prev->stave;
       }
@@ -2033,7 +2043,8 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     find_octaves(dm, stave, prev ? prev->octave_out[stave] : 0, octave[stave]);
   }
   auto place = [&](sheetNote* n, int ch) {
-    n->octaves = ch >= 0 ? octave[n->stave][ch] : 0;
+    const sheetNote* earlier = n->tie_in && ch >= 0 ? find_earlier(ch, n) : nullptr;
+    n->octaves = earlier ? earlier->octaves : ch >= 0 ? octave[n->stave][ch] : 0;
     n->sheet_y = find_octave_y(find_line(measure, n, n->stave), n->stave, n->octaves);
     n->out_of_bounds = n->sheet_y > getStaveRenderLimit().first || n->sheet_y < getStaveRenderLimit().second;
   };
@@ -3587,10 +3598,14 @@ float sheetController::find_playhead_x() {
 int sheetController::find_first_octaves(const sheetMeasure& dm, int stave) const {
   // how far a line moves the first notes of the stave
   for (const auto& c : dm.chords) {
+    const sheetNote* first = nullptr;
     for (const sheetNote* n : c.second) {
-      if (n->stave == stave) {
-        return n->octaves;
+      if (n->stave == stave && (!first || !n->tie_in)) {
+        first = n;
       }
+    }
+    if (first) {
+      return first->octaves;
     }
   }
   return 0;
@@ -3602,17 +3617,21 @@ void sheetController::add_octave_span(const sheetMeasure& dm, int stave, int& op
   const bool treble = stave == STAVE_TREBLE;
   const int count = dm.chords.size();
   for (int ch = 0; ch < count; ++ch) {
+    // a tied note can stay out of the line
+    const auto& c = dm.chords[ch].second;
+    const bool struck =
+        std::ranges::any_of(c, [&](const sheetNote* n) { return n->stave == stave && !n->tie_in; });
     bool held = false;
     int octaves = 0;
     int until = dm.chords[ch].first;
-    for (const sheetNote* n : dm.chords[ch].second) {
-      if (n->stave == stave) {
+    for (const sheetNote* n : c) {
+      if (n->stave == stave && (!n->tie_in || !struck)) {
         held = true;
         octaves = n->octaves;
         until = std::max(until, dm.chords[ch].first + note_len(n));
       }
     }
-    if (!held) {
+    if (!held || (!struck && octaves == 0 && dm.octave_out[stave] > 0)) {
       continue;
     }
     if (octaves == 0) {
@@ -3626,7 +3645,9 @@ void sheetController::add_octave_span(const sheetMeasure& dm, int stave, int& op
     const bool playing = ctr.getLiveState() && dm.measure == &ctr.getStream().measureMap.back();
     float x1 = playing ? 0 : measure_end;
     for (int e = ch + 1; e < count; ++e) {
-      auto back_in = [&](const sheetNote* n) { return n->stave == stave && n->octaves != octaves; };
+      auto back_in = [&](const sheetNote* n) {
+        return n->stave == stave && !n->tie_in && n->octaves != octaves;
+      };
       const bool back = std::ranges::any_of(dm.chords[e].second, back_in);
       if (dm.chords[e].first >= until || back) {
         x1 = chord_x[e] - dm.s_chordData[e].leftWidth - octave_pad;
