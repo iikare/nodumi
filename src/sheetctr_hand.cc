@@ -336,6 +336,7 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     int nearer = 0;     // notes that the other stave is nearer to
     bool deep = false;  // whether most notes only stay as the hands are far apart
     bool moves = false;
+    bool follows = false;  // goes along with the beat before or after it
   };
   for (auto& chords : hands) {
     vector<beat_run> beats;
@@ -363,20 +364,23 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
     const int count = beats.size();
     bool away = ended_away(&chords == &hands[0] ? 0 : 1);
     for (beat_run& b : beats) {
-      b.moves = b.moves || (away && (b.deep || b.nearer == b.total));
+      b.follows = away && (b.deep || b.nearer == b.total);
+      b.moves = b.moves || b.follows;
       away = b.moves;
     }
     for (int i = count - 2; i >= 0; --i) {
       const bool first = i == 0 || beats[i - 1].moves;
-      beats[i].moves = beats[i].moves || (beats[i + 1].moves &&
-                                          (beats[i].deep || (first && beats[i].nearer == beats[i].total)));
+      beat_run& b = beats[i];
+      if (beats[i + 1].moves && (b.deep || (first && b.nearer == b.total))) {
+        b.follows = true;
+        b.moves = true;
+      }
     }
 
     for (const beat_run& b : beats) {
       if (!b.moves) {
         continue;
       }
-      const bool whole = b.stray == 0;
       for (unsigned int i = b.first; i < b.last; ++i) {
         auto& notes = chords[i].notes;
         const int low = stream.notes[notes.front()->oriNote].sheetY;
@@ -386,9 +390,9 @@ void sheetController::assign_staves_by_hand(sheetMeasure& dm) const {
         const bool splits = high - low > wide;
         for (sheetNote* n : notes) {
           const bool nearer = find_ledgers(n, other) <= find_ledgers(n, n->stave);
-          const bool goes = splits
-                                ? find_reach(n) >= (whole ? 2 * stray_ledgers : chords[i].most)
-                                : 2 * chords[i].stray > count || ((whole || 2 * b.stray > b.total) && nearer);
+          const bool goes =
+              splits ? find_reach(n) >= (b.follows ? 2 * stray_ledgers : chords[i].most)
+                     : 2 * chords[i].stray > count || ((b.follows || 2 * b.stray > b.total) && nearer);
           n->stave = goes ? other : n->stave;
         }
       }
