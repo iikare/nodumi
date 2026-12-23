@@ -941,6 +941,7 @@ void sheetController::find_clefs(midi& stream) {
   constexpr float tie_cost = 40;
   constexpr float stray_cost = 1;        // a note that would go to the other stave
   constexpr float octave_cost = 1.5f;    // or under an octave line
+  constexpr float hidden_cost = 16;      // too far off to draw, even under one
   constexpr float unusual_scale = 1.5f;  // what a clef is not meant for
   constexpr float bias = 0.5f;           // towards the usual clef
   constexpr float full_count = 12;       // notes past which a measure weighs no more
@@ -968,6 +969,11 @@ void sheetController::find_clefs(midi& stream) {
     int before = CLEF_TREBLE;
     int first = CLEF_TREBLE;
     int turn = 0;
+  };
+  const auto is_hidden = [](int y, int stave) {
+    const auto [top, bottom] = getStaveRenderLimit();
+    const int lift = 7 * (stave == STAVE_TREBLE ? octave_most : 1) - octave_line_reach;
+    return stave == STAVE_TREBLE ? y > top + lift || y < bottom : y > top || y < bottom - lift;
   };
   vector<clef_note> notes;
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
@@ -1002,6 +1008,7 @@ void sheetController::find_clefs(midi& stream) {
           c.cost[clef] = inward                       ? over + (over < stray_ledgers ? 0 : stray_cost)
                          : is_usual_clef(stave, clef) ? std::min<float>(over, octave_cost)
                                                       : over * unusual_scale;
+          c.cost[clef] += is_hidden(y, stave) ? hidden_cost : 0;
           cost[clef] += c.cost[clef];
         }
         notes.push_back(c);
@@ -4536,7 +4543,10 @@ void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
   const int steps = sheet_y % 2 == 0 && find_ledger_count(sheet_y, stave) == 0 ? 3 : 2;
   const float y = findStaveY(above ? sheet_y + steps : sheet_y - steps, stave);
   const float size = getSymbolWidth(SYM_DOT);
-  if (y - size < find_sheet_top() || y + size > find_sheet_bottom()) {
+  const float line = is_under_line(dm, ch, ch, part) ? octave_room : 0;
+  const float top = find_sheet_top() + (stave == STAVE_TREBLE ? line : 0);
+  const float bottom = find_sheet_bottom() - (stave == STAVE_BASS ? line : 0);
+  if (y - size < top || y + size > bottom) {
     return;
   }
   for (const sheetNote* n : dm.chords[ch].second) {
@@ -4547,6 +4557,12 @@ void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
   const float x = chord_x[ch] + g.shift + (g.head_width - size) / 2;
   drawSymbol(SYM_DOT, fSize, x, y - glyph_baseline, ctr.bgSheetNote);
   add_obstacle(x, x + size, y - size / 2, y + size / 2);
+  if (stave == STAVE_TREBLE) {
+    chord_top[ch] = std::min(chord_top[ch], y - size / 2);
+  }
+  else {
+    chord_bottom[ch] = std::max(chord_bottom[ch], y + size / 2);
+  }
 }
 
 void sheetController::draw_flags(float x, float tip, int count, bool down, float scale) {
@@ -4819,31 +4835,24 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
   };
   const float edge_top = find_sheet_top() + half;
   const float edge_bottom = find_sheet_bottom() - half;
-  // the notes and rests of the other stave
-  const auto find_other_reach = [&](int ch) {
-    const int other = find_other_stave(stave);
-    reach ink = {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest()};
-    for (int voice = 0; voice < 2; ++voice) {
-      const int part = find_part(other, voice);
-      const sheetChordData& cd = dm.s_chordData[ch];
-      if (!cd.groups[part].empty()) {
-        ink.top = std::min(ink.top, part_reach[ch][part].top);
-        ink.bottom = std::max(ink.bottom, part_reach[ch][part].bottom);
-      }
-      if (cd.rests[part] >= 0) {
-        const float y = find_rest_y(cd.rests[part], other, cd.rest_shift[part]);
-        ink.top = std::min(ink.top, y - find_rest_extent(cd.rests[part], false));
-        ink.bottom = std::max(ink.bottom, y + find_rest_extent(cd.rests[part], true));
-      }
+  // notes and rests of a voice
+  const auto find_voice_reach = [&](int ch, int part) {
+    const sheetChordData& cd = dm.s_chordData[ch];
+    reach ink = cd.groups[part].empty() ? reach{} : part_reach[ch][part];
+    if (cd.rests[part] >= 0) {
+      const float y = find_rest_y(cd.rests[part], part_stave(part), cd.rest_shift[part]);
+      ink.add(y - find_rest_extent(cd.rests[part], false), y + find_rest_extent(cd.rests[part], true));
     }
     return ink;
   };
-  const auto meets_other_stave = [&](float x, float y) {
+  const auto meets_other_voice = [&](float x, float y) {
     for (int ch = mark.first; ch <= mark.last; ++ch) {
-      const reach ink = find_other_reach(ch);
       const bool beside = std::abs(chord_x[ch] + head_width_exact / 2 - x) < (head_width_exact + text_w) / 2;
-      if (beside && ink.top < y + half && ink.bottom > y - half) {
-        return true;
+      for (int part = 0; beside && part < part_count; ++part) {
+        const reach ink = find_voice_reach(ch, part);
+        if (part != mark.part && ink.top < y + half && ink.bottom > y - half) {
+          return true;
+        }
       }
     }
     return false;
@@ -4858,7 +4867,7 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
     const float out = tuplet_pad + half + std::abs(line.slope) * text_w / 2;
     const float beam_y = line.y0 + line.slope * (x - line.x0);
     const float y = std::clamp(mark.up ? beam_y - out : beam_y + out, edge_top, edge_bottom);
-    if (!meets_other_stave(x, y)) {
+    if (!meets_other_voice(x, y)) {
       draw_number(x, y);
       claim(y - half, y + half);
       return;
@@ -4915,8 +4924,10 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
     if (above != (stave == STAVE_TREBLE)) {
       limit = above ? findStaveY(2, STAVE_TREBLE) : findStaveY(-2, STAVE_BASS);
       for (int ch = mark.first; ch <= mark.last; ++ch) {
-        const reach ink = find_other_reach(ch);
-        limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
+        for (int voice = 0; voice < 2; ++voice) {
+          const reach ink = find_voice_reach(ch, find_part(find_other_stave(stave), voice));
+          limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
+        }
       }
     }
     return above ? b.outermost >= limit : b.outermost <= limit;
