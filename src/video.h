@@ -23,7 +23,7 @@ class video_export {
   // whether the NVIDIA encoder library is installed
   static bool has_gpu_encoder();
 
-  // frames are the bottom left part of a target, at this size
+  // frames are the bottom left part of a target, at this size without an odd last column or row
   // use_gpu falls back to the CPU
   bool start(const string& path, int w, int h, bool use_gpu);
   // waits only when ffmpeg is several frames behind
@@ -46,6 +46,9 @@ class video_export {
   string path;
   bool recording = false;
 
+  // a frame in the format of the encoder
+  render_target planes;
+  int frame_height = 0;
   frame_reader reader;
   SDL_Process* process = nullptr;
   std::thread writer;

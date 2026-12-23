@@ -38,7 +38,7 @@ class frame_reader {
   void unload();
 
   void queue(const render_target& target);
-  // copies out the oldest queued target, as rows of rgba pixels from the bottom up
+  // copies out the first channel of the oldest queued target, from the bottom row up
   void take(vector<unsigned char>& pixels);
 
   bool is_full() const { return queued == buffer_count; }
@@ -78,6 +78,8 @@ class gfx_controller {
   render_target load_smooth_target(int width, int height);
   // makes what was drawn into a smooth target readable
   void resolve(const render_target& target);
+  // one channel
+  render_target load_byte_target(int width, int height);
   // half float channels, for colors past 1
   render_target load_light_target(int width, int height);
   void unload_target(render_target& target);

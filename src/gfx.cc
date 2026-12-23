@@ -180,6 +180,14 @@ void gfx_controller::resolve(const render_target& target) {
   bind_target();
 }
 
+render_target gfx_controller::load_byte_target(int width, int height) {
+  render_target target;
+  target.tex = create_texture(width, height, GL_NEAREST);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, nullptr);
+  attach_target(target);
+  return target;
+}
+
 render_target gfx_controller::load_light_target(int width, int height) {
   render_target target;
   target.tex = create_texture(width, height, GL_LINEAR);
@@ -399,7 +407,7 @@ void frame_reader::init(int w, int h) {
   glGenBuffers(buffer_count, buffers);
   for (const unsigned int buffer : buffers) {
     glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
-    glBufferData(GL_PIXEL_PACK_BUFFER, width * height * 4, nullptr, GL_STREAM_READ);
+    glBufferData(GL_PIXEL_PACK_BUFFER, width * height, nullptr, GL_STREAM_READ);
   }
   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 }
@@ -416,7 +424,8 @@ void frame_reader::unload() {
 void frame_reader::queue(const render_target& target) {
   ctr.gfx.bind_read(target);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[next]);
-  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(0, 0, width, height, GL_RED, GL_UNSIGNED_BYTE, nullptr);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
   ctr.gfx.restore_target();
   next = (next + 1) % buffer_count;
@@ -424,7 +433,7 @@ void frame_reader::queue(const render_target& target) {
 }
 
 void frame_reader::take(vector<unsigned char>& pixels) {
-  const int size = width * height * 4;
+  const int size = width * height;
   pixels.resize(size);
   glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[(next + buffer_count - queued) % buffer_count]);
   const void* data = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, size, GL_MAP_READ_BIT);

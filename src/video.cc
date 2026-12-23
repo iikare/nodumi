@@ -1,6 +1,8 @@
 #include "video.h"
 
+#include "define.h"
 #include "log.h"
+#include "wrap.h"
 
 #if defined(TARGET_WIN)
   #include <windows.h>
@@ -12,8 +14,8 @@ namespace {
 
 constexpr unsigned int max_queued = 4;
 
-// SDL opens the pipe as non-blocking
-void set_blocking(SDL_IOStream* stream) {
+// SDL opens the pipe as non-blocking and small
+void prepare_pipe(SDL_IOStream* stream) {
   const SDL_PropertiesID props = SDL_GetIOProperties(stream);
 #if defined(TARGET_WIN)
   HANDLE handle = SDL_GetPointerProperty(props, SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, nullptr);
@@ -22,6 +24,8 @@ void set_blocking(SDL_IOStream* stream) {
 #else
   const int fd = SDL_GetNumberProperty(props, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1);
   fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+  constexpr int pipe_size = 1 << 20;
+  fcntl(fd, F_SETPIPE_SZ, pipe_size);
 #endif
 }
 
@@ -76,28 +80,28 @@ bool video_export::start(const string& path, int w, int h, bool use_gpu) {
     return false;
   }
 
-  const string size = std::to_string(w) + "x" + std::to_string(h);
+  // both have to be even
+  const int width = w / 2 * 2;
+  const int height = h / 2 * 2;
+  const string size = std::to_string(width) + "x" + std::to_string(height);
   const string rate = std::to_string(fps);
-  // rows arrive bottom up, and yuv420p needs even sizes
-  const string filter =
-      "vflip,crop=trunc(iw/2)*2:trunc(ih/2)*2,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p";
   use_gpu = use_gpu && has_gpu_encoder();
-  if (use_gpu && !try_gpu_encoder(w / 2 * 2, h / 2 * 2)) {
+  if (use_gpu && !try_gpu_encoder(width, height)) {
     logW(LL_WARN, "unable to encode video with the GPU, using the CPU");
     use_gpu = false;
   }
   // clang-format off
   vector<const char*> args = {
       "ffmpeg", "-y", "-loglevel", "error",
-      "-f", "rawvideo", "-pixel_format", "rgb0", "-video_size", size.c_str(), "-framerate", rate.c_str(), "-i", "pipe:0",
-      "-vf", filter.c_str()};
+      "-f", "rawvideo", "-pixel_format", "nv12", "-video_size", size.c_str(), "-framerate", rate.c_str(), "-i", "pipe:0",
+      // colors are converted again unless each frame is tagged
+      "-vf", "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709"};
   const vector<const char*> cpu_args = {"-c:v", "libx264", "-crf", "18"};
   // quality similar to cpu_args
   const vector<const char*> gpu_args = {
       "-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "23", "-b:v", "0",
       "-spatial-aq", "1", "-bf", "3"};
   const vector<const char*> output_args = {
-      "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
       "-movflags", "+faststart", path.c_str(), nullptr};
   // clang-format on
   args.insert(args.end(), use_gpu ? gpu_args.begin() : cpu_args.begin(),
@@ -119,7 +123,10 @@ bool video_export::start(const string& path, int w, int h, bool use_gpu) {
   failed = false;
   done = false;
   recording = true;
-  reader.init(w, h);
+  // chroma has half the rows of luma
+  planes = ctr.gfx.load_byte_target(width, height / 2 * 3);
+  frame_height = h;
+  reader.init(planes.tex.width, planes.tex.height);
   writer = std::thread(&video_export::write_frames, this);
   logW(LL_INFO, "export video:", path);
   return true;
@@ -132,7 +139,18 @@ void video_export::add_frame(const render_target& target) {
   if (reader.is_full()) {
     send_frame();
   }
-  reader.queue(target);
+
+  const vec2 size = {static_cast<float>(planes.tex.width), static_cast<float>(planes.tex.height / 3 * 2)};
+  ctr.setShaderValue("SH_VIDEO", "size", size);
+  ctr.setShaderValue("SH_VIDEO", "top", static_cast<float>(frame_height));
+  ctr.pushTextureMode("FB_VIDEO", &planes);
+  ctr.gfx.begin_replace_blend();
+  ctr.beginShaderMode("SH_VIDEO");
+  draw_target(target, {0, 0}, planes.tex.width, planes.tex.height);
+  ctr.endShaderMode();
+  ctr.gfx.end_blend();
+  ctr.popTextureMode();
+  reader.queue(planes);
 }
 
 void video_export::send_frame() {
@@ -162,6 +180,7 @@ void video_export::finish() {
     send_frame();
   }
   reader.unload();
+  ctr.gfx.unload_target(planes);
   {
     std::lock_guard<std::mutex> guard(lock);
     all_sent = true;
@@ -195,7 +214,7 @@ void video_export::close() {
 
 void video_export::write_frames() {
   SDL_IOStream* input = SDL_GetProcessInput(process);
-  set_blocking(input);
+  prepare_pipe(input);
 
   while (true) {
     vector<unsigned char> frame;
