@@ -8,7 +8,7 @@
 #include "hands.h"
 
 vector<int> find_hand_tracks(const vector<note>& notes, int first) {
-  constexpr double chord_gap = 0.03 * UNIT_TPS;  // notes struck closer than this belong to one chord
+  constexpr double chord_gap = 0.06 * UNIT_TPS;  // notes struck closer than this belong to one chord
   constexpr double lookback_time = 8.0 * UNIT_TPS;
   constexpr int lookback_limit = 512;
   constexpr double quarter = 0.6 * UNIT_TPS;  // at a pace common to all input
