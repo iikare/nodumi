@@ -482,6 +482,8 @@ class sheetController {
   static constexpr float octave_hidden_cost = 16.0f;  // for a note too far off to draw
   static constexpr float octave_note_cost[octave_most + 1] = {
       0, 0.6f, 4.1f};  // for each note moved so far, so notes near the stave stay put
+  static constexpr int octave_line_reach = 3;         // steps a line needs at the edge of the sheet
+  static constexpr float octave_edge_cost = 16.0f;    // for a note that leaves its line less
   static constexpr float octave_far_cost = 20.0f;     // for each note moved too far past the other side
   static constexpr int octave_far_side = 2;           // most ledger lines a note may need past the other side
   static constexpr int octave_size = 118;        // font size of the 8va and 8vb text

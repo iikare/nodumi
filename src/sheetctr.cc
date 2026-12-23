@@ -456,7 +456,9 @@ void sheetController::find_octaves(sheetMeasure& dm, int stave, int prev, vector
         const int moved = find_octave_y(sheet_y, stave, octaves);
         const float after = find_cost(moved);
         const bool other_side = stave == STAVE_TREBLE ? moved < 2 : moved > -2;
-        cost[ch][octaves] += after + octave_note_cost[octaves] + crowded +
+        const bool at_edge = moved > getStaveRenderLimit().first - octave_line_reach ||
+                             moved < getStaveRenderLimit().second + octave_line_reach;
+        cost[ch][octaves] += after + octave_note_cost[octaves] + crowded + (at_edge ? octave_edge_cost : 0) +
                              (other_side && after > octave_far_side ? octave_far_cost : 0);
       }
     }
@@ -4311,12 +4313,13 @@ void sheetController::draw_graces(const sheetMeasure& dm, int ch, bool glyphs) {
   const float stroke = stemWidth * scale + 0.4f;
 
   for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
-    // each stave's grace notes in a row ending before the chord, with stems up unless they belong to a lower voice
-    // and the upper one plays
+    // each stave's grace notes in a row ending before the chord, with stems up unless they belong to a lower
+    // voice and the upper one plays
     const int pos = dm.chords[ch].first;
     const bool both = std::ranges::any_of(dm.chords, [&](const auto& c) {
       return std::ranges::any_of(c.second, [&](const sheetNote* n) {
-        return n->stave == stave && n->voice == 0 && n->displayBegin <= pos && n->displayBegin + note_len(n) > pos;
+        return n->stave == stave && n->voice == 0 && n->displayBegin <= pos &&
+               n->displayBegin + note_len(n) > pos;
       });
     });
     struct grace_head {
