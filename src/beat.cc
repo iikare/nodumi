@@ -299,28 +299,20 @@ void beat_tracker::start(double time, double period) {
 
 int beat_tracker::find_level(int pos) {
   // beat, half, quarter, third, eighth, or sixth of a beat
-  const int part = (pos % beat_parts + beat_parts) % beat_parts;
-  if (part % 12 == 0) {
-    return part == 0 ? 0 : 1;
-  }
-  if (part % 6 == 0) {
-    return 2;
-  }
-  if (part % 8 == 0) {
-    return 3;
-  }
-  if (part % 3 == 0) {
-    return 4;
-  }
-  return part % 4 == 0 ? 5 : -1;
+  constexpr std::array<signed char, beat_parts> levels = {0, -1, -1, 4, 5, -1, 2, -1, 3, 4, -1, -1,
+                                                          1, -1, -1, 4, 3, -1, 2, -1, 5, 4, -1, -1};
+  const int part = pos % beat_parts;
+  return levels[part < 0 ? part + beat_parts : part];
 }
 
 double beat_tracker::find_off_cost(int from, int to) const {
   // of everything passed between two positions
   constexpr int quarter = beat_parts / 4;
+  constexpr std::array<int, 4> levels = {0, 2, 1, 2};
   double cost = 0;
-  for (int pos = find_next(from, quarter); pos < to && cost < opt.max_off; pos += quarter) {
-    cost += opt.off[find_level(pos)];
+  int pos = find_next(from, quarter);
+  for (int i = (pos / quarter) & 3; pos < to && cost < opt.max_off; pos += quarter, i = (i + 1) & 3) {
+    cost += opt.off[levels[i]];
   }
   return std::min(cost, opt.max_off);
 }
@@ -718,14 +710,22 @@ void beat_tracker::prune() {
     const int tempo = g.period > 0 ? static_cast<int>(std::lround(std::log(g.period) / tempo_step)) : -1000;
     g.key = (static_cast<long long>(g.pos) << 32) + tempo;
   }
-  std::ranges::sort(
-      after, [](const guess& a, const guess& b) { return a.key != b.key ? a.key < b.key : a.cost < b.cost; });
-  const auto same = std::ranges::unique(after, {}, &guess::key);
-  after.erase(same.begin(), same.end());
-  std::ranges::sort(after, {}, &guess::cost);
-  if (after.size() > max_guesses) {
-    after.resize(max_guesses);
+  // guesses are large, so only their ranks are sorted
+  ranks.clear();
+  for (size_t i = 0; i < after.size(); ++i) {
+    ranks.push_back({after[i].key, after[i].cost, static_cast<int>(i)});
   }
+  std::ranges::sort(
+      ranks, [](const rank& a, const rank& b) { return a.key != b.key ? a.key < b.key : a.cost < b.cost; });
+  const auto same = std::ranges::unique(ranks, {}, &rank::key);
+  ranks.erase(same.begin(), same.end());
+  const size_t count = std::min<size_t>(ranks.size(), max_guesses);
+  std::ranges::partial_sort(ranks, ranks.begin() + count, {}, &rank::cost);
+  pruned.clear();
+  for (size_t i = 0; i < count; ++i) {
+    pruned.push_back(after[ranks[i].idx]);
+  }
+  std::swap(after, pruned);
   for (guess& g : after) {
     g.cost -= best_cost;
     if (g.from != off_grid) {

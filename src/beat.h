@@ -137,6 +137,11 @@ class beat_tracker {
     int from;  // the path it goes on from
     long long key;
   };
+  struct rank {
+    long long key;
+    double cost;
+    int idx;  // of its guess
+  };
 
   static int find_level(int pos);
   bool is_finer(int pos) const;
@@ -203,6 +208,9 @@ class beat_tracker {
   // guesses before the last chord and after it
   vector<guess> before;
   vector<guess> after;
+  // kept between chords to reuse their memory
+  vector<rank> ranks;
+  vector<guess> pruned;
   vector<step> steps;
   size_t steps_before = 0;
   vector<beat_mark> marks;  // of the best guess
