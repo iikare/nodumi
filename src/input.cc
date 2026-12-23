@@ -470,7 +470,7 @@ void midiInput::find_live_bars() {
 
 bool midiInput::are_bars_clear() const {
   constexpr double clear_lead = 6;
-  constexpr int longest_first = 20;  // beats to wait at the start of bars
+  constexpr int longest_first = 64;  // beats to wait at the start of bars
   constexpr int longest = 8;
   const int most = find_open_tick() == bar_tick && !bar_goes_on ? longest_first : longest;
   const bool is_clear = bar_lead >= clear_lead && (open_measure > 0 || keys.is_known());
