@@ -427,7 +427,7 @@ void controller::updateFrameBuffer() {
   note_layer = gfx.load_smooth_target(getWidth(), getHeight());
   gfx.unload_target(sheet_layer);
   sheet_layer = gfx.load_target(getWidth(), 2 * menuHeight + sheetHeight);
-  file.sheetData.drop_page();
+  getStream().sheetData.drop_page();
   glow.update();
 }
 
@@ -670,6 +670,8 @@ void controller::toggleLivePlay() {
   fft.reset();
   voronoi.reset();
   livePlayState = !livePlayState;
+  // both draw to the same layer
+  getStream().sheetData.drop_page();
   if (!livePlayState && sheet_stale) {
     rebuild_sheet();
   }

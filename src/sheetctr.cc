@@ -66,14 +66,10 @@ float sheetController::findMeasureWidth(int measureNum, bool includeSig, float s
 }
 
 void sheetController::drawSheet() {
-  if (ctr.getLiveState()) {
-    draw_layer();
-    draw_playhead();
-    return;
-  }
-
   const int measure = std::max(1, ctr.getCurrentMeasure());
-  lay_out_page(ctr.getStream(), measure);
+  if (!ctr.getLiveState()) {
+    lay_out_page(ctr.getStream(), measure);
+  }
   const page_view view = {findSheetPageLimit(measure), ctr.getWidth(), ctr.bgSheet, ctr.bgSheetNote};
   if (view != drawn_page) {
     ctr.pushTextureMode("FB_SHEET", &ctr.sheet_layer);
