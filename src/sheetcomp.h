@@ -166,6 +166,13 @@ struct sheetChordData {
   int getSize() const { return leftWidth + rightWidth; }
 };
 
+// line of a stave whose accidental at the end of a measure is not that of the key signature
+struct altered_line {
+  int stave;
+  int line;
+  int acc;
+};
+
 class sheetMeasure {
  public:
   static int getFlagType(const int noteType);
@@ -202,6 +209,7 @@ class sheetMeasure {
   float voice_gap[2] = {0, 0};         // mean pitch distance between the voices, so how far one voice would stretch
   int octave_out[2] = {0, 0};          // octaves of the line of a stave that runs on into the next measure
   vector<int> cut_notes;               // notes that sound into the next measure but are not written there
+  vector<altered_line> altered;
 
  private:
   vector<int> find_beam_groups(int part, int len) const;

@@ -119,16 +119,39 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
     in_force[STAVE_TREBLE][line] = find_key_accidental(measure.currentKey, line + MIN_STAVE_IDX);
     in_force[STAVE_BASS][line] = in_force[STAVE_TREBLE][line];
   }
+  const auto by_key = in_force;
+
+  // a line altered in the measure before gets a courtesy accidental when it goes back
+  constexpr int acc_unset = -2;
+  std::array<std::array<int, line_count>, 2> earlier;
+  earlier[STAVE_TREBLE].fill(acc_unset);
+  earlier[STAVE_BASS].fill(acc_unset);
+  for (const altered_line& a : prev ? prev->altered : vector<altered_line>()) {
+    earlier[a.stave][a.line] = a.acc;
+  }
 
   // tied continuations keep the accidental shown on their first piece, and grace notes come before their
   // chord
   auto read_acc = [&](sheetNote* n) {
     const note& src = stream.notes[n->oriNote];
-    int& acc = in_force[n->stave][src.sheetY - MIN_STAVE_IDX];
-    if (!n->out_of_bounds && !n->tie_in && acc != src.accType) {
+    const int line = src.sheetY - MIN_STAVE_IDX;
+    int& acc = in_force[n->stave][line];
+    int& before = earlier[n->stave][line];
+    if (n->out_of_bounds) {
+      return;
+    }
+    if (n->tie_in) {
+      if (acc != src.accType) {
+        before = src.accType;
+        dm.altered.push_back({n->stave, line, src.accType});
+      }
+      return;
+    }
+    if (acc != src.accType || (before != acc_unset && before != src.accType)) {
       n->displayAcc = src.accType == ACC_NONE ? ACC_NATURAL : src.accType;
       acc = src.accType;
     }
+    before = acc_unset;
   };
   auto grace = dm.graces.begin();
   for (const auto& c : dm.chords) {
@@ -151,6 +174,13 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
       read_acc(c.second[i]);
       if (with_last && !with_next) {
         acc = acc_unknown;
+      }
+    }
+  }
+  for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+    for (int line = 0; line < line_count; ++line) {
+      if (in_force[stave][line] != by_key[stave][line]) {
+        dm.altered.push_back({stave, line, in_force[stave][line]});
       }
     }
   }
