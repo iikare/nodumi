@@ -476,9 +476,10 @@ Since MIDI files record performances rather than notation, note timings are firs
 separately for files and for live input by the \textit{Quantization Threshold} preference
 (see Section \textcolor{lcol}{\hyperref[subsec:quantize]{\ref{subsec:quantize}}}). Files with a single note track are split
 into two hands as described under \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}.
+Those with more than two are notated for two hands as well, without percussion.
+Played notes held by the sustain pedal (CC64) last until the next one of their hand.
 During live input, pages fill from left to right and turn once full, and measures follow the played tempo and meter
 (see Section \textcolor{lcol}{\hyperref[subsec:followtempo]{\ref{subsec:followtempo}}}).
-An arrow above the staves follows the current position.
 
 This feature is still in development, so dense or unusual passages may still be notated awkwardly.
 
@@ -914,9 +915,9 @@ This color will then be set as the default label color.
 
 Many MIDI devices such as digital pianos only support single-channel MIDI output. Then, it can become difficult to discern the
 hand that plays a specific section of a piece. This option enables an algorithm that processes live MIDI input to split
-single-channel input into two tracks automatically. Each chord is assigned by weighing the position and span of both hands
-against the player's hand size, the number of fingers needed, and how often the hands would cross. For files, the algorithm
-also looks a few chords ahead before deciding. Note that the algorithm output is tuned for use with MIDI-enabled
+single-channel input into two tracks automatically. Notes are split at a pitch that follows the music, chosen by
+hand span against the player's hand size, distance between hands, ledger lines, and repeated notes. For files, the whole
+file is considered. Note that the algorithm output is tuned for use with MIDI-enabled
 pianos, so using other two-handed (or greater) instruments as input may lead to confusing results.
 
 Note that it is possible to automatically divide one-channel tracks as well. An option for this is present in the user
