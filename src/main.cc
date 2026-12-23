@@ -1469,6 +1469,12 @@ int main(int argc, char* argv[]) {
         if (!ctr.getLiveState()) {
           // on a barline, the measure before it is the current one
           int foundMeasure = ctr.findCurrentMeasure(ctr.timeOffset - 0.005 * UNIT_TPS);
+          // and shortly after it too in playback, which runs on between two steps
+          constexpr double near_barline = UNIT_TPS;
+          if (ctr.is_playing() && foundMeasure > 0 &&
+              ctr.timeOffset - stream.measureMap[foundMeasure - 1].getLocation() < near_barline) {
+            --foundMeasure;
+          }
           foundMeasure -= ctr.pendingActionValue <= 0 ? 1 : ctr.pendingActionValue;
           if (foundMeasure > 0) {
             // just before the barline, so the earlier measure is the current one
