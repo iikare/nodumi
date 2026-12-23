@@ -104,7 +104,10 @@ int main(int argc, char* argv[]) {
     const bool moving = ctr.is_playing() || ctr.getLiveState();
     return moving && ctr.option.get(OPTION::SMOOTH_EDGES) ? scroll : round(scroll);
   };
-  const auto convertSSX = [&](double value) { return nowLineX + value * find_zoom() - find_scroll(); };
+  // of the frame being drawn
+  double frame_zoom = 1;
+  double frame_left = 0;
+  const auto convertSSX = [&](double value) { return frame_left + value * frame_zoom; };
   const auto convertSSY = [&](int value) {
     return (ctr.getHeight() - (ctr.getHeight() - (ctr.topHeight)) *
                                   static_cast<double>(value - MIN_NOTE_IDX + 3) / (NOTE_RANGE + 4));
@@ -117,7 +120,7 @@ int main(int argc, char* argv[]) {
   const auto shown_zoom = [&]() { return find_zoom() * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
 
   // inverse of convertSSX
-  const auto inverse_ssx = [&](double x) { return (x - nowLineX + find_scroll()) / find_zoom(); };
+  const auto inverse_ssx = [&](double x) { return (x - frame_left) / frame_zoom; };
 
   // index ranges of notes that reach between two positions on the screen, up to the newest in live play
   const auto find_notes_between = [&](double left, double right) {
@@ -312,6 +315,8 @@ int main(int argc, char* argv[]) {
     ctr.input.update();
 
     // preprocess variables
+    frame_zoom = find_zoom();
+    frame_left = nowLineX - find_scroll();
     clickTmp = -1;
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
