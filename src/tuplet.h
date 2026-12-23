@@ -15,6 +15,8 @@ struct tuplet {
   int unit;    // written length of the type
   int hand;
 
+  bool operator==(const tuplet& other) const = default;
+
   int end() const { return begin + len; }
   bool has_inside(int pos) const { return pos > begin && pos < end(); }
 

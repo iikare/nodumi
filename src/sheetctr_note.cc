@@ -619,10 +619,14 @@ void sheetController::build_display_notes(measureController& measure) {
 }
 
 void sheetController::disectMeasure(measureController& measure) {
+  build_display_notes(measure);
+  lay_out_notes(measure);
+}
+
+void sheetController::lay_out_notes(measureController& measure) {
   // two voices whose stems run into the other stave are no clearer than one, so a crowded measure is laid out
   // again with a stave in one voice, first the one whose voices sit closer together and both only when needed
   int crowded[2] = {0, 0};
-  build_display_notes(measure);
   sheetMeasure dm = layout_measure(measure, {false, false}, crowded);
   int best = crowded[STAVE_TREBLE] + crowded[STAVE_BASS];
 

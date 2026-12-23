@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -60,7 +61,10 @@ class midiInput {
   int findNoteIndex(int key) const;
 
   // the measures around the present are set out again each frame until they can't change anymore
+  bool is_set_out_due() const;
   void set_out_measures();
+  // closes the open measures that won't change anymore
+  void keep_measures();
   void add_measure(const vector<double>& beats, int meter);
   void add_measures(double until);
   void follow_tempo();
@@ -104,6 +108,9 @@ class midiInput {
   double bar_lead = 0;            // over any other bars
   bool resting = false;  // whether the last measure lasts until the next note
   bool notes_changed = false;
+  static constexpr double never = std::numeric_limits<double>::max();
+  double set_out_time = never;  // when open measures were last set out
+  bool sheet_changed = false;   // since its pages were last found
   string port_name;
   vector<int> port_map;  // menu position to midi port, leaving out this app's own output
 

@@ -27,6 +27,8 @@ class sheetController {
     sheetPageSeparator.clear();
     live_pages.clear();
     displayMeasure.clear();
+    live_inputs.clear();
+    popped.clear();
     playhead_stops.clear();
     drop_page();
   }
@@ -42,7 +44,10 @@ class sheetController {
   void link_measures(midi& stream, int first_measure, int first_note);
   bool is_early(const midi& stream, int measure, const note& n) const;
   void disectMeasure(measureController& measure);
-  void popMeasure() { displayMeasure.pop_back(); }
+  // takes off the last live measure, to be laid out again
+  void pop_live_measure();
+  // lays out the live measures not laid out yet, and finds whether the sheet changed
+  bool lay_out_live(midi& stream);
   void findSheetPages();
 
   // files are laid out from the first measure on, a few measures per frame
@@ -161,6 +166,24 @@ class sheetController {
     bool open_end;  // carries on past the page
   };
 
+  // what the layout of a live measure came from
+  struct layout_input {
+    uint64_t played = 0;  // tells apart what decides which notes are written
+    uint64_t looks = 0;   // and what else decides how they look
+    vector<sheetNote> written;
+    vector<tuplet> tuplets;
+  };
+  struct popped_measure {
+    int index;
+    double location;
+    layout_input input;
+    sheetMeasure layout;
+    deque<sheetNote> notes;  // which the layout points into
+  };
+  uint64_t find_played_input(const midi& stream, int index) const;
+  uint64_t find_looks_input(const midi& stream, int index) const;
+  void lay_out_notes(measureController& measure);
+
   // lays out measures up to the end of the page with a measure
   void lay_out_page(midi& stream, int measure);
   // adds measures laid out since the last call to the pages of a file
@@ -194,6 +217,8 @@ class sheetController {
   int upper_track = 1;          // the right hand's
   vector<char> hands;           // of each note, when tracks don't tell
   vector<sheetMeasure> displayMeasure;
+  vector<layout_input> live_inputs;  // of each measure in live play
+  deque<popped_measure> popped;      // a vector would copy the notes as it grows
 
   // per-frame scratch space, kept to avoid reallocating every frame
   vector<int> chord_x;

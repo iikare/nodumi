@@ -528,6 +528,7 @@ void midiInput::follow_tempo() {
       (tracker.is_following() || tracker.find_period() != fixed_period)) {
     tracker.start(tracker.find_beats(0).front(), fixed_period);
     start_bars();
+    set_out_time = never;
   }
 }
 
@@ -536,10 +537,10 @@ void midiInput::end_rest() {
   if (resting) {
     auto& sheet = noteStream.sheetData;
     while (sheet.getDisplayMeasureCount() > static_cast<unsigned int>(open_measure)) {
-      sheet.popMeasure();
+      sheet.pop_live_measure();
     }
     add_measures(event_time);
-    sheet.disectMeasure(noteStream.measureMap.back());
+    sheet_changed = sheet.lay_out_live(noteStream) || sheet_changed;
     ++open_measure;
     start_bars();
     tracker.start(event_time / UNIT_TPS, tracker.find_period());
@@ -547,14 +548,24 @@ void midiInput::end_rest() {
   }
 }
 
+bool midiInput::is_set_out_due() const {
+  // a held note rarely changes the sheet from one frame to the next
+  constexpr double step = 0.05 * UNIT_TPS;
+  const auto& measures = noteStream.measureMap;
+  const double now = ctr.livePlayOffset;
+  return notes_changed || now < set_out_time || now >= set_out_time + step ||
+         measures.size() != noteStream.sheetData.getDisplayMeasureCount() ||
+         (!resting && measures.back().beats.back() <= now);
+}
+
 void midiInput::set_out_measures() {
   auto& measures = noteStream.measureMap;
+  const double now = ctr.livePlayOffset;
+  set_out_time = now;
   auto& sheet = noteStream.sheetData;
   while (sheet.getDisplayMeasureCount() > static_cast<unsigned int>(open_measure)) {
-    sheet.popMeasure();
+    sheet.pop_live_measure();
   }
-
-  const double now = ctr.livePlayOffset;
   const int open_tick = find_open_tick();
   const auto find_tick = [&](double x) {
     return open_tick + static_cast<int>(std::lround(tracker.find_position(x / UNIT_TPS) * LIVE_TPQ));
@@ -581,10 +592,12 @@ void midiInput::set_out_measures() {
   measures[open_measure].tie_in_notes = open_ties;
   sheet.link_measures(noteStream, open_measure, open_note);
   spell_notes(noteStream.notes, open_note, measures);
-  for (unsigned int m = open_measure; m < measures.size(); ++m) {
-    sheet.disectMeasure(measures[m]);
-  }
+  sheet_changed = sheet.lay_out_live(noteStream) || sheet_changed;
+}
 
+void midiInput::keep_measures() {
+  auto& measures = noteStream.measureMap;
+  const double now = ctr.livePlayOffset;
   const auto count_beats = [&]() { return static_cast<int>(measures[open_measure].beats.size()) - 1; };
   const auto keep_measure = [&]() {
     tracker.keep_beats(count_beats());
@@ -594,6 +607,10 @@ void midiInput::set_out_measures() {
   };
   const auto is_last = [&]() { return open_measure + 1 >= static_cast<int>(measures.size()); };
   while (!resting && !is_last() && are_bars_clear() && tracker.is_settled(count_beats(), now / UNIT_TPS)) {
+    if (set_out_time != now) {
+      set_out_measures();
+      continue;
+    }
     keep_measure();
   }
 
@@ -612,6 +629,9 @@ void midiInput::set_out_measures() {
     silent = std::max(silent, noteStream.notes[i].x + noteStream.notes[i].duration);
   }
   if (measures[measures.size() - 2].getLocation() > silent) {
+    if (set_out_time != now) {
+      set_out_measures();
+    }
     while (open_measure + 2 < static_cast<int>(measures.size())) {
       keep_measure();
     }
@@ -657,11 +677,15 @@ void midiInput::update() {
   follow_tempo();
   updatePosition();
   assign_hands();
-  set_out_measures();
+  if (is_set_out_due()) {
+    set_out_measures();
+  }
+  keep_measures();
 
   notes_changed = false;
-  if (ctr.renderSheet) {
+  if (ctr.renderSheet && sheet_changed) {
     noteStream.sheetData.findSheetPages();
+    sheet_changed = false;
   }
 }
 
