@@ -32,8 +32,8 @@ colorRGB hue_color(float hue, float saturation) {
 
 // longest start of a label that leaves room for the number of its item
 string fit_label(string label) {
-  constexpr int room = 18;
-  while (!label.empty() && measureTextEx(label).x > ITEM_WIDTH - room) {
+  constexpr int margin = 4;
+  while (!label.empty() && measureTextEx(label).x > ITEM_WIDTH - ITEM_HEIGHT - margin) {
     size_t last = label.size() - 1;
     while (last > 0 && (label[last] & 0xC0) == 0x80) {
       --last;  // to the start of a UTF-8 character
@@ -423,11 +423,11 @@ void menu::draw_number(int idx) const {
   if (number > key_count) {
     return;
   }
-  constexpr int margin = 4;
+  // in the middle of a square at the end of the item
   constexpr unsigned char alpha = 110;
   const string label = std::to_string(number % key_count);
-  drawTextEx(label, getItemX(idx) + width - margin - static_cast<int>(measureTextEx(label).x),
-             getItemY(idx) + 5, ctr.bgDark, alpha);
+  const int margin = (ITEM_HEIGHT - static_cast<int>(measureTextEx(label).x)) / 2;
+  drawTextEx(label, getItemX(idx) + width - ITEM_HEIGHT + margin, getItemY(idx) + 5, ctr.bgDark, alpha);
 }
 
 void menu::draw() {
