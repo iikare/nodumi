@@ -393,6 +393,7 @@ void midiInput::add_measure(const vector<double>& beats) {
   const timeSig time(count, 4, tick);
   measureController measure(index + 1, beats.front(), tick, count * LIVE_TPQ, time, key);
   measure.beats = beats;
+  measure.looseness = tracker.find_looseness();
   if (last == nullptr || !(last->currentTime == time)) {
     measure.timeSignatures.push_back(time);
   }

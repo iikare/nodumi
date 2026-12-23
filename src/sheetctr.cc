@@ -1285,7 +1285,13 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   rhythm_options opt;
   opt.grid = grid;
   opt.exact = !is_played();
-  opt.spread = is_played() ? std::clamp(strike_spread / time_64th, 0.5, 1.5) : 0.25;
+  // in 64ths
+  constexpr double least_spread = 0.3;
+  constexpr double least_loose_spread = 0.5;
+  constexpr double most_spread = 1.5;
+  const double least = std::max(least_spread, least_loose_spread * measure.looseness);
+  opt.spread =
+      is_played() ? std::clamp(strike_spread * measure.looseness / time_64th, least, most_spread) : 0.25;
   // a wide chord has no gap between its notes
   const auto find_together = [&](double most) {
     return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * grid * time_64th)) / time_64th : 0.25;

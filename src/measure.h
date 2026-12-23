@@ -52,6 +52,8 @@ class measureController {
   vector<timeSig> timeSignatures;
   vector<keySig> keySignatures;
 
+  double looseness = 1;  // share of the usual that notes played live fall from their place
+
   // notes sustained across the start or end of this measure
   vector<int> tie_in_notes;
   vector<int> tie_out_notes;
