@@ -376,6 +376,11 @@ double beat_tracker::find_threes() const {
   return three < 0 || two < 0 ? 0 : std::clamp(2 * (three - two), -1.0, 1.0);
 }
 
+bool beat_tracker::is_finer(int pos) const {
+  constexpr std::array<int, 6> lengths = {16, 8, 4, 8, 2, 4};  // 64ths, without the tuplet
+  return lengths[find_level(pos)] < grid;
+}
+
 double beat_tracker::find_place_cost(int from, int pos, int gap, int thirds) const {
   // chords and low notes are likelier on a beat, and triplets have more than one note off it
   constexpr int triplet = 3;
@@ -386,7 +391,6 @@ double beat_tracker::find_place_cost(int from, int pos, int gap, int thirds) con
   }
   constexpr int most = 4;
   const double accent = opt.accent_note * (std::min(chord_size, most) - 1) + (chord_low ? opt.accent_low : 0);
-  constexpr std::array<int, 6> lengths = {16, 8, 4, 8, 2, 4};  // 64ths, without the tuplet
   const bool again = level == triplet && pos - from <= longest && from % (beat_parts / 6) == 0 &&
                      from % (beat_parts / 2) != 0;
   double cost = again ? opt.on_triplet : opt.on[level];
@@ -400,31 +404,37 @@ double beat_tracker::find_place_cost(int from, int pos, int gap, int thirds) con
     }
     cost -= (more ? opt.repeat : opt.repeat_start) * threes;
   }
-  return cost + (level == 1 ? accent / 2 : accent) + (lengths[level] < grid ? opt.unwritten : 0);
+  return cost + (level == 1 ? accent / 2 : accent);
 }
 
 bool beat_tracker::is_trilled(double time, int pitch) const {
-  constexpr int widest = 2;  // semitones
-  const auto find_before = [&](size_t from, auto&& matches) {
-    while (from-- > 0) {
-      const recent_note& n = recent[(recent_count + from) % recent.size()];
-      if (matches(n)) {
-        return from;
+  constexpr int trill_step = 2;  // semitones
+  constexpr int tremolo_step = 12;
+  constexpr int trill_count = 3;
+  const size_t count = std::min(recent_count, recent.size());
+  const auto find = [&](size_t back) -> const recent_note& {
+    return recent[(recent_count - 1 - back) % recent.size()];
+  };
+  for (size_t first = 0; first < count && time - find(first).time <= opt.trill; ++first) {
+    const int other = find(first).pitch;
+    const int step = std::abs(other - pitch);
+    if (step == 0 || step > tremolo_step || find(first).time >= time) {
+      continue;
+    }
+    // how long the two keys have been changing
+    int run = 2;
+    double last = find(first).time;
+    for (size_t back = first + 1; back < count && last - find(back).time <= opt.trill; ++back) {
+      if (find(back).pitch == (run % 2 == 0 ? pitch : other) && find(back).time < last) {
+        last = find(back).time;
+        ++run;
       }
     }
-    return recent.size();
-  };
-  const size_t other = find_before(recent.size(), [&](const recent_note& n) {
-    const int step = std::abs(n.pitch - pitch);
-    return step > 0 && step <= widest && n.time < time && time - n.time <= opt.trill;
-  });
-  if (other == recent.size()) {
-    return false;
+    if (run >= (step <= trill_step ? trill_count : opt.tremolo_count)) {
+      return true;
+    }
   }
-  const double last = recent[(recent_count + other) % recent.size()].time;
-  return find_before(other, [&](const recent_note& n) {
-           return n.pitch == pitch && n.time < last && last - n.time <= opt.trill;
-         }) != recent.size();
+  return false;
 }
 
 void beat_tracker::add_note(double time, int pitch) {
@@ -510,7 +520,7 @@ void beat_tracker::add_chord() {
 
 void beat_tracker::add_first() {
   // a song can also start inside a beat
-  constexpr std::pair<int, double> starts[] = {{0, 0.0}, {12, 3.0}, {18, 5.0}, {6, 5.0}, {8, 6.0}, {16, 6.0}};
+  constexpr std::pair<int, double> starts[] = {{0, 0.0}, {12, 3.0}, {18, 7.5}, {6, 7.5}, {8, 9.0}, {16, 9.0}};
   for (const auto& [pos, cost] : starts) {
     guess g{pos, 0, chord_time, 0, square(opt.jitter), 0, 0, cost, 0, 1, 0, 0, -1, -1, 0};
     add_guess(g, -1);
@@ -555,8 +565,9 @@ void beat_tracker::find_first_steps(const guess& g) {
     n.time_var = var;
     n.shared_var = var / beats;
     n.period_var = 2 * var / square(beats);
-    n.cost += find_place_cost(g.pos, pos, 0, 0) + find_off_cost(g.pos, pos) +
-              find_tempo_cost(period) * std::min(passed, 2.0) + (is_even(len) ? 0 : opt.uneven_start);
+    n.cost += (is_finer(pos) ? opt.finer : 0) + find_place_cost(g.pos, pos, 0, 0) +
+              find_off_cost(g.pos, pos) + find_tempo_cost(period) * std::min(passed, 2.0) +
+              (is_even(len) ? 0 : opt.uneven_start);
     add_guess(n, g.path);
   }
 }
@@ -600,7 +611,8 @@ void beat_tracker::find_steps(const guess& g) {
       continue;
     }
     const int gap = pos - g.pos;
-    const double least = g.cost + find_place_cost(g.pos, pos, g.gap, g.thirds) + find_off_cost(g.pos, pos) +
+    const double least = g.cost + (is_finer(pos) ? opt.finer : 0) +
+                         find_place_cost(g.pos, pos, g.gap, g.thirds) + find_off_cost(g.pos, pos) +
                          tempo_cost + (gap == g.gap && !is_even(gap) ? opt.uneven : 0);
     if (least > best_cost + max_behind) {
       continue;

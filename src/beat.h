@@ -40,7 +40,8 @@ struct beat_options {
   double tempo = 0.8;        // cost per second of a tempo that far off
   double chord = 0.045;      // seconds between notes struck together
   double trill = 0.115;      // and most between those of a trill
-  double unwritten = 4;      // for an onset finer than the grid
+  double finer = 1;          // for an onset finer than the grid
+  double tremolo_count = 5;  // notes before a tremolo is heard as one
 };
 
 // a time that a place in the beat is at, with straight lines between those next to each other
@@ -135,6 +136,7 @@ class beat_tracker {
   };
 
   static int find_level(int pos);
+  bool is_finer(int pos) const;
   double find_off_cost(int from, int to) const;
   double find_tempo_cost(double period) const;
   double find_loose_share(const guess& g) const;
@@ -158,7 +160,6 @@ class beat_tracker {
   double find_beat(const guess& g, const vector<beat_mark>& from, double time) const;
 
   beat_options opt;
-  int grid = 1;
   double begin = 0;      // time of the first beat counted
   bool kept = false;     // and whether it is settled
   double last_note = 0;  // time of the last note
@@ -173,7 +174,8 @@ class beat_tracker {
     double time = std::numeric_limits<double>::lowest();
     int pitch = 0;
   };
-  std::array<recent_note, 8> recent;
+  std::array<recent_note, 24> recent;
+  int grid = 1;
   size_t recent_count = 0;
   struct chord {
     double time;
