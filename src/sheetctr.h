@@ -250,6 +250,8 @@ class sheetController {
   int find_raw_value_count(double count) const;
   void find_rolls(vector<note_onset>& onsets) const;
   bool is_grace_length(int idx) const;
+  bool is_grace_time(const note& n, double time) const;
+  bool is_grace_step(int idx, int next) const;
   int find_next_struck(int idx) const;
   int find_prev_struck(int idx) const;
   int find_grace_main(int idx) const;
@@ -454,9 +456,10 @@ class sheetController {
       0.045 * UNIT_TPS;  // most spread of a chord that is only played loosely
   static constexpr double chord_spread_wide = 0.065 * UNIT_TPS;  // or of one with many notes
   static constexpr double chord_step = 0.03 * UNIT_TPS;          // and most between those
-  static constexpr double hand_spread = 0.1 * UNIT_TPS;          // or between both hands
   static constexpr double chord_spread_far = 0.08 * UNIT_TPS;  // or of one landing within a 32nd
+  static constexpr double hand_spread = 0.1 * UNIT_TPS;        // or between both hands
   static constexpr double grace_max_units = 1.75;     // longest grace note, in 64ths
+  static constexpr double grace_max_played = 2.4;     // and longest played, up to the next
   static constexpr double grace_max_time = 0.09 * UNIT_TPS;   // and in time
   static constexpr double grace_min_lead = 0.004 * UNIT_TPS;  // closer notes are struck together
   static constexpr double grace_join = 0.04 * UNIT_TPS;       // most silence between a grace note and the next

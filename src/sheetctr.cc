@@ -538,7 +538,24 @@ int sheetController::find_note_end(const midi& stream, const note& n) const {
 bool sheetController::is_grace_length(int idx) const {
   const midi& stream = ctr.getStream();
   const note& n = stream.notes[idx];
-  return n.tickDuration * 16.0 / std::max(1, stream.getTPQ()) <= grace_max_units && n.duration <= grace_max_time;
+  if (is_played()) {
+    return is_grace_time(n, n.duration);
+  }
+  return to_64ths(stream, n.tickDuration) <= grace_max_units && n.duration <= grace_max_time;
+}
+
+bool sheetController::is_grace_time(const note& n, double time) const {
+  // from a played note on, where the beat may bend too much to count in ticks
+  const midi& stream = ctr.getStream();
+  const double most = grace_max_played * find_64th_time(stream, stream.measureMap[n.measure]);
+  return time <= std::min(grace_max_time, most);
+}
+
+bool sheetController::is_grace_step(int idx, int next) const {
+  // short notes that are played further apart are written out
+  const midi& stream = ctr.getStream();
+  const note& n = stream.notes[idx];
+  return !is_played() || is_grace_time(n, stream.notes[next].x - n.x);
 }
 
 int sheetController::find_next_struck(int idx) const {
@@ -593,7 +610,13 @@ int sheetController::find_grace_main(int idx) const {
     }
   }
   int main = find_next_struck(idx);
-  for (; main >= 0 && is_grace_length(main); main = find_next_struck(main)) {
+  for (int last = idx; main >= 0; last = main, main = find_next_struck(main)) {
+    if (!is_grace_step(last, main)) {
+      return -1;
+    }
+    if (!is_grace_length(main)) {
+      break;
+    }
     if (++count > grace_max_count) {
       return -1;
     }
@@ -1307,13 +1330,13 @@ void sheetController::place_onsets(measureController& measure, vector<note_onset
   const double least = std::max(least_spread, least_loose_spread * measure.looseness);
   opt.spread =
       is_played() ? std::clamp(strike_spread * measure.looseness / time_64th, least, most_spread) : 0.25;
-  // a wide chord has no gap between its notes
   const int shortest = std::max(grid, note_units[NOTE_16] / unit_64th);
   const auto find_together = [&](double most) {
     return is_played() ? std::max(roll_min_step, std::min(most, 0.75 * shortest * time_64th)) / time_64th
                        : 0.25;
   };
   const double together = find_together(chord_spread);
+  // a wide chord has no gap between its notes
   const double together_far = find_together(chord_spread_wide);
   const double gap = chord_step / time_64th;
 
