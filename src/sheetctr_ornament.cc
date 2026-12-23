@@ -166,8 +166,8 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
     });
     auto at = [&](unsigned int k) -> const note& { return stream.notes[onsets[order[k]].note]; };
 
-    for (unsigned int i = 0; i < order.size();) {
-      unsigned int j = i + 1;
+    for (unsigned int i = 0, j = 0; i < order.size();) {
+      j = std::max(j, i + 1);
       while (j < order.size() && (!by_track || at(j).track == at(i).track) && at(j).x - at(j - 1).x <= step &&
              at(j).x - at(i).x <= roll_span) {
         ++j;
@@ -176,6 +176,14 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
       // notes struck almost together are one strike, and a roll climbs through at least three
       const double spread = at(j - 1).x - at(i).x;
       bool rings = j - i >= 2;
+      for (unsigned int k = i; k < j && rings; ++k) {
+        rings = at(k).x + at(k).duration >= at(j - 1).x + std::max(roll_hold, spread);
+      }
+      if (!rings) {
+        // a shorter run from a later note may still be one
+        ++i;
+        continue;
+      }
       bool rising = true;
       bool apart = false;
       int strikes = 1;
@@ -183,7 +191,6 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
       int prev_hi = std::numeric_limits<int>::min();
       int strike_hi = at(i).y;
       for (unsigned int k = i; k < j; ++k) {
-        rings = rings && at(k).x + at(k).duration >= at(j - 1).x + std::max(roll_hold, spread);
         apart = apart || onsets[order[k]].begin != onsets[order[i]].begin;
         if (k > i && at(k).x - at(k - 1).x >= roll_min_step) {
           rising = rising && strike_lo > prev_hi;
@@ -196,7 +203,7 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
         strike_hi = std::max(strike_hi, at(k).y);
       }
       rising = rising && strike_lo > prev_hi;
-      const bool rolled = rings && rising && strikes >= 3 && spread >= roll_min_spread;
+      const bool rolled = rising && strikes >= 3 && spread >= roll_min_spread;
       // a chord played loosely is close in time, or a little further when that is still within a 32nd
       constexpr int thirty_second = 2 * unit_64th;
       int first_begin = onsets[order[i]].begin;
@@ -209,8 +216,8 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
       const bool near = spread <= (is_played() ? most_played : chord_spread);
       const bool nearly = spread <= chord_spread_far && last_begin - first_begin <= thirty_second;
       // placed together for now, played notes can still come apart in a tuplet
-      const bool loose = rings && (apart ? near || nearly : near && is_played());
-      if (rings && rising && strikes >= 2 && (by_track || rolled || loose)) {
+      const bool loose = apart ? near || nearly : near && is_played();
+      if (rising && strikes >= 2 && (by_track || rolled || loose)) {
         climb& c = climbs.emplace_back(vector<int>(), at(i).x, at(j - 1).x,
                                        std::numeric_limits<double>::max(), at(i).y, strike_hi, strikes);
         for (unsigned int k = i; k < j; ++k) {
@@ -220,8 +227,7 @@ void sheetController::find_rolls(vector<note_onset>& onsets) const {
         }
       }
       if (!rolled && !loose) {
-        // a shorter run from a later note may still be one
-        i += rings ? j - i : 1;
+        i = j;
         continue;
       }
 
