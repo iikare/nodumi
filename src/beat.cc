@@ -514,6 +514,7 @@ void beat_tracker::add_chord() {
   threes = find_threes();
   wait = chords.size() > 1 ? chord_time - chords[chords.size() - 2].time : 0;
   longer_wait = find_longer_wait();
+  const guess shown = after.empty() ? guess{} : after.front();
   after.clear();
   best_cost = std::numeric_limits<double>::max() / 2;
   steps.resize(steps_before);
@@ -539,6 +540,7 @@ void beat_tracker::add_chord() {
     add_guess(g, g.path);
   }
   prune();
+  keep_reading(shown);
   marks = find_marks(after.front());
 }
 
@@ -732,6 +734,25 @@ void beat_tracker::prune() {
   }
 }
 
+void beat_tracker::keep_reading(const guess& shown) {
+  constexpr double same_beat = 0.2;
+  constexpr double same_tempo = 0.1;
+  if (shown.period <= 0 || longer_wait > 0) {
+    return;
+  }
+  const auto find_now = [&](const guess& g) {
+    return g.pos / static_cast<double>(beat_parts) + (chord_time - g.time) / g.period;
+  };
+  const auto goes_on = [&](const guess& g) {
+    return g.period > 0 && std::abs(std::log(g.period / shown.period)) < same_tempo &&
+           std::abs(find_now(g) - find_now(shown)) < same_beat;
+  };
+  const auto same = std::ranges::find_if(after, goes_on);
+  if (same != after.end() && same->cost < opt.change) {
+    std::rotate(after.begin(), same, same + 1);
+  }
+}
+
 vector<beat_tracker::step> beat_tracker::find_path(const guess& g) const {
   vector<step> path;
   for (int i = g.path; i >= 0; i = steps[i].from) {
@@ -822,6 +843,10 @@ bool beat_tracker::has_rival(double time) {
     const double at = find_beat(g, find_marks(g), time);
     return std::abs(at - std::round(at)) > farthest_beat;
   };
+  const double shown_cost = after.front().cost;
+  if (std::ranges::any_of(after, [&](const guess& g) { return g.cost < shown_cost && is_off(g); })) {
+    return true;
+  }
   const auto is_shifted = [&](const guess& g) {
     return std::abs(std::log(g.period / period)) < same_tempo && is_off(g);
   };

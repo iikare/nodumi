@@ -25,6 +25,7 @@ struct beat_options {
   double uneven = 0.5;       // for notes evenly spaced by lengths like a beat and a half
   double uneven_start = 3;   // and for the first two that far apart
   double recount = 1;        // for other beats than those kept
+  double change = 2;         // cost over the best guess that the one shown can have
   double skip = 6.7;         // an onset kept off the grid
   double apart = 0.1;        // seconds after the one before from which that counts in full
   double skip_note = 1.5;    // and each further note struck with it
@@ -159,6 +160,8 @@ class beat_tracker {
   int find_late_beat(const guess& g) const;
   void add_guess(const guess& g, int from);
   void prune();
+  // puts the best of the guesses that go on as another did first, unless clearly behind
+  void keep_reading(const guess& shown);
   vector<step> find_path(const guess& g) const;
   // where in time the beats of a guess are
   vector<beat_mark> find_marks(const guess& g) const;
