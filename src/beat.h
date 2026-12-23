@@ -10,6 +10,14 @@ struct beat_options {
   // cost of an onset on each level of the beat, from the beat itself to its 32nds
   std::array<double, 6> on = {0.23, 0.73, 1.7, 2.8, 2.8, 4.0};
   double on_triplet = 1;  // of one on a third of a beat soon after another
+  // of one after beats in thirds, on the first third, the second, and the second alone
+  std::array<double, 3> on_more = {1, 0.35, 0};
+  double most_thirds = 3;   // onsets on a third in a row until it costs only that
+  double repeat = 0.5;      // less for each when notes repeat every three
+  double repeat_start = 1;  // and for the first beat in thirds
+  double most_repeats = 6;  // onsets from before notes clearly repeat that count too
+  double rival = 3;         // cost over the best guess of one that keeps beats from settling
+  double rival_beats = 10;  // and for how many beats at most
   // cost of passing a beat, its half, and its quarters without an onset
   std::array<double, 3> off = {1.4, 0.65, 0.15};
   double max_off = 2.25;
@@ -84,7 +92,9 @@ class beat_tracker {
   // beats between the last one kept and a time
   double find_position(double time) const;
   // whether a beat won't move anymore
-  bool is_settled(int beat, double now) const;
+  bool is_settled(int beat, double now);
+  // whether a guess nearly as good as the best has no beat at a time, leaving out those only shifted from it
+  bool has_rival(double time);
   // counts on from a beat
   void keep_beats(int beat);
   // seconds in a beat
@@ -115,6 +125,8 @@ class beat_tracker {
     double cost;
     double pause;
     double looseness;  // how far notes fall from their place, 1 if as usual
+    int thirds;        // onsets on a third of a beat in a row
+    int new_thirds;    // and since notes last clearly repeated
     int path;
     int from;  // the path it goes on from
     long long key;
@@ -124,7 +136,9 @@ class beat_tracker {
   double find_off_cost(int from, int to) const;
   double find_tempo_cost(double period) const;
   double find_loose_share(const guess& g) const;
-  double find_place_cost(int from, int pos) const;
+  double find_place_cost(int from, int pos, int gap, int thirds) const;
+  // how much more the last notes repeat every three than every two or four, from -1 to 1
+  double find_threes() const;
   void add_chord();
   void add_first();
   void find_first_steps(const guess& g);
@@ -149,6 +163,14 @@ class beat_tracker {
   int chord_size = 0;
   bool chord_low = false;  // has a note well below those before it
   double mean_pitch = 0;
+  struct chord {
+    double time;
+    int low;
+    int size;
+  };
+  static constexpr int most_chords = 17;
+  vector<chord> chords;  // the last ones
+  double threes = 0;
   double last_period = 0;
 
   double best_cost = 0;
