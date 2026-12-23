@@ -30,7 +30,8 @@ struct beat_options {
   double skip_note = 1.5;    // and each further note struck with it
   double accent_note = 0.55;  // for each further note of a chord off the beat
   double accent_low = 1.2;   // and for a low note there
-  double pause = 6;          // time standing still before a beat
+  double pause = 8;          // time standing still before a beat
+  double stop = 4.5;         // and after a longer wait than any between the last notes
   double jitter = 0.018;     // seconds
   double drift = 0.065;      // change of tempo in a beat
   double steadiest = 0.12;   // least share of both for steady playing
@@ -146,6 +147,8 @@ class beat_tracker {
   double find_place_cost(int from, int pos, int gap, int thirds) const;
   // how much more the last notes repeat every three than every two or four, from -1 to 1
   double find_threes() const;
+  // how much longer than any between the last notes the wait for the last chord was, from 0 to 1
+  double find_longer_wait() const;
   // whether a note goes back to the key before the last, next to it
   bool is_trilled(double time, int pitch) const;
   void add_chord();
@@ -188,6 +191,8 @@ class beat_tracker {
   static constexpr int most_chords = 17;
   vector<chord> chords;  // the last ones
   double threes = 0;
+  double wait = 0;  // from the chord before the last to it
+  double longer_wait = 0;
   double last_period = 0;
 
   double best_cost = 0;

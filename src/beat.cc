@@ -502,8 +502,18 @@ void beat_tracker::update() {
   }
 }
 
+double beat_tracker::find_longer_wait() const {
+  double longest = 0;
+  for (size_t i = 1; i + 1 < chords.size(); ++i) {
+    longest = std::max(longest, chords[i].time - chords[i - 1].time);
+  }
+  return longest > 0 ? std::clamp((wait / longest - 1) / 0.3, 0.0, 1.0) : 0;
+}
+
 void beat_tracker::add_chord() {
   threes = find_threes();
+  wait = chords.size() > 1 ? chord_time - chords[chords.size() - 2].time : 0;
+  longer_wait = find_longer_wait();
   after.clear();
   best_cost = std::numeric_limits<double>::max() / 2;
   steps.resize(steps_before);
@@ -609,8 +619,7 @@ void beat_tracker::find_steps(const guess& g) {
   // kept off the grid, as in a rolled chord or an ornament
   guess skipped = g;
   // one soon after another can be of a chord struck loosely
-  const double apart =
-      is_led_into() || chords.size() < 2 ? opt.apart : chord_time - chords[chords.size() - 2].time;
+  const double apart = is_led_into() || chords.size() < 2 ? opt.apart : wait;
   const double share = std::clamp((apart - opt.chord) / (opt.apart - opt.chord), 0.0, 1.0);
   skipped.cost += share * (opt.skip + opt.skip_note * (chord_size - 1)) + tempo_cost;
   add_guess(skipped, off_grid);
@@ -686,7 +695,9 @@ void beat_tracker::find_steps(const guess& g) {
     n.time_var = noise;
     n.shared_var = 0;
     n.period_var = square(2 * opt.drift * g.period);
-    n.cost += opt.pause + opt.on[0] + tempo_cost;
+    // a player stops for longer than a beat
+    const double stops = longer_wait * std::clamp((wait / g.period - 1) / 0.5, 0.0, 1.0);
+    n.cost += std::lerp(opt.pause, opt.stop, stops) + opt.on[0] + tempo_cost;
     n.pause = g.period;
     add_guess(n, g.path);
   }
