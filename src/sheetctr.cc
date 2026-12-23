@@ -1364,7 +1364,13 @@ int sheetController::fit_end(const measureController& measure, const vector<note
       const int first = (begin - t.begin) / part;
       const int played = static_cast<int>(std::lround((real_end - t.begin) / part));
       if (played < t.actual || real_end - t.end() < std::max(part / 2, 2 * unit_64th)) {
-        return t.begin + std::clamp(played, first + 1, t.actual) * part;
+        // an end just short of one written with a single value goes on to it
+        int last = std::clamp(played, first + 1, t.actual);
+        const int count = last - first;
+        if (count >= 5 && std::popcount(static_cast<unsigned int>(count + 1)) <= 2 && last < t.actual) {
+          ++last;
+        }
+        return t.begin + last * part;
       }
       end = t.end() + find_value_count((real_end - t.end()) / unit_64th) * unit_64th;
       continue;
