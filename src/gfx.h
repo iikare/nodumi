@@ -89,8 +89,6 @@ class gfx_controller {
   bool has_smooth_target() const { return current_target != nullptr && current_target->smooth; }
   void begin_shader(const shader_program& prog);
   void end_shader();
-  // inverts what is under by the drawn color, and keeps the target's alpha
-  void begin_invert_blend();
   // colors already multiplied by their alpha, where less alpha adds light
   void begin_premultiplied_blend();
   void begin_add_blend();
@@ -110,6 +108,8 @@ class gfx_controller {
   void copy_column(const texture& tex, int x);
   // copies one row of it into a texture as wide as it, from left to right
   void copy_row(const texture& tex, int y);
+  // copies all of the target
+  void copy_target(const texture& tex);
   // draws what is batched and binds a target to read from, until restore_target
   void bind_read(const render_target& target);
   void restore_target() { bind_target(); }

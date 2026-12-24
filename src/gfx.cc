@@ -18,7 +18,6 @@ constexpr blend_mode blend_premultiplied = {GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_O
 constexpr blend_mode blend_light = {GL_SRC_ALPHA, GL_ONE, GL_ONE, GL_ONE};
 constexpr blend_mode blend_add = {GL_ONE, GL_ONE, GL_ONE, GL_ONE};
 constexpr blend_mode blend_replace = {GL_ONE, GL_ZERO, GL_ONE, GL_ZERO};
-constexpr blend_mode blend_invert = {GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE};
 
 }  // namespace
 
@@ -270,8 +269,6 @@ void gfx_controller::set_blend(const blend_mode& mode) {
   glBlendFuncSeparate(mode.src, mode.dst, mode.src_alpha, mode.dst_alpha);
 }
 
-void gfx_controller::begin_invert_blend() { set_blend(blend_invert); }
-
 void gfx_controller::begin_premultiplied_blend() { set_blend(blend_premultiplied); }
 
 void gfx_controller::begin_add_blend() { set_blend(blend_add); }
@@ -357,6 +354,17 @@ void gfx_controller::copy_row(const texture& tex, int y) {
   glBindTexture(GL_TEXTURE_2D, tex.id);
   glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, height - 1 - std::clamp(y, 0, height - 1),
                       std::min(tex.width, current_target->tex.width), 1);
+}
+
+void gfx_controller::copy_target(const texture& tex) {
+  if (current_target == nullptr) {
+    return;
+  }
+  flush();
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, std::min(tex.width, current_target->tex.width),
+                      std::min(tex.height, current_target->tex.height));
 }
 
 void gfx_controller::bind_read(const render_target& target) {

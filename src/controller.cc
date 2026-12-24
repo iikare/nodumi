@@ -202,6 +202,8 @@ void controller::updateResolution() {
   now_line_under = gfx.load_texture(1, getHeight(), nullptr);
   gfx.unload_texture(now_row_under);
   now_row_under = gfx.load_texture(getWidth(), 1, nullptr);
+  gfx.unload_texture(cells_under);
+  cells_under = gfx.load_texture(getWidth(), getHeight(), nullptr);
 }
 
 shaderData& controller::getShaderData(const string& shaderIdentifier) {
@@ -233,6 +235,7 @@ void controller::unloadData() {
   gfx.unload_target(framebuffer);
   gfx.unload_texture(now_line_under);
   gfx.unload_texture(now_row_under);
+  gfx.unload_texture(cells_under);
   gfx.unload();
 
   window.close();

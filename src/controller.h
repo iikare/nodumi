@@ -227,6 +227,8 @@ class controller {
   // what is under the now line, for its overlay blend
   texture now_line_under;
   texture now_row_under;
+  // what is under the measure lines and numbers of DISPLAY_VORONOI
+  texture cells_under;
 
   bool run = false;
 

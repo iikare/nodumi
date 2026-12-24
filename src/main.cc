@@ -518,17 +518,14 @@ int main(int argc, char* argv[]) {
       } break;
     }
 
-    switch (displayMode) {
-      case DISPLAY_VORONOI:
-        // inverts what is under each line and number, partly where they are faded or soft edged
-        ctr.gfx.begin_invert_blend();
-        ctr.beginShaderMode("SH_INVERT");
-        break;
+    if (displayMode == DISPLAY_VORONOI) {
+      ctr.gfx.copy_target(ctr.cells_under);
+      ctr.setShaderTexture("SH_CONTRAST", "texture1", ctr.cells_under);
+      ctr.beginShaderMode("SH_CONTRAST");
     }
 
     const vec2 number_size = measureTextEx(to_string(stream.measureMap.size() - 1));
     const double measureSpacing = falling ? number_size.y : number_size.x;
-    int last_line_column = std::numeric_limits<int>::min();
 
     if (is_roll && (measureLine || measureNumber)) {
       constexpr int maxMeasureSpacing = 5;
@@ -564,19 +561,13 @@ int main(int argc, char* argv[]) {
             hoverType.add(HOVER_MEASURE);
           }
           if (displayMode == DISPLAY_VORONOI) {
-            // inverted lines fade faster, as a half inverted one is gray, and only one goes on each pixel
-            // column, as two there would undo each other
-            measureLineOpacityRatio = line_ratio;
-            if (line_column == last_line_column) {
-              measureLineOpacityRatio = 0;
-            }
+            measureLineOpacityRatio = 1;
           }
-          if ((!nowLine || fabs(now_x - measureLineX) > 3) && measureLineOpacityRatio > 0) {
+          if (!nowLine || fabs(now_x - measureLineX) > 3) {
             view.begin();
             drawLineEx(line_column, measureLineY, line_column, view.get_breadth(), 1, ctr.bgMeasure,
                        255 * measureLineOpacityRatio * line_ratio);
             view.end();
-            last_line_column = line_column;
           }
         }
 
@@ -644,11 +635,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    switch (displayMode) {
-      case DISPLAY_VORONOI:
-        ctr.endShaderMode();
-        ctr.gfx.end_blend();
-        break;
+    if (displayMode == DISPLAY_VORONOI) {
+      ctr.endShaderMode();
     }
 
     if (nowLine && is_roll && !has_piano) {
