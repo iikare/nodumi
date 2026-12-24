@@ -93,6 +93,7 @@
                         {"PREF_P1",                             "Display"}, \
                         {"PREF_P2",                             "Effects"}, \
                         {"PREF_P3",                             "Image"}, \
+                        {"PREF_P4",                             "Modes"}, \
                         {"PREF_TRACK_DIVIDE_LIVE",              "Adaptive Track Division (live)"}, \
                         {"PREF_TRACK_DIVIDE_MIDI",              "Adaptive Track Division (file)"}, \
                         {"PREF_FOLLOW_TEMPO_LIVE",              "Follow Played Tempo (live)"}, \
@@ -115,6 +116,7 @@
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
                         {"PREF_LIMIT_FPS",                      "Limit FPS"}, \
                         {"PREF_GPU_ENCODER",                    "Export Video with GPU"}, \
+                        {"PREF_MODE_EMPTY",                     "No options for this mode"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \
                         {"FILE_NOTE_COUNT",                     "Note Count"}, \

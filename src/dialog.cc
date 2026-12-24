@@ -95,6 +95,29 @@ void dialogController::init() {
       OPTION::USE_LEVEL_CONTROL, {OPTION::LEVEL_CONTROL_R, OPTION::LEVEL_CONTROL_G, OPTION::LEVEL_CONTROL_B},
       ctr.text.getStringSet("PREF_LEVEL_CONTROL"), {{"0", "255"}, {"0", "255"}, {"0", "255"}},
       {{0, 255}, {0, 255}, {0, 255}}));
+
+  mode_opts.resize(DISPLAY_NONE);
+}
+
+const vector<dialogOption>& dialogController::get_options() const {
+  return c_pref_t == PREF::P4 ? mode_opts[shown_mode] : dia_opts.find(c_pref_t)->second;
+}
+
+vector<dialogOption>& dialogController::get_options() {
+  return c_pref_t == PREF::P4 ? mode_opts[shown_mode] : dia_opts.find(c_pref_t)->second;
+}
+
+rect dialogController::get_mode_box(int mode) const {
+  return {getItemX(0) + mode * (mode_box_size + mode_box_spacing), getItemY(0), mode_box_size, mode_box_size};
+}
+
+int dialogController::find_hovered_mode() const {
+  for (int mode = 0; c_pref_t == PREF::P4 && mode < DISPLAY_NONE; mode++) {
+    if (pointInBox(getMousePosition(), get_mode_box(mode))) {
+      return mode;
+    }
+  }
+  return DISPLAY_NONE;
 }
 
 void dialogController::render() {
@@ -139,8 +162,8 @@ bool dialogController::on_control() const {
   if (!get_status(DIALOG::PREFERENCES)) {
     return false;
   }
-  const auto& opts = dia_opts.find(c_pref_t)->second;
-  return find_hovered_tab() != PREF::NONE ||
+  const auto& opts = get_options();
+  return find_hovered_tab() != PREF::NONE || find_hovered_mode() != DISPLAY_NONE ||
          std::any_of(opts.begin(), opts.end(), [](const auto& opt) { return opt.is_hovered(); });
 }
 
@@ -149,8 +172,9 @@ void dialogController::process() {
   if (tab != PREF::NONE) {
     c_pref_t = tab;
   }
+  show_mode(find_hovered_mode());
 
-  for (auto& d_opt : dia_opts.find(c_pref_t)->second) {
+  for (auto& d_opt : get_options()) {
     d_opt.process();
   }
 }
@@ -164,9 +188,39 @@ void dialogController::show_page(int page) {
   c_pref_t = static_cast<PREF>(page - 1);
 }
 
+void dialogController::show_mode(int mode) {
+  if (mode < 0 || mode >= DISPLAY_NONE) {
+    return;
+  }
+  end_process();
+  shown_mode = mode;
+}
+
 void dialogController::end_process() {
-  for (auto& d_opt : dia_opts.find(c_pref_t)->second) {
+  for (auto& d_opt : get_options()) {
     d_opt.end_process();
+  }
+}
+
+void dialogController::render_modes() const {
+  for (int mode = 0; mode < DISPLAY_NONE; mode++) {
+    const rect box = get_mode_box(mode);
+    const bool active = mode == shown_mode;
+    const colorRGB& col = active ? ctr.bgOpt2 : ctr.bgDark;
+    drawRectangleLines(box.x, box.y, box.width, box.height, 2, col);
+    if (active) {
+      constexpr int margin = (mode_box_size - mode_box_inner_size) / 2;
+      drawRectangle(box.x + margin, box.y + margin, mode_box_inner_size, mode_box_inner_size, col);
+    }
+  }
+  const rect after = get_mode_box(DISPLAY_NONE);
+  const string label = ctr.generateMenuLabels(CONTENT_DISPLAY)[shown_mode];
+  const float label_y = after.y + (after.height - measureTextEx(label).y) / 2;
+  drawTextEx(label, after.x, label_y, ctr.bgDark);
+
+  if (get_options().empty()) {
+    drawTextEx(ctr.text.getString("PREF_MODE_EMPTY"), getItemX(0), getItemY(1) + 5, ctr.bgMenuShade, 255,
+               itemFontSize);
   }
 }
 
@@ -202,13 +256,17 @@ void dialogController::renderPreference() {
   }
   drawTextEx(menu_label, in_x, in_l_y, ctr.bgDark);
 
-  int x_sum = getItemX(0);
-  int y_sum = getItemY(0);
+  if (c_pref_t == PREF::P4) {
+    render_modes();
+  }
 
-  for (auto& i : dia_opts.find(c_pref_t)->second) {
+  int x_sum = getItemX(0);
+  int y_sum = getItemY(get_first_row());
+
+  for (auto& i : get_options()) {
     if (y_sum + i.get_height() > (ctr.getHeight() + ctr.prefHeight) / 2.0 - optBottomMargin) {
       x_sum = getItemX(1);
-      y_sum = getItemY(0);
+      y_sum = getItemY(get_first_row());
     }
     i.render(x_sum, y_sum);
     y_sum += i.get_height();

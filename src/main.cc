@@ -1425,6 +1425,7 @@ int main(int argc, char* argv[]) {
         ctr.window.set_fullscreen(!ctr.window.is_fullscreen());
         break;
       case ACTION::PREFERENCES:
+        ctr.dialog.show_mode(displayMode);
         ctr.dialog.clear_invert_status(DIALOG::PREFERENCES);
         // earlier digits would mix with keys meant for the dialog
         ctr.buffer.clear();

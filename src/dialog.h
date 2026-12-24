@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include "aghdef.h"
+#include "box.h"
 #include "dia_opt.h"
 #include "enum.h"
 #include "log.h"
@@ -23,6 +24,8 @@ class dialogController {
   void end_process();
   // shows a page of the preferences, counted from 1
   void show_page(int page);
+  // picks the display mode whose options PREF::P4 shows
+  void show_mode(int mode);
   // drawn while files are dragged over the window
   void render_drop();
 
@@ -41,12 +44,25 @@ class dialogController {
 
  private:
   PREF find_hovered_tab() const;
+  // DISPLAY_NONE if there is none
+  int find_hovered_mode() const;
+  // of the page and mode shown
+  vector<dialogOption>& get_options();
+  const vector<dialogOption>& get_options() const;
+  // on PREF::P4, the first row has a box for each mode
+  int get_first_row() const { return c_pref_t == PREF::P4 ? 1 : 0; }
+  rect get_mode_box(int mode) const;
+  void render_modes() const;
 
   unordered_map<PREF, vector<dialogOption>> dia_opts;
+  // by display mode
+  vector<vector<dialogOption>> mode_opts;
+  int shown_mode = 0;
   unordered_map<PREF, string> dia_menu_label = {
       {PREF::P1, "PREF_P1"},
       {PREF::P2, "PREF_P2"},
       {PREF::P3, "PREF_P3"},
+      {PREF::P4, "PREF_P4"},
   };
 
   vector<bool> dialog_status = {};
@@ -72,6 +88,9 @@ class dialogController {
   static constexpr int itemRectSize = 24;
   static constexpr int itemRectInnerSize = 12;
   static constexpr int itemFontSize = 18;
+  static constexpr int mode_box_size = 18;
+  static constexpr int mode_box_inner_size = 8;
+  static constexpr int mode_box_spacing = 4;
 
   static constexpr int optBottomMargin = 10;
 
