@@ -32,6 +32,7 @@
 #include "particle.h"
 #include "shader.h"
 #include "text.h"
+#include "tonnetz.h"
 #include "video.h"
 #include "voronoi.h"
 #include "warning.h"
@@ -214,6 +215,7 @@ class controller {
   voronoiController voronoi;
   fftController fft;
   orbit_mode orbit;
+  tonnetz_mode tonnetz;
   overview_strip overview;
 
   // the notes alone, for effects that need their outline

@@ -100,6 +100,8 @@ void dialogController::init() {
   mode_opts[DISPLAY_ORBIT].push_back(
       dialogOption(DIA_OPT::SUBBOX, OPTION::SET_ORBIT_SIDES, {OPTION::ORBIT_SIDES},
                    ctr.text.getStringSet("PREF_ORBIT_SIDES"), {"1", "2", "3", "4"}, {1, 2, 3, 4}));
+  mode_opts[DISPLAY_TONNETZ].push_back(
+      dialogOption(DIA_OPT::CHECK_ONLY, OPTION::TONNETZ_PATH, ctr.text.getStringSet("PREF_TONNETZ_PATH")));
 }
 
 const vector<dialogOption>& dialogController::get_options() const {

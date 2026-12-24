@@ -37,6 +37,15 @@ void drawSymbolRotated(int sym, int size, float x, float y, float angle, const c
 void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, float alpha = 255,
               float startAngle = 0, float endAngle = 360);
 
+// fades out from the center
+void draw_soft_disc(const vec2& center, float radius, const colorRGB& col, float alpha);
+
+struct color_corner {
+  vec2 at;
+  colorRGB col;
+  float alpha = 255;
+};
+void draw_gradient_triangle(const color_corner& a, const color_corner& b, const color_corner& c);
 // from one color to another along an arc, with angles in turns clockwise from the top
 void draw_gradient_arc(const vec2& center, float radius, float thick, double start, double end,
                        const colorRGB& start_col, float start_alpha, const colorRGB& end_col,

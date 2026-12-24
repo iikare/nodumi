@@ -432,6 +432,35 @@ void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, f
   }
 }
 
+void draw_soft_disc(const vec2& center, float radius, const colorRGB& col, float alpha) {
+  constexpr float middle = 0.5f;
+  constexpr float middle_alpha = 0.3f;
+  const int segments = circle_segments(static_cast<int>(1 + radius), radius);
+  const vector<vec2>& ring = unit_circle_for(segments).ring;
+  const rgba full = to_rgba(col, alpha);
+  const rgba half = to_rgba(col, alpha * middle_alpha);
+  const rgba clear = to_rgba(col, 0);
+  const auto corner = [&](const vec2& unit, float share) {
+    return vec2{center.x + unit.x * radius * share, center.y + unit.y * radius * share};
+  };
+  for (int i = 0; i < segments; i++) {
+    const vec2 near = corner(ring[i], middle);
+    const vec2 next_near = corner(ring[i + 1], middle);
+    ctr.gfx.solid_quad(near, center, center, next_near, half, full, full, half);
+    ctr.gfx.solid_quad(corner(ring[i], 1), near, next_near, corner(ring[i + 1], 1), clear, half, half, clear);
+  }
+}
+
+void draw_gradient_triangle(const color_corner& a, const color_corner& b, const color_corner& c) {
+  // back faces are culled
+  const float cross = (b.at.x - a.at.x) * (c.at.y - a.at.y) - (b.at.y - a.at.y) * (c.at.x - a.at.x);
+  const color_corner& second = cross > 0 ? c : b;
+  const color_corner& third = cross > 0 ? b : c;
+  const rgba third_col = to_rgba(third.col, third.alpha);
+  ctr.gfx.solid_quad(a.at, second.at, third.at, third.at, to_rgba(a.col, a.alpha),
+                     to_rgba(second.col, second.alpha), third_col, third_col);
+}
+
 void draw_gradient_arc(const vec2& center, float radius, float thick, double start, double end,
                        const colorRGB& start_col, float start_alpha, const colorRGB& end_col,
                        float end_alpha) {

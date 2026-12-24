@@ -343,8 +343,8 @@ int main(int argc, char* argv[]) {
       ctr.topHeight = ctr.menuHeight;
     }
 
-    // this one has places of its own for the keys and time
-    const bool is_roll = displayMode != DISPLAY_ORBIT;
+    // these two have places of their own for the keys and time
+    const bool is_roll = displayMode != DISPLAY_ORBIT && displayMode != DISPLAY_TONNETZ;
     const bool falling = is_roll && orientation != ORIENT_HORIZONTAL;
     if (orientation != ORIENT_HORIZONTAL) {
       last_falling = orientation;
@@ -706,6 +706,7 @@ int main(int argc, char* argv[]) {
       case DISPLAY_LOOP:
       case DISPLAY_VORONOI:
       case DISPLAY_ORBIT:
+      case DISPLAY_TONNETZ:
         // these draw everything in one pass
         note_ranges = {{0, min(1, ctr.getNoteCount())}};
         break;
@@ -1092,6 +1093,11 @@ int main(int argc, char* argv[]) {
                 ctr.option.get(OPTION::SET_ORBIT_SIDES) ? ctr.option.get(OPTION::ORBIT_SIDES) : 0;
             select_note(ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
                                          {nowLine, measureLine, measureNumber, sides}));
+          } break;
+          case DISPLAY_TONNETZ: {
+            const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
+            select_note(ctr.tonnetz.render(scene, area, can_hover ? getMousePosition() : no_pointer,
+                                           ctr.option.get(OPTION::TONNETZ_PATH)));
           } break;
           case DISPLAY_FFT:
             if (cX + cW > 0 && cX < view.get_length()) {
@@ -1740,6 +1746,9 @@ int main(int argc, char* argv[]) {
               break;
             case DISPLAY_MENU_ORBIT:
               displayMode = DISPLAY_ORBIT;
+              break;
+            case DISPLAY_MENU_TONNETZ:
+              displayMode = DISPLAY_TONNETZ;
               break;
           }
           break;

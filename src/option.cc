@@ -38,6 +38,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
   opts[static_cast<int>(OPTION::SET_ORBIT_SIDES)] = true;
   opts[static_cast<int>(OPTION::ORBIT_SIDES)] = 3;
+  opts[static_cast<int>(OPTION::TONNETZ_PATH)] = true;
 }
 
 void optionController::invert(OPTION opt) {
@@ -62,6 +63,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:
     case OPTION::SET_ORBIT_SIDES:
+    case OPTION::TONNETZ_PATH:
       set(opt, !get(opt));
       break;
     default:
@@ -144,6 +146,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::FOLLOW_TEMPO_MIDI:
     case OPTION::SET_ORBIT_SIDES:
     case OPTION::ORBIT_SIDES:
+    case OPTION::TONNETZ_PATH:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();
