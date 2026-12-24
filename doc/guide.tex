@@ -18,6 +18,9 @@
 
 \newfontface\titlefont{yklight.otf}
 \renewcommand{\cfttoctitlefont}{\scshape\huge}
+\setlength{\cftbeforesecskip}{0.6em}
+\setlength{\cftsubsecnumwidth}{2.7em}
+\setlength{\cftsubsubsecnumwidth}{3.4em}
 \renewcommand{\cftsecfont}{\scshape\large}
 \renewcommand{\cftsubsecfont}{\scshape\normalsize}
 \renewcommand{\cftsubsubsecfont}{\scshape\small}
@@ -281,9 +284,9 @@ A set of shortcuts (mostly) conforming to conventional norms are defined via the
   \mi{Ctrl-Space}   					 														& Toggle Live Play Mode \\
   \mi{Space}   					 														      & Toggle Playback \\
   \mi{Tab}   					 														          & Open Preferences \\
-  \mi{Ctrl-}$n, n \in [1,7]$   														& Enable $n^\text{th}$ Display Mode\\
+  \mi{Ctrl-}$n, n \in [1,10]$   														& Enable $n^\text{th}$ Display Mode (\mi{0} for the tenth)\\
   \mi{Alt-}$n, n \in [1,6]$   														& Open $n^\text{th}$ Menu\\
-  $n, n \in [1,9]$   														          & Select $n^\text{th}$ Item of the Open Menu\\
+  $n, n \in [1,10]$   														          & Select $n^\text{th}$ Item of the Open Menu (\mi{0} for the tenth)\\
   \mi{Home}   					 														      & Jump to Start \\
   \mi{End}   					 														        & Jump to End \\
   \mi{Scr.Wheel}       			 										  				& Zoom \\
@@ -306,7 +309,7 @@ On a touchpad, pinching zooms similar to the scroll wheel.
 
 Image zoom only applies while a background image is loaded and shown.
 The display modes are numbered in the order of the \mi{View} $\rightarrow$ \mi{Display Mode:} menu
-(Bar, Line, Pulse, Ball, FFT, Voronoi, Loop).
+(Bar, Line, Pulse, Ball, FFT, Voronoi, Loop, Orbit, Tonnetz, Strings).
 Menus are numbered from the left, and menu items show the number that selects them; \mi{Alt} can stay held.
 
 \newpage
@@ -336,9 +339,10 @@ valid command is input to the buffer, it will either be (a) executed immediately
   \mi{:n}       					 														    & Open Program Info \\
   \mi{:l}   					 														        & Toggle Live Play Mode \\
   \mi{:s}   					 														        & Toggle Sheet Music Display \\
-  \mi{:d}$n, n \in [1,9]$   														  & Enable $n^\text{th}$ Display Mode\\
+  \mi{:d}$n, n \in [1,10]$   														  & Enable $n^\text{th}$ Display Mode\\
   \mi{:r[w/h]}$n$               													& Set Width/Height to $n$ \\
   \mi{:if[w/h]}               													  & Fit Image Width/Height \\
+  \mi{f}       			                                      & Flip Between Horizontal and Falling Notes \\
   \mi{gg} or \mi{0}   					 												& Jump to Start \\
   \mi{G} or \$   					 												& Jump to End \\
   $n$\mi{G}       			                                  & Jump to $n^\text{th}$ Measure \\
@@ -354,7 +358,7 @@ valid command is input to the buffer, it will either be (a) executed immediately
 \vspace{1em}
 
 Note that the color change command expects a 6-digit hex color string as input, and applies to the color selector that is open.
-For \mi{:d}, values past the last display mode select the last one (Loop). Window sizes set with \mi{:rw} and \mi{:rh} cannot go below
+For \mi{:d}, values past the last display mode select the last one (Strings). Window sizes set with \mi{:rw} and \mi{:rh} cannot go below
 the default window size.
 
 \newpage
@@ -364,9 +368,10 @@ An explanation of the major features of this program follows.
 
 \subsection{Display Modes}
 
-Currently, there are seven fully implemented display modes, all of which are usable for both live input and
-while using prerecorded files. For all display modes, the $x$ direction represents time, and the $y$ direction
-represents the 88 keys playable on a standard piano (i.e. pitch). While the MIDI specification provides for note 
+There are ten display modes, all of which are usable for both live input and
+prerecorded files. Aside from \textsc{Orbit} and \textsc{Tonnetz}, the $x$ direction represents time, and the $y$ direction
+represents the 88 keys playable on a standard piano (i.e. pitch); notes can also
+\textcolor{lcol}{\hyperref[subsec:orientation]{fall from the top}}. While the MIDI specification provides for note 
 input in the key range
 0-127, only values 21-108 are visualized by this application. There are three classes of display modes:
 
@@ -463,6 +468,74 @@ ring closes around the next note's dot, and the ring stays once that note has be
 This is a \textsc{Line-based} display mode.
 
 \newpage
+\subsubsection{Orbit}
+
+\rcgnc{0.74}{image/orbit.png}
+
+Each measure is one clockwise turn of a circle, starting from the top. Low keys are near the center, and high keys near the
+edge. Notes are arcs drawn by a hand at the current time, and fade over the next three turns, so patterns that repeat every
+measure stay in place. Spokes mark the beats, and rings mark the octaves. The number in the center is the current measure.
+
+Smaller circles on either side show the measures before and after it, and move over by one at each barline. Their
+number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Spokes and rings are hidden along with
+measure lines, the hand along with the \textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
+This is an \textsc{Other} display mode.
+
+\subsubsection{Tonnetz}
+
+\rcgnc{0.74}{image/tonnetz.png}
+
+Notes are placed on a grid by harmony instead of pitch: each step to the right is a fifth, and each step up and to the
+right is a major third. Octaves are ignored. Any three neighbors form a triad, major when the triangle points up and minor
+when it points down. Sounding notes light up, and the view follows the current chord, which is found once per beat. Chords that share notes
+are next to each other, so the path through the last few chords shows how far the harmony moves. Notes are named
+after the key signature.
+
+Colors are made from the colors of the parts, with notes a fifth apart in similar colors. When notes are
+\textcolor{lcol}{\hyperref[subsec:tonic]{colored by tonic}}, those colors are used instead. Zoom has no effect.
+This is an \textsc{Other} display mode.
+
+\newpage
+\subsubsection{Strings}
+
+\rcgnc{0.78}{image/strings.png}
+
+Each key is a string, which swings from the moment its note is struck and settles as the note decays. Louder notes swing
+wider, lower strings have longer waves, and bass strings ring longer. Strings stop shortly after the key and the sustain
+pedal (CC64) are released. Upcoming notes are shown as dots with a line as long as the note.
+
+Strings an octave, a twelfth, and two octaves above a struck string swing along faintly.
+This is a \textsc{Bar-based} display mode.
+
+\subsection{Orientation}
+\label{subsec:orientation}
+
+\rcgnc{0.78}{image/fall.png}
+
+Notes move from right to left by default. They can also fall from top to bottom, with low keys on the left. When falling with
+a piano, notes land on a keyboard at the bottom of the window, and keys light up in the color of their note.
+The \textit{now}-line is then the top edge of the keyboard, and cannot be moved.
+During live input, notes rise from the \textit{now}-line instead.
+Orientation has no effect on \textsc{Orbit} and \textsc{Tonnetz}.
+
+This feature is accessible via
+\mi{View} $\rightarrow$ \mi{Orientation:} $\rightarrow$ \mi{{Horizontal, Falling, Falling (Piano)}}.
+To flip between horizontal and the falling orientation last used, press \mi{f}.
+
+\newpage
+
+\subsection{Overview}
+
+\rcgnc{0.78}{image/overview.png}
+
+A strip along the bottom of the window shows the whole song. Arcs join passages that repeat, and are as wide as the passage
+is long. Passages that share an origin have the same color, and arcs that contain the current measure are highlighted.
+Click or drag on the strip to move to a point in the song.
+The strip is not shown during live input.
+
+This feature is accessible via
+\mi{View} $\rightarrow$ \mi{{Show, Hide} Overview}.
+
 
 \subsection{Sheet Music Generation}
 
@@ -534,8 +607,8 @@ This feature is accessible via
 
 \subsection{\textit{Now}-Line}
 
-A vertical line is displayed at the $x$-position of the current time marker. This line is static in relation to the notes.
-It is possible to reposition the line to any valid $x$-coordinate. To do this, left-click on the line and drag to the 
+A vertical line is displayed at the $x$-position of the current time marker, or a horizontal one when notes fall.
+This line is static in relation to the notes. It is possible to reposition the line to any valid coordinate, separately for each orientation. To do this, left-click on the line and drag to the 
 intended position. When this is done, the notes will move along with the line as well. In addition, to reset the position of
 the line, hold \mi{Shift} while left-clicking.
 
@@ -555,8 +628,8 @@ This feature is accessible via
 
 \subsection{Measure Numbers}
 
-With this option, each measure has a corresponding measure number displayed at the top of the screen. The number is rendered
-slightly to the right of the measure line to prevent overlap. When zooming out, only a subset of measure numbers are shown in
+With this option, each measure has a corresponding measure number displayed at the top of the screen, or at the left when notes
+fall. The number is rendered slightly to the right of the measure line, or above it, to prevent overlap. When zooming out, only a subset of measure numbers are shown in
 order to preserve readability.
 
 This feature is accessible via 
@@ -673,6 +746,7 @@ This feature is accessible via
 \mi{Color} $\rightarrow$ \mi{Color By:} $\rightarrow$ \mi{Velocity}.
 
 \subsubsection{Tonic}
+\label{subsec:tonic}
 
 This colors notes based on the musical concept of \textit{tonic}. The tonic can be set manually via right clicking on a
 a note and pressing the \mi{Set Tonic} option. This will set the reference tonic as the selected note. Note that you 
@@ -804,7 +878,9 @@ The MKI format is defined as follows:
   \mi{0x01[1:1]}                  & Image Exists? \\
   \mi{0x01[0:0]}                  & Display Key Signature \\
   \mi{0x02[7:7]}                  & Display Tempo \\
-  \mi{0x02[6:0]-0x09}             & \mi{[reserved]} \\
+  \mi{0x02[6:5]}                  & Orientation (since version \mi{1f}) \\
+  \mi{0x02[4:4]}                  & Display Overview (since version \mi{1f}) \\
+  \mi{0x02[3:0]-0x09}             & \mi{[reserved]} \\
   \mi{0x0A[7:4]}                  & Color Scheme \\
   \mi{0x0A[3:0]}                  & Display Mode \\
   \mi{0x0B[7:4]}                  & Song Time Mode \\
@@ -812,7 +888,8 @@ The MKI format is defined as follows:
   \mi{0x0C-0x0F}			            & \mi{[reserved]} \\
   \mi{0x10-0x2F}			            & User Preferences (see below) \\
   \mi{0x30-0x33}			            & Voronoi Zoom (float, zero in older files) \\
-  \mi{0x34-0x3F}			            & \mi{[reserved]} \\
+  \mi{0x34-0x37}			            & Falling \textit{Now}-Line Position (float, fraction of height, since version \mi{1f}) \\
+  \mi{0x38-0x3F}			            & \mi{[reserved]} \\
   \mi{0x40-0x43}                  & Zoom (float) \\
   \mi{0x44-0x57}                  & Image Metadata (zero if no image) \\
   \mi{0x58-0x9F}                  & Tonic Color Data \\
@@ -876,7 +953,11 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x28[5:5]}                  & Export Video with GPU, inverted (since version \mi{1e}) \\
   \mi{0x28[4:4]}                  & Follow Played Tempo (live), inverted (since version \mi{1e}) \\
   \mi{0x28[3:3]}                  & Follow Played Tempo (file), inverted (since version \mi{1e}) \\
-  \mi{0x29-0x2F}                  & \mi{[reserved]} \\
+  \mi{0x29[7:7]}                  & Nearby Measures (since version \mi{1f}) \\
+  \mi{0x29[6:5]}                  & Nearby Measure Count, less one (since version \mi{1f}) \\
+  \mi{0x29[4:4]}                  & Chord Path (since version \mi{1f}) \\
+  \mi{0x29[3:3]}                  & Sympathetic Strings (since version \mi{1f}) \\
+  \mi{0x29[2:0]-0x2F}             & \mi{[reserved]} \\
   \hline
 \end{tabular}
 \rcend
@@ -887,9 +968,9 @@ this program from MIDI data with empty tracks may load with shifted track colors
 
 This section pertains to the file-agnostic preferences a user can set.
 All of these options are available via the keyboard shortcuts \mi{Ctrl-,} or \mi{Tab},
-which correspond to the \mi{Edit} $\rightarrow$ \mi{Preferences} action. The preferences are split into three pages
-(\textit{Display}, \textit{Effects} and \textit{Image}), and are saved along with MKI files.
-To switch pages, click the boxes at the top or press \mi{1}, \mi{2} or \mi{3}.
+which correspond to the \mi{Edit} $\rightarrow$ \mi{Preferences} action. The preferences are split into four pages
+(\textit{Display}, \textit{Effects}, \textit{Image}, and \textit{Modes}), and are saved along with MKI files.
+To switch pages, click the boxes at the top or press \mi{1}, \mi{2}, \mi{3}, or \mi{4}.
 
 \subsection{Particle Emission}
 
@@ -1027,6 +1108,27 @@ The \textit{now}-line can be rendered using the Overlay blending mode (similar t
 
 A drop shadow effect is available to the user. Both the shadow
 distance and angle are adjustable by the user via the built-in sliders.
+
+\subsection{Display Mode Options}
+\label{subsec:modeprefs}
+
+The \textit{Modes} page has a smaller box for each display mode, in menu order. It opens on the display mode in use. These modes have options:
+
+\vspace{1em}
+
+\rcbegin
+\begin{tabular}{|l|l|l|}
+  \hline
+  \textbf{Display Mode}   & \textbf{Option}             & \textbf{Effect} \\
+  \hline
+  Orbit                   & Show Nearby Measures        & Shows 1 to 4 measures on each side (default: 3) \\
+  Tonnetz                 & Show Chord Path             & Shows the path through the last few chords \\
+  Strings                 & Enable Sympathetic Strings  & Swings strings related to the ones struck \\
+  \hline
+\end{tabular}
+\rcend
+
+\vspace{1em}
 
 \section{Frequently Asked Questions}
 
