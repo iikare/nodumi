@@ -340,6 +340,7 @@ class sheetController {
                 float bottom);
   float find_tie_edge(const sheetNote* n, bool top) const;
   float find_tie_arc(float t, float shoulder) const;
+  std::array<float, 2> find_line_shifts(float top, float bottom) const;
   bool tie_hits_heads(float x0, float x1, float y, bool up, float height, float shoulder, float thickness,
                       int start_note, int end_note) const;
   beam_line find_beam_line(const sheetMeasure& dm, const beam_group& beam);
@@ -457,6 +458,8 @@ class sheetController {
   static constexpr float tie_merge_gap = 24.0f;      // ties into the same head starting this close are drawn once
   static constexpr float tie_head_clearance = 2.0f;  // room a tie keeps from noteheads it passes
   static constexpr float tie_end_width = 0.5f;
+  static constexpr float tie_line_clearance = 2.0f;  // room between the middle of a tie and a stave line
+  static constexpr float tie_line_give = 0.4f;       // most of its height a tie gains or loses for that
   static constexpr int tie_tolerance = 2;  // overhang in 64ths that is clipped instead of tied
   static constexpr double legato_overlap = 0.08 * UNIT_TPS;  // and in played music
   static constexpr double held_ratio = 1.4;  // least length of a held note against the time to the next

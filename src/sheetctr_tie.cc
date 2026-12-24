@@ -122,6 +122,21 @@ float sheetController::find_tie_arc(float t, float shoulder) const {
   return 1.0f - std::pow(std::abs(2.0f * t - 1.0f), shoulder);
 }
 
+std::array<float, 2> sheetController::find_line_shifts(float top, float bottom) const {
+  // moves that clear a stave line on either side, the shorter one first
+  for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
+    for (int line = 2; line <= 10; line += 2) {
+      const float y = findStaveY(stave == STAVE_TREBLE ? line : -line, stave);
+      const float up = y - tie_line_clearance - bottom;
+      const float down = y + 1 + tie_line_clearance - top;
+      if (up < 0 && down > 0) {
+        return -up < down ? std::array{up, down} : std::array{down, up};
+      }
+    }
+  }
+  return {0, 0};
+}
+
 bool sheetController::tie_hits_heads(float x0, float x1, float y, bool up, float height, float shoulder,
                                      float thickness, int start_note, int end_note) const {
   const float len = x1 - x0;
@@ -209,9 +224,22 @@ void sheetController::draw_tie(float x0, float x1, float y, bool up, float flip_
   if (it == std::end(candidates)) {
     it = std::ranges::find_if(candidates, clear_of_heads);
   }
-  const candidate chosen = it == std::end(candidates) ? candidates[0] : *it;
-
+  candidate chosen = it == std::end(candidates) ? candidates[0] : *it;
   const float sign = chosen.up ? -1.0f : 1.0f;
+
+  // the flat middle of a tie keeps off the stave lines
+  const float outer_y = chosen.y + sign * chosen.height;
+  const float inner_y = outer_y - sign * std::min(thickness, chosen.height * 0.7f);
+  for (const float shift : find_line_shifts(std::min(outer_y, inner_y), std::max(outer_y, inner_y))) {
+    const candidate moved = {chosen.y, chosen.up, chosen.height + sign * shift};
+    if (shift != 0 && moved.height >= tie_min_height &&
+        moved.height <= std::max(tie_max_height, chosen.height) &&
+        std::abs(shift) <= chosen.height * tie_line_give && clear_of_both(moved)) {
+      chosen = moved;
+      break;
+    }
+  }
+
   const float lens = std::min(thickness, chosen.height * 0.7f);
   add_obstacle(x0, x1, chosen.up ? chosen.y - chosen.height - 1 : chosen.y,
                chosen.up ? chosen.y : chosen.y + chosen.height + 1);
