@@ -1,0 +1,54 @@
+#include "scene.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "define.h"
+
+note_scene::note_scene(int color_mode, int tonic_offset)
+    : notes(ctr.getNotes()),
+      offset(ctr.timeOffset),
+      color_mode(color_mode),
+      colors_on(ctr.findColorSet(color_mode, true)),
+      colors_off(ctr.findColorSet(color_mode, false)),
+      tonic_offset(tonic_offset) {}
+
+bool note_scene::is_sounding(int i) const {
+  // isOn is only set by live input
+  return notes[i].isOn || (offset >= notes[i].x && offset < notes[i].x + notes[i].duration);
+}
+
+float note_scene::find_light(int i) const {
+  if (!ctr.option.get(OPTION::GLOW) || !is_sounding(i)) {
+    return 0;
+  }
+  constexpr double settle_s = 0.25;
+  const double elapsed = std::max(0.0, (offset - notes[i].x) / UNIT_TPS);
+  const double velocity = std::clamp(notes[i].velocity / 127.0, 0.0, 1.0);
+  return (0.4 + 0.6 * velocity) * (0.55 + 0.45 * exp(-elapsed / settle_s));
+}
+
+int note_scene::find_color(int i) const {
+  if (i < 0 || i >= static_cast<int>(notes.size())) {
+    return 0;
+  }
+  const note& n = notes[i];
+  switch (color_mode) {
+    case COLOR_PART:
+      return n.track;
+    case COLOR_VELOCITY: {
+      const auto& [softest, loudest] = ctr.getStream().velocityBounds;
+      if (ctr.option.get(OPTION::SCALE_VELOCITY) && !ctr.getLiveState() && softest != loudest) {
+        return static_cast<int>((n.velocity - softest) * (127.0 / (loudest - softest)));
+      }
+      return n.velocity;
+    }
+    case COLOR_TONIC:
+      return find_tonic(n.y);
+  }
+  return 0;
+}
+
+int note_scene::find_tonic(int key) const {
+  return (key - MIN_NOTE_IDX + 2 * TONIC_COUNT + tonic_offset) % TONIC_COUNT;
+}

@@ -24,6 +24,7 @@
 #include "menu.h"
 #include "menuctr.h"
 #include "misc.h"
+#include "scene.h"
 #include "wrap.h"
 
 using std::countl_zero;
@@ -320,27 +321,10 @@ int main(int argc, char* argv[]) {
     clickTmp = -1;
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
-    const vector<note>& notes = ctr.getNotes();
-    // isOn is only set by live input
-    const auto is_sounding = [&](int i) {
-      return notes[i].isOn ||
-             (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration);
-    };
-    // brightest as a note starts
-    const auto find_light = [&](int i) -> float {
-      if (!ctr.option.get(OPTION::GLOW) || !is_sounding(i)) {
-        return 0;
-      }
-      constexpr double settle_s = 0.25;
-      const double elapsed = max(0.0, (ctr.timeOffset - notes[i].x) / UNIT_TPS);
-      const double velocity = std::clamp(notes[i].velocity / 127.0, 0.0, 1.0);
-      return (0.4 + 0.6 * velocity) * (0.55 + 0.45 * exp(-elapsed / settle_s));
-    };
+    const note_scene scene(colorMode, tonicOffset);
+    const vector<note>& notes = scene.notes;
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
-
-    const vector<colorRGB>& colorSetOn = ctr.findColorSet(colorMode, true);
-    const vector<colorRGB>& colorSetOff = ctr.findColorSet(colorMode, false);
 
     // update menu variables
     if (ctr.renderSheet) {
@@ -374,38 +358,22 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    auto getColorSetIndex = [&](int idx) {
-      if (idx < 0 || idx >= static_cast<int>(notes.size())) {
-        return 0;
-      }
-      switch (colorMode) {
-        case COLOR_PART:
-          return notes[idx].track;
-        case COLOR_VELOCITY:
-          if (ctr.option.get(OPTION::SCALE_VELOCITY) && !ctr.getLiveState() &&
-              stream.velocityBounds.first != stream.velocityBounds.second) {
-            int range = stream.velocityBounds.second - stream.velocityBounds.first;
-            return static_cast<int>((notes[idx].velocity - stream.velocityBounds.first) * (127.0 / range));
-          }
-          else {
-            return notes[idx].velocity;
-          }
-        case COLOR_TONIC:
-          return (notes[idx].y - MIN_NOTE_IDX + 2 * TONIC_COUNT + tonicOffset) % TONIC_COUNT;
-      }
-      return 0;
-    };
-
     switch (displayMode) {
       case DISPLAY_VORONOI: {
         // notes past either edge keep the edge cells from popping
         constexpr double voronoi_margin = 1.0 + voronoiController::spare_screens;
         const double zoom = find_zoom();
         const double scroll = find_scroll();
-        const site_view view = {zoom,           nowLineX,        scroll,
-                                ctr.getWidth(), ctr.getHeight(), ctr.topHeight,
-                                colorMode,      tonicOffset,     ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
-                                colorSetOff};
+        const site_view view = {zoom,
+                                nowLineX,
+                                scroll,
+                                ctr.getWidth(),
+                                ctr.getHeight(),
+                                ctr.topHeight,
+                                colorMode,
+                                tonicOffset,
+                                ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
+                                scene.colors_off};
         if (ctr.getLiveState() || !ctr.voronoi.has_view(view)) {
           const float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
           const double margin = voronoi_margin * ctr.getWidth();
@@ -421,7 +389,7 @@ int main(int argc, char* argv[]) {
               }
               const float radius = 1 + log2(max(1.0, notes[i].duration * zoom) + 1);
               ctr.voronoi.add_note(i, x, convertSSY(notes[i].y) + cH / 2, lround(round_start_x + note_x),
-                                   radius, colorSetOff[getColorSetIndex(i)]);
+                                   radius, scene.colors_off[scene.find_color(i)]);
             }
           }
           ctr.voronoi.finish_view();
@@ -441,11 +409,11 @@ int main(int argc, char* argv[]) {
               if (dot != nullptr &&
                   getDistance(mouse_x, mouse_y, dot->center.x + shift, dot->center.y) < dot->radius + 2) {
                 hovered.push_back(i);
-                clickOnTmp = is_sounding(i);
+                clickOnTmp = scene.is_sounding(i);
                 clickTmp = i;
                 hoverType.add(HOVER_NOTE);
                 if (!clickOnTmp) {
-                  ctr.voronoi.set_color(*dot, colorSetOn[getColorSetIndex(i)], 0);
+                  ctr.voronoi.set_color(*dot, scene.colors_on[scene.find_color(i)], 0);
                 }
               }
             }
@@ -455,19 +423,19 @@ int main(int argc, char* argv[]) {
         // paused, the scroll is rounded to a pixel
         for (const auto& [first, last] : find_notes_between(nowLineX - 1, nowLineX + 1)) {
           for (int i = first; i < last; i++) {
-            const auto* dot = is_sounding(i) ? ctr.voronoi.find_dot(i) : nullptr;
+            const auto* dot = scene.is_sounding(i) ? ctr.voronoi.find_dot(i) : nullptr;
             if (dot == nullptr) {
               continue;
             }
             const bool on = std::ranges::find(hovered, i) == hovered.end();
-            const int colorID = getColorSetIndex(i);
-            const auto& col = (on ? colorSetOn : colorSetOff)[colorID];
-            ctr.voronoi.set_color(*dot, col, find_light(i));
+            const int colorID = scene.find_color(i);
+            const auto& col = (on ? scene.colors_on : scene.colors_off)[colorID];
+            ctr.voronoi.set_color(*dot, col, scene.find_light(i));
 
             // particles only come from notes that start near the screen
             const float x = dot->center.x + shift;
             if (x > -0.2 * ctr.getWidth() && x < 1.2 * ctr.getWidth()) {
-              const auto& col_inv = (on ? colorSetOff : colorSetOn)[colorID];
+              const auto& col_inv = (on ? scene.colors_off : scene.colors_on)[colorID];
               ctr.particle.add_emitter(i,
                                        {x, dot->center.y - dot->radius / 2.0, 0, dot->radius, col, col_inv});
             }
@@ -683,7 +651,7 @@ int main(int argc, char* argv[]) {
           case DISPLAY_BAR:
           case DISPLAY_BALL:
           case DISPLAY_FFT:
-            ctr.gfx.set_light(find_light(i));
+            ctr.gfx.set_light(scene.find_light(i));
             break;
         }
 
@@ -693,7 +661,7 @@ int main(int argc, char* argv[]) {
               break;
             }
 
-            int colorID = getColorSetIndex(i);
+            int colorID = scene.find_color(i);
             if (notes[i].isOn ||
                 (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration)) {
               noteOn = true;
@@ -704,12 +672,12 @@ int main(int argc, char* argv[]) {
               updateClickIndex();
             }
 
-            const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-            const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+            const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+            const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
             const auto& col = cSet[colorID];
             const auto& col_inv = cSetInv[colorID];
 
-            if (is_sounding(i)) {
+            if (scene.is_sounding(i)) {
               ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
             }
 
@@ -721,9 +689,9 @@ int main(int argc, char* argv[]) {
             ctr.voronoi.draw_dots();
             break;
           case DISPLAY_BALL: {
-            int colorID = getColorSetIndex(i);
-            const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-            const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+            int colorID = scene.find_color(i);
+            const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+            const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
             const auto& col = cSet[colorID];
             const auto& col_inv = cSetInv[colorID];
             float radius = -1 + 2 * (32 - countl_zero(static_cast<unsigned int>(cW)));
@@ -760,7 +728,7 @@ int main(int argc, char* argv[]) {
                 }
               }
 
-              if (is_sounding(i)) {
+              if (scene.is_sounding(i)) {
                 ctr.particle.add_emitter(i, {nowLineX, ballY, 0, 0, col, col_inv});
               }
 
@@ -807,8 +775,8 @@ int main(int argc, char* argv[]) {
               if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
                 break;
               }
-              int colorID = getColorSetIndex(lp[j].idx);
-              ctr.gfx.set_light(find_light(lp[j].idx));
+              int colorID = scene.find_color(lp[j].idx);
+              ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -824,12 +792,12 @@ int main(int argc, char* argv[]) {
                 updateClickIndex(lp[j].idx);
               }
 
-              const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-              const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+              const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+              const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              if (is_sounding(lp[j].idx)) {
+              if (scene.is_sounding(lp[j].idx)) {
                 ctr.particle.add_emitter(lp[j].idx, {convSS[0], convSS[1], 0, 0, col, col_inv});
               }
 
@@ -850,8 +818,8 @@ int main(int argc, char* argv[]) {
               if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
                 break;
               }
-              int colorID = getColorSetIndex(lp[j].idx);
-              ctr.gfx.set_light(find_light(lp[j].idx));
+              int colorID = scene.find_color(lp[j].idx);
+              ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -867,8 +835,8 @@ int main(int argc, char* argv[]) {
                 updateClickIndex(lp[j].idx);
               }
 
-              const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-              const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+              const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+              const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
@@ -884,7 +852,7 @@ int main(int argc, char* argv[]) {
                             : convSS[2],
                     nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
                     3, col);
-                if (is_sounding(lp[j].idx)) {
+                if (scene.is_sounding(lp[j].idx)) {
                   ctr.particle.add_emitter(
                       lp[j].idx,
                       {nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
@@ -956,8 +924,8 @@ int main(int argc, char* argv[]) {
               if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
                 break;
               }
-              int colorID = getColorSetIndex(lp[j].idx);
-              ctr.gfx.set_light(find_light(lp[j].idx));
+              int colorID = scene.find_color(lp[j].idx);
+              ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
                   static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
@@ -973,8 +941,8 @@ int main(int argc, char* argv[]) {
                 updateClickIndex(lp[j].idx);
               }
 
-              const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-              const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+              const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+              const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
@@ -992,7 +960,7 @@ int main(int argc, char* argv[]) {
                     3, col);
               }
 
-              if (is_sounding(lp[j].idx)) {
+              if (scene.is_sounding(lp[j].idx)) {
                 ctr.particle.add_emitter(
                     lp[j].idx,
                     {noteOn ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
@@ -1016,7 +984,7 @@ int main(int argc, char* argv[]) {
           } break;
           case DISPLAY_FFT:
             if (cX + cW > 0 && cX < ctr.getWidth()) {
-              int colorID = getColorSetIndex(i);
+              int colorID = scene.find_color(i);
               if (notes[i].isOn ||
                   (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration)) {
                 noteOn = true;
@@ -1026,12 +994,12 @@ int main(int argc, char* argv[]) {
                 updateClickIndex();
               }
 
-              const auto& cSet = noteOn ? colorSetOn : colorSetOff;
-              const auto& cSetInv = !noteOn ? colorSetOn : colorSetOff;
+              const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
+              const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              if (is_sounding(i)) {
+              if (scene.is_sounding(i)) {
                 ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
               }
 
@@ -1083,15 +1051,15 @@ int main(int argc, char* argv[]) {
             clickOnTmp = true;
             clickTmp = part.note;
           }
-          const auto& cSet = hover ? colorSetOff : colorSetOn;
+          const auto& cSet = hover ? scene.colors_off : scene.colors_on;
           drawRectangle(segment.x, segment.y, segment.width, segment.height,
-                        cSet[getColorSetIndex(part.note)]);
+                        cSet[scene.find_color(part.note)]);
         }
 
         // the peak marker takes the color of the bar's top note
         const int peak_y = round(base - peaks[bin] * max_h);
         if (top_note != -1 && top_note < ctr.getNoteCount() && peak_y <= round(base - bar_h) - 3) {
-          drawRectangle(x, peak_y, 1, 2, colorSetOn[getColorSetIndex(top_note)]);
+          drawRectangle(x, peak_y, 1, 2, scene.colors_on[scene.find_color(top_note)]);
         }
       }
     }
@@ -1265,7 +1233,7 @@ int main(int argc, char* argv[]) {
       if (colorCircle) {
         colorSelect.setAngle();
       }
-      auto set_idx = getColorSetIndex(clickNote);
+      const int set_idx = scene.find_color(clickNote);
       switch (selectType) {
         case SELECT_NOTE:
           ctr.findColorSet(colorMode, clickOn)[set_idx] = colorSelect.getColor();
@@ -2094,7 +2062,7 @@ int main(int argc, char* argv[]) {
             rightMenu.setContent(ctr.getNoteLabel(clickNote) + " | " + to_string(notes[clickNote].number), 0);
 
             // set note color for color wheel
-            auto set_idx = getColorSetIndex(clickNote);
+            const int set_idx = scene.find_color(clickNote);
             colorSelect.setColor(ctr.findColorSet(colorMode, clickOn)[set_idx]);
           }
           else {
