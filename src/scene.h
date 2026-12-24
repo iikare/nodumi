@@ -23,6 +23,7 @@ class note_scene {
   // place of a note in the color sets
   int find_color(int i) const;
   int find_tonic(int key) const;
+  int find_velocity(int velocity) const;
   const colorRGB& get_color(int i, bool on) const { return (on ? colors_on : colors_off)[find_color(i)]; }
 
   const vector<note>& notes;

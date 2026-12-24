@@ -8,6 +8,7 @@
 #include "dia_opt.h"
 #include "enum.h"
 #include "log.h"
+#include "scene.h"
 
 using std::string;
 using std::unordered_map;
@@ -16,7 +17,7 @@ class dialogController {
  public:
   void init();
 
-  void render();
+  void render(const note_scene& scene);
 
   void process();
   // whether the pointer is on something that can be clicked

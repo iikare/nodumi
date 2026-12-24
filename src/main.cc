@@ -1266,7 +1266,7 @@ int main(int argc, char* argv[]) {
 
     ctr.menu.render();
     if (!ctr.video.is_recording()) {
-      ctr.dialog.render();
+      ctr.dialog.render(scene);
       ctr.warning.render();  // warning about windows stability
 
       if (ctr.window.is_drag_over()) {

@@ -77,10 +77,12 @@ void file_info::count_notes() {
     return;
   }
 
-  const auto add = [](part& p, int key) {
-    p.lowest = p.count == 0 ? key : std::min(p.lowest, key);
-    p.highest = p.count == 0 ? key : std::max(p.highest, key);
+  const auto add = [](part& p, const note& n) {
+    p.lowest = p.count == 0 ? n.y : std::min(p.lowest, n.y);
+    p.highest = p.count == 0 ? n.y : std::max(p.highest, n.y);
     p.count++;
+    p.keys[std::clamp(n.y, 0, KEY_COUNT - 1)]++;
+    p.velocities[std::clamp(n.velocity, 0, KEY_COUNT - 1)]++;
   };
   softest = notes.front().velocity;
   loudest = softest;
@@ -90,9 +92,9 @@ void file_info::count_notes() {
   vector<pair<double, int>> changes;
   for (int i = 0; i < counted; i++) {
     const note& n = notes[i];
-    add(all, n.y);
+    add(all, n);
     parts.resize(std::max<size_t>(parts.size(), std::max(0, n.track) + 1));
-    add(parts[std::max(0, n.track)], n.y);
+    add(parts[std::max(0, n.track)], n);
     pitches[n.y % TONIC_COUNT]++;
     softest = std::min(softest, n.velocity);
     loudest = std::max(loudest, n.velocity);
@@ -203,7 +205,30 @@ void file_info::draw_pitches(const rect& area) const {
   }
 }
 
-void file_info::draw_parts(const rect& area) const {
+vector<int> file_info::count_colors(const note_scene& scene, int index) const {
+  const part& p = parts[index];
+  vector<int> counts(scene.colors_off.size());
+  const auto add = [&](int color, int count) {
+    if (color >= 0 && color < static_cast<int>(counts.size())) {
+      counts[color] += count;
+    }
+  };
+  if (scene.color_mode == COLOR_PART) {
+    add(index, p.count);
+    return counts;
+  }
+  for (int i = 0; i < KEY_COUNT; i++) {
+    if (scene.color_mode == COLOR_TONIC && p.keys[i] > 0) {
+      add(scene.find_tonic(i), p.keys[i]);
+    }
+    if (scene.color_mode == COLOR_VELOCITY && p.velocities[i] > 0) {
+      add(scene.find_velocity(i), p.velocities[i]);
+    }
+  }
+  return counts;
+}
+
+void file_info::draw_parts(const note_scene& scene, const rect& area) const {
   drawTextEx(ctr.text.getString("FILE_TRACK_COUNT"), area.x, area.y, ctr.bgDark, 255, font_size);
   draw_right(std::to_string(ctr.getTrackCount()), area.x + area.width, area.y, font_size, ctr.bgDark);
 
@@ -227,8 +252,9 @@ void file_info::draw_parts(const rect& area) const {
   int y = area.y + row_height + 4;
   for (const int i : order) {
     const part& p = parts[i];
-    const colorRGB& col = i < static_cast<int>(ctr.setTrackOn.size()) ? ctr.setTrackOn[i] : ctr.bgMenuShade;
-    drawRectangle(area.x, y + 1, swatch, swatch, col);
+    const vector<int> colors = count_colors(scene, i);
+    const int main_color = std::ranges::max_element(colors) - colors.begin();
+    drawRectangle(area.x, y + 1, swatch, swatch, scene.colors_off[main_color]);
     // its share of the notes
     const string notes = std::to_string(p.count);
     const int bar_left = area.x + swatch + 8;
@@ -236,7 +262,15 @@ void file_info::draw_parts(const rect& area) const {
     const int bar =
         std::max(1L, std::lround((bar_right - bar_left) * static_cast<double>(p.count) / counted));
     drawRectangle(bar_left, y + 5, bar_right - bar_left, 4, ctr.bgMenuShade, 90);
-    drawRectangle(bar_left, y + 5, bar, 4, col);
+    double passed = 0;
+    for (unsigned int c = 0; c < colors.size(); c++) {
+      const int left = bar_left + std::lround(bar * passed / p.count);
+      passed += colors[c];
+      const int right = bar_left + std::lround(bar * passed / p.count);
+      if (right > left) {
+        drawRectangle(left, y + 5, right - left, 4, scene.colors_off[c]);
+      }
+    }
     draw_right(notes, area.x + area.width - range_width, y, small_size, ctr.bgDark);
     draw_right(name_key(p.lowest, is_flat) + " – " + name_key(p.highest, is_flat), area.x + area.width, y,
                small_size, ctr.bgDark);
@@ -247,7 +281,7 @@ void file_info::draw_parts(const rect& area) const {
   }
 }
 
-void file_info::render(const rect& area) {
+void file_info::render(const note_scene& scene, const rect& area) {
   count_notes();
   drawRectangle(area.x, area.y, area.width, area.height, ctr.bgMenu);
 
@@ -281,5 +315,5 @@ void file_info::render(const rect& area) {
 
   const int height = area.y + area.height - margin - y;
   draw_pitches({left, y, column_width, height});
-  draw_parts({left + column_width + column_gap, y, column_width, height});
+  draw_parts(scene, {left + column_width + column_gap, y, column_width, height});
 }

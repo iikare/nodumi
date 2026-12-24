@@ -127,13 +127,13 @@ int dialogController::find_hovered_mode() const {
   return DISPLAY_NONE;
 }
 
-void dialogController::render() {
+void dialogController::render(const note_scene& scene) {
   if (get_status(DIALOG::PREFERENCES)) {
     renderPreference();
   }
   if (get_status(DIALOG::FILE)) {
-    ctr.info.render({(ctr.getWidth() - ctr.fileWidth) / 2, (ctr.getHeight() - ctr.fileHeight) / 2,
-                     ctr.fileWidth, ctr.fileHeight});
+    ctr.info.render(scene, {(ctr.getWidth() - ctr.fileWidth) / 2, (ctr.getHeight() - ctr.fileHeight) / 2,
+                            ctr.fileWidth, ctr.fileHeight});
   }
   if (get_status(DIALOG::INFO)) {
     renderInfo();

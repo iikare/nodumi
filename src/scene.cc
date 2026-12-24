@@ -43,17 +43,20 @@ int note_scene::find_color(int i) const {
   switch (color_mode) {
     case COLOR_PART:
       return n.track;
-    case COLOR_VELOCITY: {
-      const auto& [softest, loudest] = ctr.getStream().velocityBounds;
-      if (ctr.option.get(OPTION::SCALE_VELOCITY) && !ctr.getLiveState() && softest != loudest) {
-        return static_cast<int>((n.velocity - softest) * (127.0 / (loudest - softest)));
-      }
-      return n.velocity;
-    }
+    case COLOR_VELOCITY:
+      return find_velocity(n.velocity);
     case COLOR_TONIC:
       return find_tonic(n.y);
   }
   return 0;
+}
+
+int note_scene::find_velocity(int velocity) const {
+  const auto& [softest, loudest] = ctr.getStream().velocityBounds;
+  if (ctr.option.get(OPTION::SCALE_VELOCITY) && !ctr.getLiveState() && softest != loudest) {
+    return static_cast<int>((velocity - softest) * (127.0 / (loudest - softest)));
+  }
+  return velocity;
 }
 
 int note_scene::find_tonic(int key) const {
