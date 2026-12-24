@@ -372,6 +372,23 @@ void gfx_controller::bind_read(const render_target& target) {
   glBindFramebuffer(GL_FRAMEBUFFER, target.id);
 }
 
+vector<rgba> gfx_controller::read_pixels(const render_target& target, const rect& area) {
+  const int left = std::max(0, area.x);
+  const int top = std::max(0, area.y);
+  const int width = std::min(target.tex.width, area.x + area.width) - left;
+  const int height = std::min(target.tex.height, area.y + area.height) - top;
+  if (width <= 0 || height <= 0) {
+    return {};
+  }
+  vector<rgba> pixels(width * height);
+  bind_read(target);
+  glPixelStorei(GL_PACK_ALIGNMENT, 1);
+  glReadPixels(left, target.tex.height - top - height, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+               pixels.data());
+  restore_target();
+  return pixels;
+}
+
 void gfx_controller::present(const render_target& target, int width, int height) {
   flush();
   current_target = nullptr;

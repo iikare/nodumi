@@ -1397,7 +1397,12 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
       ctr.option.load(OPTION::STRING_RESONANCE, (byteBuf >> 3) & 0x1);
     }
 
-    // 0x2A-0x2F - reserved
+    // 0x2A-0x2C - sheet note color (since v1f)
+    if (mki_minor >= 'f') {
+      bgSheetNote = readRGB();
+    }
+
+    // 0x2D-0x2F - reserved
     readUntil(0x2F);
 
     const auto read_zoom = [&](double& zoom) {
@@ -1841,7 +1846,10 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   pref6 |= (static_cast<uint8_t>(ctr.option.get(OPTION::STRING_RESONANCE)) << 3);
   writeByte(pref6);
 
-  // 0x2A-0x2F - reserved
+  // 0x2A-0x2C - sheet note color
+  writeRGB(bgSheetNote);
+
+  // 0x2D-0x2F - reserved
   writeUntil(0x2F);
 
   constexpr double zoom_scale = UNIT_TPS / static_cast<double>(ZOOM_TPS);

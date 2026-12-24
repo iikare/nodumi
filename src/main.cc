@@ -1321,6 +1321,9 @@ int main(int argc, char* argv[]) {
         case SELECT_SHEET:
           ctr.bgSheet = colorSelect.getColor();
           break;
+        case SELECT_SHEET_NOTE:
+          ctr.bgSheetNote = colorSelect.getColor();
+          break;
         case SELECT_NONE:
           break;
         default:
@@ -2199,9 +2202,15 @@ int main(int argc, char* argv[]) {
                 pointInBox(getMousePosition(), (rect){0, ctr.menuHeight, ctr.getWidth(), ctr.barHeight}) &&
                 !hoverType.contains(HOVER_DIALOG)) {
               hoverType.add(HOVER_SHEET);
-              selectType = SELECT_SHEET;
-              rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_COLOR");
-              colorSelect.setColor(ctr.bgSheet);
+              const bool on_ink = stream.sheetData.is_on_ink(getMousePosition());
+              selectType = on_ink ? SELECT_SHEET_NOTE : SELECT_SHEET;
+              if (on_ink) {
+                rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_NOTE_COLOR");
+              }
+              else {
+                rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_COLOR");
+              }
+              colorSelect.setColor(on_ink ? ctr.bgSheetNote : ctr.bgSheet);
             }
             else if (on_now_line() && !hoverType.contains(HOVER_DIALOG)) {
               hoverType.add(HOVER_LINE);

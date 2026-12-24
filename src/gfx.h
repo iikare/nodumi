@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "box.h"
 #include "gfx_types.h"
 
 using std::vector;
@@ -112,6 +113,8 @@ class gfx_controller {
   void copy_target(const texture& tex);
   // draws what is batched and binds a target to read from, until restore_target
   void bind_read(const render_target& target);
+  // the part of an area that is inside the target
+  vector<rgba> read_pixels(const render_target& target, const rect& area);
   void restore_target() { bind_target(); }
   // copies a target to the window
   // shows the lower left part of the target that fits the window

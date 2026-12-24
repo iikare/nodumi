@@ -76,6 +76,7 @@
                         {"RIGHT_MENU_CHANGE_PART_COLOR",        "Change Part Color"}, \
                         {"RIGHT_MENU_CHANGE_LINE_COLOR",        "Change Line Color"}, \
                         {"RIGHT_MENU_CHANGE_COLOR",             "Change Color"}, \
+                        {"RIGHT_MENU_CHANGE_NOTE_COLOR",        "Change Note Color"}, \
                         {"RIGHT_MENU_SET_TONIC",                "Set Tonic"}, \
                         {"RIGHT_MENU_REMOVE_IMAGE",             "Remove Image"}, \
                         {"RIGHT_MENU_FIT_IMAGE_WIDTH",          "Fit Image Width"}, \

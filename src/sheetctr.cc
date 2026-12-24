@@ -86,6 +86,16 @@ void sheetController::drawSheet() {
   draw_playhead();
 }
 
+bool sheetController::is_on_ink(const point& at) const {
+  const auto find_distance = [](const rgba& pixel, const colorRGB& col) {
+    return std::hypot(pixel.r - col.r, pixel.g - col.g, pixel.b - col.b);
+  };
+  const vector<rgba> pixels = ctr.gfx.read_pixels(ctr.sheet_layer, {at.x - 1, at.y - 1, 3, 3});
+  return std::ranges::any_of(pixels, [&](const rgba& pixel) {
+    return find_distance(pixel, ctr.bgSheetNote) < find_distance(pixel, ctr.bgSheet);
+  });
+}
+
 void sheetController::draw_layer() {
   const midi& stream = ctr.getStream();
   playhead_stops.clear();

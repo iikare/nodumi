@@ -7,6 +7,7 @@
 #include <limits>
 #include <vector>
 
+#include "box.h"
 #include "color.h"
 #include "log.h"
 #include "measure.h"
@@ -34,6 +35,8 @@ class sheetController {
   }
   // has the page drawn again, for when its layer or layout changes
   void drop_page() { drawn_page = {}; }
+  // whether anything written is within a pixel of a point of the window
+  bool is_on_ink(const point& at) const;
 
   int getGlyphWidth(int codepoint, int size = fSize);
   unsigned int getDisplayMeasureCount() const { return displayMeasure.size(); }
