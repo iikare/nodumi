@@ -1,16 +1,21 @@
 #pragma once
 
+#include <utility>
 #include <vector>
 
 #include "color.h"
 #include "note.h"
 
+using std::pair;
 using std::vector;
 
 // state and colors of the notes in a frame, shared by the display modes
 class note_scene {
  public:
   note_scene(int color_mode, int tonic_offset);
+
+  // index ranges of the notes near a span of time, up to the newest in live play
+  vector<pair<int, int>> find_notes(double left, double right) const;
 
   bool is_sounding(int i) const;
   // light around a note, brightest as it starts

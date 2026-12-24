@@ -13,6 +13,13 @@ note_scene::note_scene(int color_mode, int tonic_offset)
       colors_off(ctr.findColorSet(color_mode, false)),
       tonic_offset(tonic_offset) {}
 
+vector<pair<int, int>> note_scene::find_notes(double left, double right) const {
+  if (ctr.getLiveState()) {
+    return {{ctr.getStream().find_first_live(left), ctr.getNoteCount()}};
+  }
+  return ctr.getStream().find_notes(left, right);
+}
+
 bool note_scene::is_sounding(int i) const {
   // isOn is only set by live input
   return notes[i].isOn || (offset >= notes[i].x && offset < notes[i].x + notes[i].duration);

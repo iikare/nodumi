@@ -24,6 +24,7 @@
 #include "menu.h"
 #include "menuctr.h"
 #include "misc.h"
+#include "piano.h"
 #include "scene.h"
 #include "view.h"
 #include "wrap.h"
@@ -340,8 +341,11 @@ int main(int argc, char* argv[]) {
       ctr.particle.clear();
       shown_orientation = orientation;
     }
+    const bool has_piano = orientation == ORIENT_PIANO;
 
-    const int view_bottom = ctr.getHeight();
+    const int piano_height =
+        has_piano ? find_piano_height(ctr.getWidth(), ctr.getHeight() - ctr.topHeight) : 0;
+    const int view_bottom = ctr.getHeight() - piano_height;
     // played notes would fall out of view, so they rise from the now line
     const bool rising = falling && ctr.getLiveState();
     const roll_direction direction = rising    ? roll_direction::UP
@@ -353,7 +357,7 @@ int main(int argc, char* argv[]) {
       if (!falling) {
         return nowLineX;
       }
-      const double up = round(fall_now * view.get_length());
+      const double up = has_piano ? 0 : round(fall_now * view.get_length());
       return rising ? view.get_length() - up : up;
     };
     const double now_x = find_now();
@@ -365,8 +369,9 @@ int main(int argc, char* argv[]) {
     const bool on_view = view.contains(getMousePosition());
     const point roll_mouse = on_view ? view.from_window(getMousePosition()) : no_pointer;
     const auto on_now_line = [&]() {
-      return nowLine && pointInBox(roll_mouse, {static_cast<int>(now_x - 3), view.get_top(), 6,
-                                                view.get_breadth() - view.get_top()});
+      return nowLine && !has_piano &&
+             pointInBox(roll_mouse, {static_cast<int>(now_x - 3), view.get_top(), 6,
+                                     view.get_breadth() - view.get_top()});
     };
     // notes within some pixels of the view
     const auto find_near_notes = [&](double margin) {
@@ -626,7 +631,7 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    if (nowLine) {
+    if (nowLine && !has_piano) {
       if (on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
@@ -655,7 +660,9 @@ int main(int argc, char* argv[]) {
     // drawn behind the notes, from emitters they added last frame
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
-      const float drift = moving ? find_zoom() * UNIT_TPS : 0;
+      // notes end at piano keys unless they rise from them
+      const bool drifts = moving && (!has_piano || rising);
+      const float drift = drifts ? find_zoom() * UNIT_TPS : 0;
       const vec2 scroll = rising ? vec2{0, -drift} : falling ? vec2{0, drift} : vec2{-drift, 0};
       ctr.particle.update(moving, scroll,
                           displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
@@ -1155,6 +1162,10 @@ int main(int argc, char* argv[]) {
         ctr.endShaderMode();
       }
       ctr.gfx.end_blend();
+    }
+
+    if (has_piano) {
+      draw_piano(scene, {0, view_bottom, ctr.getWidth(), piano_height});
     }
 
     // menu bar rendering
@@ -1691,6 +1702,9 @@ int main(int argc, char* argv[]) {
             case ORIENTATION_MENU_FALLING:
               orientation = ORIENT_FALLING;
               break;
+            case ORIENTATION_MENU_PIANO:
+              orientation = ORIENT_PIANO;
+              break;
           }
           break;
       }
@@ -2115,7 +2129,7 @@ int main(int argc, char* argv[]) {
           !ctr.menu.mouseOnMenu() && !ctr.image.movable()) {
         nowMove = true;
       }
-      if (nowMove && nowLine) {
+      if (nowMove && nowLine && !has_piano) {
         // provide reset
         const bool reset = isKeyDown(SDL_SCANCODE_LSHIFT);
         if (falling) {

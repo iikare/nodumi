@@ -43,6 +43,7 @@
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
                         {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
                         {"ORIENTATION_MENU_FALLING",            "Falling"}, \
+                        {"ORIENTATION_MENU_PIANO",              "Falling (Piano)"}, \
                         {"SONG_MENU_RELATIVE",                  "Relative"}, \
                         {"SONG_MENU_ABSOLUTE",                  "Absolute"}, \
                         {"MIDI_MENU_MIDI",                      "Midi"}, \

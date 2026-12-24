@@ -899,7 +899,8 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
                                "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
                                "DISPLAY_MENU_LOOP");
     case CONTENT_ORIENTATION:
-      return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING");
+      return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING",
+                               "ORIENTATION_MENU_PIANO");
     case CONTENT_SONG:
       return text.getStringSet("SONG_MENU_RELATIVE", "SONG_MENU_ABSOLUTE");
     case CONTENT_MIDI:
