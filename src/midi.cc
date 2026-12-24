@@ -60,7 +60,7 @@ const vector<lineData>& midi::getLines() {
     const double from = notes[first_stale].x;
     double lines_from = from;
     for (auto& t : tracks) {
-      lines_from = min(lines_from, t.buildChordMap(from));
+      lines_from = min(lines_from, t.build_lines(from));
     }
     buildLineMap(lines_from);
     lines_stale = false;
@@ -764,19 +764,19 @@ void midi::load(MidiFile& midifile) {
   for (unsigned int i = 0; i < tracks.size(); i++) {
     // build track chord map (and implicitly, line map as well)
     if (tracks[i].getNoteCount() > 1000) {
-      track_thread.emplace_back([&](trackController& f) { f.buildChordMap(); }, std::ref(tracks[i]));
+      track_thread.emplace_back([&](trackController& f) { f.build_lines(); }, std::ref(tracks[i]));
       // logQ("#, S: {", i, tracks[i].getNoteCount(), "}");
     }
     else {
-      // tracks[i].buildChordMap();
+      // tracks[i].build_lines();
       st_track_idx.push_back(i);
     }
     // logQ("THREAD ID:", track_thread[i].get_id());
-    // tracks[i].buildChordMap();
+    // tracks[i].build_lines();
   }
 
   for (auto& i : st_track_idx) {
-    tracks[i].buildChordMap();
+    tracks[i].build_lines();
   }
 
   for (auto& t : track_thread) {

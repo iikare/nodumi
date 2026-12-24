@@ -1,13 +1,20 @@
 #include "track.h"
 
 #include <algorithm>
-#include <string>
+#include <cmath>
+#include <utility>
 
 #include "define.h"
 
+using std::pair;
+
 void trackController::reset() {
   note_idx.clear();
-  chords.clear();
+  chord_of.clear();
+  rank_of.clear();
+  size_of.clear();
+  next.clear();
+  previous.clear();
   lines.clear();
   noteCount = 0;
   noteSum = 0;
@@ -37,231 +44,307 @@ void trackController::remove(unsigned int n) {
   }
 }
 
-double trackController::buildChordMap(double from) {
+double trackController::build_lines(double from) {
   const auto get_x = [&](unsigned int idx) { return n_vec->at(idx).x; };
-  while (!chords.empty() && get_x(chords.back().data()[0]) >= from) {
-    chords.pop_back();
+  const int changed = std::ranges::lower_bound(note_idx, from, {}, get_x) - note_idx.begin();
+  // a note can still join the chord before it
+  int first = changed;
+  if (changed > 0) {
+    const int last_chord = chord_of[changed - 1];
+    while (first > 0 && chord_of[first - 1] == last_chord) {
+      first--;
+    }
   }
-  const unsigned int kept = chords.size();
-  const double lines_from = kept == 0 ? from : get_x(chords.back().data()[0]);
+  find_chords(first);
+  const int count = note_idx.size();
+  previous.resize(first);
+  previous.resize(count, -1);
+  next.resize(first);
+  next.resize(count, -1);
+  int oldest = std::max(0, first - most_back);
+  for (int i = oldest; i < first; i++) {
+    if (next[i] >= first) {
+      next[i] = -1;
+    }
+  }
+  for (int i = first; i < count; i++) {
+    link_note(i, first);
+  }
+  link_leaps(first);
+
+  // lines that start at the same time are built together
+  while (oldest > 0 && oldest < count && get_x(note_idx[oldest - 1]) == get_x(note_idx[oldest])) {
+    oldest--;
+  }
+  const double lines_from = oldest < count ? std::min(from, get_x(note_idx[oldest])) : from;
   while (!lines.empty() && lines.back().x_l >= lines_from) {
     lines.pop_back();
   }
-
-  // requires notes to be added first already in note_idx
-  // logQ("track has", note_idx.size(), "notes");
-  const auto first = std::ranges::lower_bound(note_idx, from, {}, get_x);
-  for (unsigned int n = first - note_idx.begin(); n < note_idx.size(); ++n) {
-    if (n != 0 && n_vec->at(note_idx[n]).x < n_vec->at(note_idx[n] - 1).x) {
-      logQ("MISALIGNED @ idx:", note_idx[n], "but", n);
-    }
-
-    chords.push_back({note_idx[n]});
-    unsigned int c_chord = chords.size() - 1;
-
-    while (n + 1 < note_idx.size()) {
-      if (n_vec->at(note_idx[n]).x == n_vec->at(note_idx[n + 1]).x) {
-        chords[c_chord].add_member(note_idx[n + 1]);
-      }
-      else {
-        break;
-      }
-      n++;
-    }
-  }
-
-  // not guaranteed to be in increasing order of y
-  for (unsigned int c = kept; c < chords.size(); ++c) {
-    chords[c].sort_asc(n_vec);
-  }
-  // for (unsigned int c = 0; c+1 < chords.size(); ++c) {
-
-  // if (n_vec->at(chords[c].data()[0]).x > n_vec->at(chords[c+1].data()[0]).x)
-  // { logQ("WARN: chords", c, c+1, "not created in sorted order");
-  // logQ(n_vec->at(chords[c].data()[0]).x ,
-  // n_vec->at(chords[c+1].data()[0]).x);
-  //}
-
-  //}
-
-  buildLineMap(kept == 0 ? 0 : kept - 1);
-
-  // logQ("avg. chord size:",
-  // static_cast<double>(note_idx.size())/chords.size()); logQ("generated",
-  // lines.size(), "lines");
+  add_lines(oldest);
   return lines_from;
 }
 
-void trackController::buildLineMap(unsigned int first) {
-  for (unsigned int c_chord = first; c_chord < chords.size(); ++c_chord) {
-    if (c_chord + 1 == chords.size()) {
-      buildLine(c_chord, c_chord);
+void trackController::find_chords(int first) {
+  // seconds between the notes of a chord, and of a rolled one
+  constexpr double chord_step = 0.035 * UNIT_TPS;
+  constexpr double roll_step = 0.11 * UNIT_TPS;
+  constexpr int least_rolled = 3;
+  const int count = note_idx.size();
+  chord_of.resize(first);
+  chord_of.resize(count, 0);
+  rank_of.resize(count);
+  size_of.resize(count);
+  int chord = first == 0 ? 0 : chord_of[first - 1] + 1;
+  for (int i = first; i < count; chord++) {
+    int last = i + 1;
+    while (last < count && get_note(last).x - get_note(last - 1).x <= chord_step &&
+           get_note(last).x < find_end(last - 1)) {
+      last++;
     }
-    else {
-      buildLine(c_chord, c_chord + 1);
+
+    // rolled chords go one way and are held for longer than they take to play
+    int roll_last = i + 1;
+    double earliest_end = find_end(i);
+    while (roll_last < count) {
+      const note& n = get_note(roll_last);
+      const int step = n.y - get_note(roll_last - 1).y;
+      const int first_step = get_note(i + 1).y - get_note(i).y;
+      const double end = std::min(earliest_end, find_end(roll_last));
+      if (n.x - get_note(roll_last - 1).x > roll_step || step == 0 || (step > 0) != (first_step > 0) ||
+          end - n.x < 2 * (n.x - get_note(i).x)) {
+        break;
+      }
+      earliest_end = end;
+      roll_last++;
+    }
+    if (roll_last - i >= least_rolled) {
+      last = std::max(last, roll_last);
+    }
+    for (int j = i; j < last; j++) {
+      chord_of[j] = chord;
+      size_of[j] = last - i;
+      rank_of[j] = 0;
+      for (int k = i; k < last; k++) {
+        rank_of[j] += get_note(k).y < get_note(j).y;
+      }
+    }
+    i = last;
+  }
+}
+
+bool trackController::can_link(int a, int b) const {
+  constexpr int widest_leap = 32;
+  return chord_of[a] < chord_of[b] && std::abs(get_note(a).y - get_note(b).y) <= widest_leap &&
+         find_gap(a, b) <= 1;
+}
+
+double trackController::find_gap(int a, int b) const {
+  // short notes have some more time
+  constexpr double least_length = 0.12 * UNIT_TPS;
+  const note& n = get_note(a);
+  return std::max(0.0, get_note(b).x - find_end(a)) / std::max(n.duration, least_length);
+}
+
+double trackController::find_cost(int a, int b) const {
+  const note& from = get_note(a);
+  const note& to = get_note(b);
+  // several steps are better than a leap, for chords to move together
+  const int leap = std::abs(from.y - to.y);
+  double leap_cost = leap + 0.02 * leap * leap;
+  if (chord_of[b] == chord_of[a] + 1 && size_of[a] > 1 && size_of[a] == size_of[b] &&
+      rank_of[a] == rank_of[b]) {
+    leap_cost /= 2;
+  }
+  constexpr double gap_cost = 5;
+  constexpr double skip_cost = 3.5;
+  constexpr double most_skip_cost = 10;
+  const int skipped = chord_of[b] - chord_of[a] - 1;
+  // held notes are a voice of their own next to moving ones, unless they are let go together
+  constexpr double overlap_cost = 25;
+  double outlasts = 0;
+  if (find_end(a) > to.x) {
+    outlasts = std::clamp((find_end(a) - find_end(b)) / std::max(to.duration, 1.0), 0.0, 1.0);
+  }
+  return leap_cost + gap_cost * find_gap(a, b) + std::min(most_skip_cost, skip_cost * skipped) +
+         overlap_cost * outlasts;
+}
+
+bool trackController::is_crossing(int a, int b) const {
+  const note& from = get_note(a);
+  const note& to = get_note(b);
+  const auto find_y = [&](int start, int end, double x) {
+    const note& left = get_note(start);
+    const note& right = get_note(end);
+    return left.y + (right.y - left.y) * (x - left.x) / std::max(right.x - left.x, 1.0);
+  };
+  for (int c = b - 1; c >= std::max(0, a - most_back); c--) {
+    const int d = next[c];
+    if (d == -1 || c == a) {
+      continue;
+    }
+    const double begin = std::max(from.x, get_note(c).x);
+    const double end = std::min(to.x, get_note(d).x);
+    if (begin < end &&
+        (find_y(a, b, begin) - find_y(c, d, begin)) * (find_y(a, b, end) - find_y(c, d, end)) < 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void trackController::link_note(int added, int first) {
+  // cheapest way to give each note a different one before it, where earlier choices can change
+  constexpr double alone_cost = 22;
+  constexpr double tolerance = 1e-6;
+  constexpr int most_steps = 64;
+  struct step {
+    int b;
+    double cost;
+    int taken_from;  // place of the step whose note takes the one before this
+    int taken;
+  };
+  vector<step> steps = {{added, 0, -1, -1}};
+  double best_cost = alone_cost;
+  int best_step = 0;
+  int best_free = -1;
+  for (unsigned int i = 0; i < steps.size() && i < most_steps; i++) {
+    const step current = steps[i];
+    // replaced by a cheaper way to the same note
+    if (std::any_of(steps.begin() + i + 1, steps.end(), [&](const step& s) { return s.b == current.b; })) {
+      continue;
+    }
+    if (current.cost + alone_cost < best_cost - tolerance) {
+      best_cost = current.cost + alone_cost;
+      best_step = i;
+      best_free = -1;
+    }
+    for (int a = current.b - 1; a >= std::max(0, current.b - most_back); a--) {
+      if (a == previous[current.b] || !can_link(a, current.b)) {
+        continue;
+      }
+      const double cost = find_cost(a, current.b);
+      if (cost >= alone_cost) {
+        continue;
+      }
+      if (next[a] == -1) {
+        if (current.cost + cost < best_cost - tolerance) {
+          best_cost = current.cost + cost;
+          best_step = i;
+          best_free = a;
+        }
+        continue;
+      }
+      const int b = next[a];
+      if (b < first) {
+        continue;
+      }
+      const double freed = current.cost + cost - find_cost(a, b);
+      bool is_known =
+          std::ranges::any_of(steps, [&](const step& s) { return s.b == b && s.cost <= freed + tolerance; });
+      for (int j = i; j != -1 && !is_known; j = steps[j].taken_from) {
+        is_known = steps[j].b == b;
+      }
+      if (!is_known) {
+        steps.push_back({b, freed, static_cast<int>(i), a});
+      }
+    }
+  }
+
+  int given = best_free;
+  for (int i = best_step; i != -1; i = steps[i].taken_from) {
+    previous[steps[i].b] = given;
+    if (given != -1) {
+      next[given] = steps[i].b;
+    }
+    given = steps[i].taken;
+  }
+}
+
+void trackController::link_leaps(int first) {
+  constexpr double most_cost = 60;
+  struct leap {
+    int a;
+    int b;
+    double cost;
+  };
+  vector<leap> leaps;
+  const int count = note_idx.size();
+  for (int b = first; b < count; b++) {
+    if (previous[b] != -1) {
+      continue;
+    }
+    for (int a = b - 1; a >= std::max(0, b - most_back); a--) {
+      if (next[a] == -1 && can_link(a, b)) {
+        const double cost = find_cost(a, b);
+        if (cost < most_cost) {
+          leaps.push_back({a, b, cost});
+        }
+      }
+    }
+  }
+  std::ranges::stable_sort(leaps, {}, &leap::cost);
+  for (const leap& l : leaps) {
+    if (next[l.a] == -1 && previous[l.b] == -1 && !is_crossing(l.a, l.b)) {
+      next[l.a] = l.b;
+      previous[l.b] = l.a;
     }
   }
 }
 
-void trackController::buildLine(unsigned int l, unsigned int r) {
-  auto chord_l = chords[l].data();
-  auto chord_r = chords[r].data();
-
-  // if (chord_l.size() > 1) {
-  // for (unsigned int idx_l = 0; idx_l < chord_l.size(); ++idx_l) {
-  // if (idx_l + 1 < chord_l.size()) {
-  // if (n_vec->at(chord_l[idx_l]).y > n_vec->at(chord_l[idx_l+1]).y) {
-  // logQ("CHORD", l, "OF SIZE", chord_l.size(), "NOT SORTED");
-  //}
-  //}
-  //}
-  //}
-
-  double l_start = n_vec->at(chord_l[0]).x;
-  int l_end_note = chords[l].latest_end(n_vec);
-  double l_duration = n_vec->at(l_end_note).duration;
-  double r_start = n_vec->at(chord_r[0]).x;
-  bool in_progress = n_vec->at(chord_l[0]).isOn;
-
-  // unsigned int n_line = 0;
-
-  // only link spatially near notes
-  if (l == r || l_start + 2 * l_duration < r_start) {
-    for (unsigned int n_l = 0; n_l < chord_l.size(); ++n_l) {
-      const auto& l_note = n_vec->at(chord_l[n_l]);
-      lines.push_back({chord_l[n_l], l_note.x, l_note.y, l_note.x + l_note.duration, l_note.y, in_progress});
+int trackController::find_neighbor(int i, const vector<int>& links) const {
+  constexpr double most_ratio = 2;
+  const int count = note_idx.size();
+  const note& own = get_note(i);
+  int nearest = -1;
+  const auto visit = [&](int j) {
+    const note& n = get_note(j);
+    const double ratio = n.duration / std::max(own.duration, 1.0);
+    if (links[j] == -1 || ratio > most_ratio || ratio < 1 / most_ratio ||
+        (nearest != -1 && std::abs(n.y - own.y) >= std::abs(get_note(nearest).y - own.y))) {
+      return;
     }
-    return;
-  }
-
-  auto push_verts = [&](unsigned int n_l, unsigned int n_r) {
-    const auto& l_note = n_vec->at(chord_l[n_l]);
-    const auto& r_note = n_vec->at(chord_r[n_r]);
-
-    // if (r_note.x < l_note.x) {
-    // logQ("NEGATIVE LINE OFFSET");
-    // return;
-    //}
-    // n_line++;
-
-    constexpr int line_max_height = 32;
-    int line_end_y = r_note.y;
-
-    if (abs(l_note.y - r_note.y) > line_max_height) {
-      // logQ(abs(l_note.y-r_note.y));
-      line_end_y = l_note.y;
-    }
-
-    lines.push_back({chord_l[n_l], l_note.x, l_note.y, r_note.x, line_end_y,
-                     // r_note.y,
-                     in_progress});
+    nearest = j;
   };
+  for (int j = i - 1; j >= 0 && chord_of[j] == chord_of[i]; j--) {
+    visit(j);
+  }
+  for (int j = i + 1; j < count && chord_of[j] == chord_of[i]; j++) {
+    visit(j);
+  }
+  return nearest;
+}
 
-  auto get_y_l = [&](unsigned int idx) { return n_vec->at(chord_l[idx]).y; };
-  auto get_y_r = [&](unsigned int idx) { return n_vec->at(chord_r[idx]).y; };
-
-  if (chord_l.size() == chord_r.size()) {
-    // equal size
-    for (unsigned int n_l = 0; n_l < chord_l.size(); ++n_l) {
-      push_verts(n_l, n_l);
+void trackController::add_lines(int first) {
+  const int count = note_idx.size();
+  // chords of different sizes share the ends of lines
+  vector<pair<int, int>> links;
+  for (int i = first; i < count; i++) {
+    if (next[i] != -1) {
+      links.push_back({i, next[i]});
+    }
+    else if (const int neighbor = find_neighbor(i, next);
+             neighbor != -1 && can_link(i, next[neighbor]) && !get_note(i).isOn) {
+      links.push_back({i, next[neighbor]});
+    }
+    else {
+      links.push_back({i, -1});
+    }
+    if (previous[i] == -1) {
+      const int neighbor = find_neighbor(i, previous);
+      if (neighbor != -1 && previous[neighbor] >= first && can_link(previous[neighbor], i)) {
+        links.push_back({previous[neighbor], i});
+      }
     }
   }
-  else if (chord_l.size() < chord_r.size()) {
-    // left side smaller
-    unsigned int dup = chord_r.size() - chord_l.size();
-    unsigned int n_l = 0;
-    unsigned int n_r = 0;
+  std::ranges::stable_sort(links, {}, &pair<int, int>::first);
 
-    while (n_r < chord_r.size()) {
-      if (dup > 0) {
-        // can choose between left endpoints
-        if (n_l + 1 < chord_l.size()) {
-          bool use_current = abs(get_y_l(n_l) - get_y_r(n_r)) < abs(get_y_l(n_l + 1) - get_y_r(n_r));
-
-          if (use_current) {
-            dup--;
-          }
-          else {
-            n_l++;
-          }
-        }
-      }
-      else if (n_l + 1 < chord_l.size()) {
-        // must choose next endpoint
-        n_l++;
-      }
-
-      push_verts(n_l, n_r);
-      n_r++;
+  for (const auto& [a, b] : links) {
+    const note& from = get_note(a);
+    if (b == -1) {
+      lines.push_back({note_idx[a], from.x, from.y, from.x + from.duration, from.y, from.isOn});
+      continue;
     }
-
-    // unsigned int n_l = 0;
-    // for (n_l = 0; n_l < chord_l.size(); ++n_l) {
-    // push_verts(n_l, n_l);
-    //}
-    // n_l--;
-    // for (unsigned int n_r = n_l+1; n_r < chord_r.size(); ++n_r) {
-    // push_verts(n_l, n_r);
-    //}
+    const note& to = get_note(b);
+    lines.push_back({note_idx[a], from.x, from.y, to.x, to.y, false});
   }
-  else {
-    // right side smaller
-    unsigned int dup = chord_l.size() - chord_r.size();
-    unsigned int n_l = 0;
-    unsigned int n_r = 0;
-
-    while (n_l < chord_l.size()) {
-      if (dup > 0) {
-        // can choose between right endpoints
-        if (n_r + 1 < chord_r.size()) {
-          bool use_current = abs(get_y_l(n_l) - get_y_r(n_r)) < abs(get_y_l(n_l) - get_y_r(n_r + 1));
-
-          if (use_current) {
-            dup--;
-          }
-          else {
-            n_r++;
-          }
-        }
-        else {
-          n_r = chord_r.size() - 1;
-        }
-      }
-      else if (n_r + 1 < chord_r.size()) {
-        // must choose next endpoint
-        n_r++;
-      }
-
-      push_verts(n_l, n_r);
-      n_l++;
-    }
-
-    // for (unsigned int n_l = 0; n_l < chord_l.size(); ++n_l) {
-    // push_verts(n_l, (n_l < chord_r.size()) ? n_l : chord_r.size()-1);
-    //}
-  }
-
-  // unsigned int r_line = max(chord_l.size(), chord_r.size());
-
-  // if (r_line > n_line) {
-  // logQ(l, "LESS: need", r_line, "got", n_line);
-
-  //}
-  // if (r_line < n_line) {
-  // logQ(l, "MORE: need", r_line, "got", n_line);
-  //}
-
-  // if (r_line != n_line) {
-
-  // if (chord_l.size() > chord_r.size()) {
-  // logQ("LEFT LARGE");
-  //}
-  // else if (chord_l.size() < chord_r.size()) {
-  // logQ("RIGHT LARGE");
-
-  //}
-  // else {
-  // logQ("EQUAL");
-  //}
-  //}
 }
