@@ -5,6 +5,8 @@ in vec4 fragColor;
 uniform sampler2D texture0;
 uniform sampler2D texture1;
 uniform vec2 u_resolution;
+// across texture1 along the line
+uniform vec2 line_dir;
 uniform vec3 line_color;
 uniform int use_line_color;
 uniform int hover;
@@ -20,14 +22,14 @@ float find_luma(vec3 color) {
 }
 
 // overlay on dark colors, darkened on light ones
-vec3 find_line(vec3 fg, vec2 st) {
-  vec3 under = texture(texture1, st).rgb;
+vec3 find_line(vec3 fg, float along) {
+  vec3 under = texture(texture1, along * line_dir).rgb;
 
-  // average of nearby rows, so that thin borders and noise don't break up the line
+  // average of nearby pixels, so that thin borders and noise don't break up the line
   const int reach = 8;
   float luma = 0.0f;
   for (int i = -reach; i <= reach; i++) {
-    luma += find_luma(texture(texture1, st + vec2(0.0f, i / u_resolution.y)).rgb);
+    luma += find_luma(texture(texture1, (along + i / dot(u_resolution, line_dir)) * line_dir).rgb);
   }
   luma /= 2 * reach + 1;
 
@@ -47,10 +49,10 @@ void main() {
   vec2 st = fragTexCoord;
   st.y = 1.0f - st.y;
   vec4 tex_color_a = texture(texture0, st);
-  vec4 tex_color_b = texture(texture1, st);
+  vec4 tex_color_b = texture(texture1, st.y * line_dir);
 
   if (use_line_color != 0) {
-    finalColor = vec4(find_line(tex_color_a.rgb, st), tex_color_b.a);
+    finalColor = vec4(find_line(tex_color_a.rgb, st.y), tex_color_b.a);
     if (hover != 0) { // brightened state by default
       finalColor.a = finalColor.a / 2.0f; 
     }

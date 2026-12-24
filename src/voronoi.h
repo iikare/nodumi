@@ -22,6 +22,7 @@ struct site_view {
   int width = 0;
   int height = 0;
   int top = 0;
+  bool falling = false;
 
   int color_mode = 0;
   int tonic_offset = 0;

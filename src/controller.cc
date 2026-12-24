@@ -200,7 +200,8 @@ void controller::updateResolution() {
 
   gfx.unload_texture(now_line_under);
   now_line_under = gfx.load_texture(1, getHeight(), nullptr);
-  setShaderTexture("SH_OVERLAY", "texture1", now_line_under);
+  gfx.unload_texture(now_row_under);
+  now_row_under = gfx.load_texture(getWidth(), 1, nullptr);
 }
 
 shaderData& controller::getShaderData(const string& shaderIdentifier) {
@@ -230,6 +231,7 @@ void controller::unloadData() {
   gfx.unload_target(sheet_layer);
   gfx.unload_target(framebuffer);
   gfx.unload_texture(now_line_under);
+  gfx.unload_texture(now_row_under);
   gfx.unload();
 
   window.close();
@@ -887,15 +889,17 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
     case CONTENT_EDIT:
       return text.getStringSet("EDIT_MENU_EDIT", "EDIT_MENU_DISABLE_SHEET_MUSIC", "EDIT_MENU_PREFERENCES");
     case CONTENT_VIEW:
-      return text.getStringSet("VIEW_MENU_VIEW", "VIEW_MENU_DISPLAY_MODE", "VIEW_MENU_HIDE_SONG_TIME",
-                               "VIEW_MENU_SHOW_KEY_SIGNATURE", "VIEW_MENU_SHOW_TEMPO",
-                               "VIEW_MENU_HIDE_NOW_LINE", "VIEW_MENU_HIDE_MEASURE_LINE",
-                               "VIEW_MENU_HIDE_MEASURE_NUMBER", "VIEW_MENU_HIDE_BACKGROUND",
-                               "VIEW_MENU_HIDE_FPS");
+      return text.getStringSet("VIEW_MENU_VIEW", "VIEW_MENU_DISPLAY_MODE", "VIEW_MENU_ORIENTATION",
+                               "VIEW_MENU_HIDE_SONG_TIME", "VIEW_MENU_SHOW_KEY_SIGNATURE",
+                               "VIEW_MENU_SHOW_TEMPO", "VIEW_MENU_HIDE_NOW_LINE",
+                               "VIEW_MENU_HIDE_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_NUMBER",
+                               "VIEW_MENU_HIDE_BACKGROUND", "VIEW_MENU_HIDE_FPS");
     case CONTENT_DISPLAY:
       return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_LINE", "DISPLAY_MENU_PULSE",
                                "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
                                "DISPLAY_MENU_LOOP");
+    case CONTENT_ORIENTATION:
+      return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING");
     case CONTENT_SONG:
       return text.getStringSet("SONG_MENU_RELATIVE", "SONG_MENU_ABSOLUTE");
     case CONTENT_MIDI:
@@ -1126,7 +1130,7 @@ bool find_mki_midi(const string& bytes, string& midi_bytes) {
 fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage, bool& showKey,
                           bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
                           int& displayMode, int& songTimeType, int& tonicOffset, double& note_zoom,
-                          double& voronoi_zoom, double& nowLineX) {
+                          double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now) {
   auto start = std::chrono::high_resolution_clock::now();
   const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
 
@@ -1220,9 +1224,14 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     showKey = byteBuf & (1 << 0);
 
     // 0x02:[7:7] - tempo display
-    // 0x02:[6:0] - reserved
+    // 0x02:[6:5] - orientation (since v1f)
+    // 0x02:[4:0] - reserved
     readByte();
     showTempo = byteBuf & (1 << 7);
+    orientation = (byteBuf >> 5) & 0b11;
+    if (orientation >= ORIENT_NONE) {
+      orientation = ORIENT_HORIZONTAL;
+    }
 
     // 0x03-0x09 - reserved
     readUntil(0x09);
@@ -1386,7 +1395,18 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     // 0x30-0x33 - DISPLAY_VORONOI zoom level (4 byte float), 0 in older files
     const bool has_voronoi_zoom = read_zoom(voronoi_zoom);
 
-    // 0x34-0x3F - reserved
+    // 0x34-0x37 - now line position of falling notes (4 byte float), as a fraction of the way up (since v1f)
+    char fall_now_bytes[sizeof(float)] = {0};
+    for (char& byte : fall_now_bytes) {
+      readByte();
+      byte = byteBuf;
+    }
+    const float saved_fall_now = std::bit_cast<float>(fall_now_bytes);
+    if (saved_fall_now > 0 && saved_fall_now < 1) {
+      fall_now = saved_fall_now;
+    }
+
+    // 0x38-0x3F - reserved
     readUntil(0x3F);
 
     // 0x40-0x43 - zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds
@@ -1579,7 +1599,8 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
 bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
-                      int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX) {
+                      int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX,
+                      int orientation, double fall_now) {
   image.finish_load();
 
   std::error_code error;
@@ -1653,9 +1674,11 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   writeByte(byte1);
 
   // 0x02:[7:7] - tempo display
-  // 0x02:[6:0] - reserved
+  // 0x02:[6:5] - orientation
+  // 0x02:[4:0] - reserved
   uint8_t byte2 = 0;
   byte2 |= (showTempo << 7);
+  byte2 |= (static_cast<uint8_t>(orientation) << 5);
   writeByte(byte2);
 
   // 0x03-0x09 - reserved
@@ -1786,7 +1809,10 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x30-0x33 - DISPLAY_VORONOI zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds
   writeByte(static_cast<float>(voronoi_zoom * zoom_scale));
 
-  // 0x34-0x3F - reserved
+  // 0x34-0x37 - now line position of falling notes (4 byte float), as a fraction of the way up
+  writeByte(static_cast<float>(fall_now));
+
+  // 0x38-0x3F - reserved
   writeUntil(0x3F);
 
   // 0x40-0x43 - zoom level (4 byte float), in pixels per 1 / ZOOM_TPS seconds

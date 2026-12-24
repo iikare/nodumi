@@ -26,8 +26,9 @@ size_t pixel_hash(int64_t pixel, size_t mask) {
 
 bool voronoiController::has_view(const site_view& wanted) const {
   return view.width == wanted.width && view.height == wanted.height && view.top == wanted.top &&
-         view.zoom == wanted.zoom && view.now_x == wanted.now_x && view.color_mode == wanted.color_mode &&
-         view.tonic_offset == wanted.tonic_offset && view.scaled_velocity == wanted.scaled_velocity &&
+         view.falling == wanted.falling && view.zoom == wanted.zoom && view.now_x == wanted.now_x &&
+         view.color_mode == wanted.color_mode && view.tonic_offset == wanted.tonic_offset &&
+         view.scaled_velocity == wanted.scaled_velocity &&
          std::abs(view.scroll - wanted.scroll) <= spare_screens * view.width && view.colors == wanted.colors;
 }
 
@@ -102,7 +103,7 @@ int voronoiController::add_site(float x, float y, int column, const colorRGB& co
     grow_site_table();
   }
   const int64_t pixel = (static_cast<int64_t>(column) << 32) | static_cast<uint32_t>(std::lround(y));
-  const vec2 site = {x / ctr.getWidth(), 1 - y / ctr.getHeight()};
+  const vec2 site = {x / view.width, 1 - y / view.height};
 
   const size_t mask = site_table.size() - 1;
   size_t slot = pixel_hash(pixel, mask);
@@ -233,7 +234,7 @@ void voronoiController::upload_sites() {
   ctr.setShaderValue("SH_VORONOI", "grid_origin", vec2{x0, y0});
   ctr.setShaderValue("SH_VORONOI", "cell_size", cell);
   ctr.setShaderValue("SH_VORONOI", "screen_size",
-                     vec2{static_cast<float>(ctr.getWidth()), static_cast<float>(ctr.getHeight())});
+                     vec2{static_cast<float>(view.width), static_cast<float>(view.height)});
 }
 
 void voronoiController::unloadData() {
@@ -268,16 +269,16 @@ void voronoiController::render(int voro_y) {
     return;
   }
   upload_colors();
-  ctr.setShaderValue("SH_VORONOI", "scroll_shift", shift / ctr.getWidth());
+  ctr.setShaderValue("SH_VORONOI", "scroll_shift", shift / view.width);
   ctr.setShaderValue("SH_VORONOI", "bg_color", ctr.get_cell_color());
-  ctr.setShaderValue("SH_VORONOI", "render_bound", static_cast<float>(voro_y) / ctr.getHeight());
+  ctr.setShaderValue("SH_VORONOI", "render_bound", static_cast<float>(voro_y) / view.height);
 
   // the shader smooths its own edges, so it draws straight into the frame
   ctr.beginShaderMode("SH_VORONOI");
   ctr.setShaderTexture("SH_VORONOI", "site_data", site_tex);
   ctr.setShaderTexture("SH_VORONOI", "site_color", color_tex);
   ctr.setShaderTexture("SH_VORONOI", "cell_data", cell_tex);
-  draw_shader_rect(0, 0, ctr.getWidth(), ctr.getHeight());
+  draw_shader_rect(0, 0, view.width, view.height);
   ctr.endShaderMode();
 }
 
@@ -313,7 +314,7 @@ void voronoiController::draw_dots() {
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.beginShaderMode("SH_DISC");
   ctr.gfx.use_solid();
-  const float width = ctr.getWidth();
+  const float width = view.width;
   for (const dot_info& dot : dots) {
     const float half = dot.radius + 1;
     const float x = dot.center.x + shift;

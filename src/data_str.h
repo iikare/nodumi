@@ -17,6 +17,7 @@
                         {"EDIT_MENU_PREFERENCES",               "Preferences"}, \
                         {"VIEW_MENU_VIEW",                      "View"}, \
                         {"VIEW_MENU_DISPLAY_MODE",              "Display Mode:"}, \
+                        {"VIEW_MENU_ORIENTATION",               "Orientation:"}, \
                         {"VIEW_MENU_SHOW_SONG_TIME",            "Show Song Time:"}, \
                         {"VIEW_MENU_HIDE_SONG_TIME",            "Hide Song Time"}, \
                         {"VIEW_MENU_SHOW_KEY_SIGNATURE",        "Show Key Signature"}, \
@@ -40,6 +41,8 @@
                         {"DISPLAY_MENU_FFT",                    "FFT"}, \
                         {"DISPLAY_MENU_VORONOI",                "Voronoi"}, \
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
+                        {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
+                        {"ORIENTATION_MENU_FALLING",            "Falling"}, \
                         {"SONG_MENU_RELATIVE",                  "Relative"}, \
                         {"SONG_MENU_ABSOLUTE",                  "Absolute"}, \
                         {"MIDI_MENU_MIDI",                      "Midi"}, \

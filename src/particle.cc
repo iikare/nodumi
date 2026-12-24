@@ -131,7 +131,7 @@ void particleController::spawn(int index, const particle_source& source, int cou
   }
 }
 
-void particleController::update(bool emitting, double scroll, const colorRGB& background) {
+void particleController::update(bool emitting, const vec2& scroll, const colorRGB& background) {
   if (!ready) {
     return;
   }
@@ -234,9 +234,10 @@ void particleController::resize_grid() {
   glBufferData(GL_SHADER_STORAGE_BUFFER, width * height * 3 * sizeof(int), nullptr, GL_DYNAMIC_COPY);
 }
 
-void particleController::run_step(double scroll) {
+void particleController::run_step(const vec2& scroll) {
   constexpr int group_size = 64;
-  constexpr double max_scroll = 400;
+  constexpr float max_scroll = 400;
+  constexpr float drag = 0.55f;
   constexpr float rise = 38;
   const int groups = (live_count + group_size - 1) / group_size;
 
@@ -257,7 +258,8 @@ void particleController::run_step(double scroll) {
     ctr.setShaderValue(name, "mass_scale", static_cast<float>(mass_scale));
     ctr.setShaderValue(name, "momentum_scale", static_cast<float>(momentum_scale));
   }
-  const vec2 wind = {static_cast<float>(-0.55 * std::min(scroll, max_scroll)), -rise};
+  const auto find_wind = [&](float speed) { return drag * std::clamp(speed, -max_scroll, max_scroll); };
+  const vec2 wind = {find_wind(scroll.x), find_wind(scroll.y) - rise};
   ctr.setShaderValue("SH_PARTICLE_STEP", "step_time", static_cast<float>(step_time));
   ctr.setShaderValue("SH_PARTICLE_STEP", "now", static_cast<float>(step_count * step_time));
   ctr.setShaderValue("SH_PARTICLE_STEP", "wind", wind);

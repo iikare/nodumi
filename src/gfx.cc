@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <utility>
 
 #include "define.h"
 #include "gl.h"
@@ -346,6 +347,18 @@ void gfx_controller::copy_column(const texture& tex, int x) {
                       std::min(tex.height, current_target->tex.height));
 }
 
+void gfx_controller::copy_row(const texture& tex, int y) {
+  if (current_target == nullptr) {
+    return;
+  }
+  flush();
+  const int height = current_target->tex.height;
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, tex.id);
+  glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, height - 1 - std::clamp(y, 0, height - 1),
+                      std::min(tex.width, current_target->tex.width), 1);
+}
+
 void gfx_controller::bind_read(const render_target& target) {
   flush();
   glBindFramebuffer(GL_FRAMEBUFFER, target.id);
@@ -364,6 +377,19 @@ void gfx_controller::keep_light(const vertex* corners) {
     vertex lit = corners[i];
     lit.col.a = static_cast<unsigned char>(lit.col.a * light);
     lit_vertices.push_back(lit);
+  }
+}
+
+void gfx_controller::turn_quad(vertex* corners) const {
+  for (int i = 0; i < 4; i++) {
+    vertex& v = corners[i];
+    const float along = v.x;
+    v.x = turn_corner.x - v.y;
+    v.y = turn_corner.y + (turned_up ? -along : along);
+  }
+  if (turned_up) {
+    // mirrored, so the corners go the other way around to face the front
+    std::swap(corners[1], corners[3]);
   }
 }
 
@@ -406,6 +432,11 @@ void gfx_controller::solid_strip(const vec2* points, int count, const rgba& col)
       out[1] = {rung[1].x, rung[1].y, solid_uv, solid_uv, color};
       out[2] = {rung[3].x, rung[3].y, solid_uv, solid_uv, color};
       out[3] = {rung[2].x, rung[2].y, solid_uv, solid_uv, color};
+    }
+    if (turned) {
+      for (vertex* quad = start; quad < out; quad += 4) {
+        turn_quad(quad);
+      }
     }
     if (light > 0) {
       for (const vertex* quad = start; quad < out; quad += 4) {

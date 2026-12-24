@@ -25,6 +25,7 @@
 #include "menuctr.h"
 #include "misc.h"
 #include "scene.h"
+#include "view.h"
 #include "wrap.h"
 
 using std::countl_zero;
@@ -76,7 +77,12 @@ int main(int argc, char* argv[]) {
     return displayMode == DISPLAY_VORONOI ? voronoi_zoom : note_zoom;
   };
 
+  int orientation = ORIENT_HORIZONTAL;
+  int shown_orientation = orientation;
   double nowLineX = ctr.getWidth() / 2.0f;
+  // place of the now line when notes fall, as a fraction of the way up
+  constexpr double default_fall_now = 0.2;
+  double fall_now = default_fall_now;
 
   string FPSText = "";
 
@@ -109,10 +115,6 @@ int main(int argc, char* argv[]) {
   double frame_zoom = 1;
   double frame_left = 0;
   const auto convertSSX = [&](double value) { return frame_left + value * frame_zoom; };
-  const auto convertSSY = [&](int value) {
-    return (ctr.getHeight() - (ctr.getHeight() - (ctr.topHeight)) *
-                                  static_cast<double>(value - MIN_NOTE_IDX + 3) / (NOTE_RANGE + 4));
-  };
 
   const auto find_notch = [](bool fine) {
     return fine ? window_controller::fine_notch_scale : window_controller::notch_scale;
@@ -129,10 +131,6 @@ int main(int argc, char* argv[]) {
       return vector<pair<int, int>>{{ctr.getStream().find_first_live(inverse_ssx(left)), ctr.getNoteCount()}};
     }
     return ctr.getStream().find_notes(inverse_ssx(left), inverse_ssx(right));
-  };
-  // those within some pixels of the screen
-  const auto find_near_notes = [&](double margin) {
-    return find_notes_between(-margin, ctr.getWidth() + margin);
   };
   // wider than the rings at the ends of lines
   constexpr double line_margin = 72;
@@ -154,8 +152,11 @@ int main(int argc, char* argv[]) {
   menu displayMenu(ctr.getSize(), CONTENT_DISPLAY, TYPE_SUB, viewMenu.getX() + viewMenu.getWidth(),
                    viewMenu.getItemY(VIEW_MENU_DISPLAY_MODE), &viewMenu, 1);
 
+  menu orientationMenu(ctr.getSize(), CONTENT_ORIENTATION, TYPE_SUB, viewMenu.getX() + viewMenu.getWidth(),
+                       viewMenu.getItemY(VIEW_MENU_ORIENTATION), &viewMenu, 2);
+
   menu songMenu(ctr.getSize(), CONTENT_SONG, TYPE_SUB, viewMenu.getX() + viewMenu.getWidth(),
-                viewMenu.getItemY(VIEW_MENU_SONG_TIME), &viewMenu, 2);
+                viewMenu.getItemY(VIEW_MENU_SONG_TIME), &viewMenu, 3);
 
   menu midiMenu(ctr.getSize(), CONTENT_MIDI, TYPE_MAIN, ctr.menu.getOffset(), 0);
 
@@ -217,8 +218,8 @@ int main(int argc, char* argv[]) {
       if (ctr.open_file.pending()) {
         const fileType loaded =
             ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                     nowLineX);
+                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom,
+                     voronoi_zoom, nowLineX, orientation, fall_now);
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
@@ -274,8 +275,8 @@ int main(int argc, char* argv[]) {
       }
       else {
         ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                 colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                 nowLineX);
+                 colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
+                 orientation, fall_now);
       }
     }
 
@@ -316,8 +317,6 @@ int main(int argc, char* argv[]) {
     ctr.input.update();
 
     // preprocess variables
-    frame_zoom = find_zoom();
-    frame_left = nowLineX - find_scroll();
     clickTmp = -1;
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
@@ -336,6 +335,54 @@ int main(int argc, char* argv[]) {
       ctr.topHeight = ctr.menuHeight;
     }
 
+    const bool falling = orientation != ORIENT_HORIZONTAL;
+    if (orientation != shown_orientation) {
+      ctr.particle.clear();
+      shown_orientation = orientation;
+    }
+
+    const int view_bottom = ctr.getHeight();
+    // played notes would fall out of view, so they rise from the now line
+    const bool rising = falling && ctr.getLiveState();
+    const roll_direction direction = rising    ? roll_direction::UP
+                                     : falling ? roll_direction::DOWN
+                                               : roll_direction::LEFT;
+    const roll_view view(ctr.getWidth(), ctr.topHeight, view_bottom, ctr.menuHeight, direction);
+
+    const auto find_now = [&]() -> double {
+      if (!falling) {
+        return nowLineX;
+      }
+      const double up = round(fall_now * view.get_length());
+      return rising ? view.get_length() - up : up;
+    };
+    const double now_x = find_now();
+    frame_zoom = find_zoom();
+    frame_left = now_x - find_scroll();
+
+    // the pointer along time and across the keys, far away if it isn't over the notes
+    const point no_pointer = {-10000, -10000};
+    const bool on_view = view.contains(getMousePosition());
+    const point roll_mouse = on_view ? view.from_window(getMousePosition()) : no_pointer;
+    const auto on_now_line = [&]() {
+      return nowLine && pointInBox(roll_mouse, {static_cast<int>(now_x - 3), view.get_top(), 6,
+                                                view.get_breadth() - view.get_top()});
+    };
+    // notes within some pixels of the view
+    const auto find_near_notes = [&](double margin) {
+      return find_notes_between(-margin, view.get_length() + margin);
+    };
+    const auto add_emitter = [&](int i, double x, double y, double w, double h, const colorRGB& col,
+                                 const colorRGB& col_inv) {
+      if (!falling) {
+        ctr.particle.add_emitter(i, {x, y, w, h, col, col_inv});
+        return;
+      }
+      const vec2 near = view.to_window(x, y);
+      const vec2 far = view.to_window(x + w, y + h);
+      ctr.particle.add_emitter(i, {far.x, min(near.y, far.y), h, w, col, col_inv});
+    };
+
     // update hover status
     if (ctr.dialog.hover()) {
       hoverType.add(HOVER_DIALOG);
@@ -347,7 +394,7 @@ int main(int argc, char* argv[]) {
 
     if (showImage) {
       ctr.image.render();
-      if (!hoverType.contains(HOVER_DIALOG)) {
+      if (!hoverType.contains(HOVER_DIALOG) && getMousePosition().y < view_bottom) {
         if (getMousePosition().x > ctr.image.getX() &&
             getMousePosition().x < ctr.image.getX() + ctr.image.getWidth()) {
           if (getMousePosition().y > ctr.image.getY() &&
@@ -364,32 +411,33 @@ int main(int argc, char* argv[]) {
         constexpr double voronoi_margin = 1.0 + voronoiController::spare_screens;
         const double zoom = find_zoom();
         const double scroll = find_scroll();
-        const site_view view = {zoom,
-                                nowLineX,
-                                scroll,
-                                ctr.getWidth(),
-                                ctr.getHeight(),
-                                ctr.topHeight,
-                                colorMode,
-                                tonicOffset,
-                                ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
-                                scene.colors_off};
-        if (ctr.getLiveState() || !ctr.voronoi.has_view(view)) {
-          const float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
-          const double margin = voronoi_margin * ctr.getWidth();
-          const double start_x = nowLineX - scroll;
-          const double round_start_x = nowLineX - round(ctr.timeOffset * zoom);
-          ctr.voronoi.start_view(view);
+        const site_view sites = {zoom,
+                                 now_x,
+                                 scroll,
+                                 view.get_length(),
+                                 view.get_breadth(),
+                                 view.get_top(),
+                                 falling,
+                                 colorMode,
+                                 tonicOffset,
+                                 ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
+                                 scene.colors_off};
+        if (ctr.getLiveState() || !ctr.voronoi.has_view(sites)) {
+          const float cH = view.get_row_size();
+          const double margin = voronoi_margin * view.get_length();
+          const double start_x = now_x - scroll;
+          const double round_start_x = now_x - round(ctr.timeOffset * zoom);
+          ctr.voronoi.start_view(sites);
           for (const auto& [first, last] : find_near_notes(margin + 1)) {
             for (int i = first; i < last; i++) {
               const double note_x = notes[i].x * zoom;
               const float x = start_x + note_x;
-              if (x < -margin || x > ctr.getWidth() + margin) {
+              if (x < -margin || x > view.get_length() + margin) {
                 continue;
               }
               const float radius = 1 + log2(max(1.0, notes[i].duration * zoom) + 1);
-              ctr.voronoi.add_note(i, x, convertSSY(notes[i].y) + cH / 2, lround(round_start_x + note_x),
-                                   radius, scene.colors_off[scene.find_color(i)]);
+              ctr.voronoi.add_note(i, x, view.find_row(notes[i].y) + cH / 2, lround(round_start_x + note_x),
+                                   radius, scene.get_color(i, false));
             }
           }
           ctr.voronoi.finish_view();
@@ -401,8 +449,8 @@ int main(int argc, char* argv[]) {
         vector<int> hovered;
         if (!hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu()) {
           constexpr double max_reach = 32;
-          const float mouse_x = ctr.getMouseX();
-          const float mouse_y = ctr.getMouseY();
+          const float mouse_x = roll_mouse.x;
+          const float mouse_y = roll_mouse.y;
           for (const auto& [first, last] : find_notes_between(mouse_x - max_reach, mouse_x + max_reach)) {
             for (int i = first; i < last; i++) {
               const auto* dot = ctr.voronoi.find_dot(i);
@@ -413,7 +461,7 @@ int main(int argc, char* argv[]) {
                 clickTmp = i;
                 hoverType.add(HOVER_NOTE);
                 if (!clickOnTmp) {
-                  ctr.voronoi.set_color(*dot, scene.colors_on[scene.find_color(i)], 0);
+                  ctr.voronoi.set_color(*dot, scene.get_color(i, true), 0);
                 }
               }
             }
@@ -421,27 +469,27 @@ int main(int argc, char* argv[]) {
         }
 
         // paused, the scroll is rounded to a pixel
-        for (const auto& [first, last] : find_notes_between(nowLineX - 1, nowLineX + 1)) {
+        for (const auto& [first, last] : find_notes_between(now_x - 1, now_x + 1)) {
           for (int i = first; i < last; i++) {
             const auto* dot = scene.is_sounding(i) ? ctr.voronoi.find_dot(i) : nullptr;
             if (dot == nullptr) {
               continue;
             }
             const bool on = std::ranges::find(hovered, i) == hovered.end();
-            const int colorID = scene.find_color(i);
-            const auto& col = (on ? scene.colors_on : scene.colors_off)[colorID];
+            const auto& col = scene.get_color(i, on);
             ctr.voronoi.set_color(*dot, col, scene.find_light(i));
 
             // particles only come from notes that start near the screen
             const float x = dot->center.x + shift;
-            if (x > -0.2 * ctr.getWidth() && x < 1.2 * ctr.getWidth()) {
-              const auto& col_inv = (on ? scene.colors_off : scene.colors_on)[colorID];
-              ctr.particle.add_emitter(i,
-                                       {x, dot->center.y - dot->radius / 2.0, 0, dot->radius, col, col_inv});
+            if (x > -0.2 * view.get_length() && x < 1.2 * view.get_length()) {
+              add_emitter(i, x, dot->center.y - dot->radius / 2.0, 0, dot->radius, col,
+                          scene.get_color(i, !on));
             }
           }
         }
-        ctr.voronoi.render(ctr.barHeight);
+        view.begin();
+        ctr.voronoi.render(falling ? 0 : ctr.barHeight);
+        view.end();
       } break;
     }
 
@@ -453,7 +501,8 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    double measureSpacing = measureTextEx(to_string(stream.measureMap.size() - 1)).x;
+    const vec2 number_size = measureTextEx(to_string(stream.measureMap.size() - 1));
+    const double measureSpacing = falling ? number_size.y : number_size.x;
     int last_line_column = std::numeric_limits<int>::min();
 
     if (measureLine || measureNumber) {
@@ -464,9 +513,9 @@ int main(int argc, char* argv[]) {
       for (unsigned int i = stream.find_first_measure(inverse_ssx(measure_left)); i < stream.measureMap.size();
            i++) {
         float measureLineOpacityRatio = 0.5;
-        int measureLineY = ctr.menuHeight + (ctr.renderSheet ? ctr.barHeight : 0);
+        const int measureLineY = view.get_top();
         double measureLineX = convertSSX(stream.measureMap[i].getLocation());
-        if (measureLineX >= ctr.getWidth() + 4) {
+        if (measureLineX >= view.get_length() + 4) {
           break;
         }
         // whole pixels keep the color of lines constant and numbers sharp while notes scroll between pixels
@@ -483,8 +532,8 @@ int main(int argc, char* argv[]) {
         }
 
         if (measureLine) {
-          if (pointInBox(getMousePosition(),
-                         {int(measureLineX - 3), measureLineY, 6, ctr.getHeight() - measureLineY}) &&
+          if (pointInBox(roll_mouse,
+                         {int(measureLineX - 3), measureLineY, 6, view.get_breadth() - measureLineY}) &&
               !hoverType.containsLastFrame(HOVER_MENU) && !hoverType.contains(HOVER_DIALOG, HOVER_MEASURE)) {
             measureLineOpacityRatio = 1;
             hoverType.add(HOVER_MEASURE);
@@ -497,9 +546,11 @@ int main(int argc, char* argv[]) {
               measureLineOpacityRatio = 0;
             }
           }
-          if ((!nowLine || fabs(nowLineX - measureLineX) > 3) && measureLineOpacityRatio > 0) {
-            drawLineEx(line_column, measureLineY, line_column, ctr.getHeight(), 1, ctr.bgMeasure,
+          if ((!nowLine || fabs(now_x - measureLineX) > 3) && measureLineOpacityRatio > 0) {
+            view.begin();
+            drawLineEx(line_column, measureLineY, line_column, view.get_breadth(), 1, ctr.bgMeasure,
                        255 * measureLineOpacityRatio * line_ratio);
+            view.end();
             last_line_column = line_column;
           }
         }
@@ -535,6 +586,19 @@ int main(int argc, char* argv[]) {
               }
             }
 
+            if (falling) {
+              // numbers stand on their line, and fade before they reach the labels
+              const double line_y = view.to_window(line_column, 0).y;
+              const double text_y = line_y - number_size.y - 3;
+              const bool has_labels = songInfoSize.x > 0 || showKey;
+              const double least_y = ctr.topHeight + (has_labels ? 10 + number_size.y : 0);
+              const double alpha = 255 * clampValue((text_y - least_y) / number_size.y, 0.0, 1.0);
+              if (alpha > 0 && line_y < view_bottom) {
+                drawTextEx(to_string(i + 1), 4, text_y, ctr.bgColor2, alpha);
+              }
+              continue;
+            }
+
             double fadeWidth = 2.0 * measureSpacing;
             int measureLineTextAlpha = 255 * (min(fadeWidth, ctr.getWidth() - measureLineX)) / fadeWidth;
 
@@ -563,28 +627,37 @@ int main(int argc, char* argv[]) {
     }
 
     if (nowLine) {
-      int nowLineY = ctr.menuHeight + (ctr.renderSheet ? ctr.barHeight : 0);
-      if (pointInBox(getMousePosition(), {int(nowLineX - 3), nowLineY, 6, ctr.getHeight() - ctr.barHeight}) &&
-          !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
+      if (on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
       }
       if (ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) {
-        // the pixel column the line covers
-        ctr.gfx.copy_column(ctr.now_line_under, ceil(nowLineX - 0.5));
+        // the row or column of pixels the line covers
+        if (falling) {
+          const int row = view.to_window(now_x, 0).y;
+          ctr.gfx.copy_row(ctr.now_row_under, rising ? row : row - 1);
+        }
+        else {
+          ctr.gfx.copy_column(ctr.now_line_under, ceil(now_x - 0.5));
+        }
       }
+      ctr.setShaderTexture("SH_OVERLAY", "texture1", falling ? ctr.now_row_under : ctr.now_line_under);
+      ctr.setShaderValue("SH_OVERLAY", "line_dir", falling ? vec2{1, 0} : vec2{0, 1});
       ctr.beginShaderMode("SH_OVERLAY");
       ctr.setShaderValue("SH_OVERLAY", "line_color", ctr.bgNow);
-      draw_shader_rect(nowLineX, 0, 1, ctr.getHeight());
+      view.begin();
+      // texture1 covers the whole window
+      draw_shader_rect(now_x, 0, 1, falling ? ctr.getWidth() : ctr.getHeight());
+      view.end();
       ctr.endShaderMode();
-      // drawLineEx(nowLineX, nowLineY, nowLineX, ctr.getHeight(), nowLineWidth, ctr.bgWhite, 255 *
-      // nowLineOpacityRatio);
     }
 
     // drawn behind the notes, from emitters they added last frame
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
-      ctr.particle.update(moving, moving ? find_zoom() * UNIT_TPS : 0,
+      const float drift = moving ? find_zoom() * UNIT_TPS : 0;
+      const vec2 scroll = rising ? vec2{0, -drift} : falling ? vec2{0, drift} : vec2{-drift, 0};
+      ctr.particle.update(moving, scroll,
                           displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
       ctr.particle.render();
     }
@@ -629,6 +702,7 @@ int main(int argc, char* argv[]) {
     };
 
     // note rendering
+    view.begin();
     for (const auto& [first, last] : note_ranges) {
       for (int i = first; i < last; i++) {
         bool noteOn = false;
@@ -643,9 +717,9 @@ int main(int argc, char* argv[]) {
         };
 
         float cX = convertSSX(notes[i].x);
-        float cY = convertSSY(notes[i].y);
+        float cY = view.find_row(notes[i].y);
         float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
-        float cH = (ctr.getHeight() - ctr.menuHeight) / 88.0f;
+        float cH = view.get_row_size();
 
         switch (displayMode) {
           case DISPLAY_BAR:
@@ -657,7 +731,7 @@ int main(int argc, char* argv[]) {
 
         switch (displayMode) {
           case DISPLAY_BAR: {
-            if (cX + cW < 0 || cX > ctr.getWidth()) {
+            if (cX + cW < 0 || cX > view.get_length()) {
               break;
             }
 
@@ -667,7 +741,7 @@ int main(int argc, char* argv[]) {
               noteOn = true;
             }
 
-            if (pointInBox(getMousePosition(), (rect){int(cX), int(cY), int(cW), int(cH)}) &&
+            if (pointInBox(roll_mouse, (rect){int(cX), int(cY), int(cW), int(cH)}) &&
                 !ctr.menu.mouseOnMenu()) {
               updateClickIndex();
             }
@@ -678,7 +752,7 @@ int main(int argc, char* argv[]) {
             const auto& col_inv = cSetInv[colorID];
 
             if (scene.is_sounding(i)) {
-              ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
+              add_emitter(i, now_x, cY, 0, cH, col, col_inv);
             }
 
             draw_bar(cX, cY, cW, cH, col);
@@ -696,9 +770,9 @@ int main(int argc, char* argv[]) {
             const auto& col_inv = cSetInv[colorID];
             float radius = -1 + 2 * (32 - countl_zero(static_cast<unsigned int>(cW)));
             float maxRad = radius;
-            float ballY = cY + 2;
-            if (cX + cW + radius > 0 && cX - radius < ctr.getWidth()) {
-              if (cX < nowLineX - cW) {
+            float ballY = falling ? view.find_line(notes[i].y) : cY + 2;
+            if (cX + cW + radius > 0 && cX - radius < view.get_length()) {
+              if (cX < now_x - cW) {
                 radius *= 0.3;
               }
               if (notes[i].isOn ||
@@ -708,56 +782,55 @@ int main(int argc, char* argv[]) {
               }
               if (!ctr.menu.mouseOnMenu()) {
                 int realX = 0;
-                if (cX > nowLineX) {
+                if (cX > now_x) {
                   realX = cX;
                 }
-                else if (cX + cW < nowLineX) {
+                else if (cX + cW < now_x) {
                   realX = cX + cW;
                 }
                 else {
-                  realX = nowLineX;
+                  realX = now_x;
                 }
-                if (getDistance(ctr.getMouseX(), ctr.getMouseY(), realX, ballY) < radius) {
+                if (getDistance(roll_mouse.x, roll_mouse.y, realX, ballY) < radius) {
                   updateClickIndex();
                 }
-                else if (realX == nowLineX &&
-                         (getDistance(ctr.getMouseX(), ctr.getMouseY(), cX, ballY) < radius ||
-                          pointInBox(getMousePosition(),
-                                     (rect){int(cX), int(ballY) - 2, max(int(nowLineX - cX), 0), 4}))) {
+                else if (realX == now_x && (getDistance(roll_mouse.x, roll_mouse.y, cX, ballY) < radius ||
+                                            pointInBox(roll_mouse, (rect){int(cX), int(ballY) - 2,
+                                                                          max(int(now_x - cX), 0), 4}))) {
                   updateClickIndex();
                 }
               }
 
               if (scene.is_sounding(i)) {
-                ctr.particle.add_emitter(i, {nowLineX, ballY, 0, 0, col, col_inv});
+                add_emitter(i, now_x, ballY, 0, 0, col, col_inv);
               }
 
               if (noteOn) {
-                if (cX >= nowLineX) {
+                if (cX >= now_x) {
                   drawRing({cX, ballY}, radius - 2, radius, col);
                 }
-                else if (cX + cW < nowLineX) {
+                else if (cX + cW < now_x) {
                   drawRing({cX + cW, ballY}, radius - 2, radius, col);
                 }
-                else if (cX < nowLineX) {
+                else if (cX < now_x) {
                   drawRing({cX, ballY}, radius - 2, radius, col, 255 * radius / maxRad);
-                  drawRing({static_cast<float>(nowLineX), ballY}, radius - 2, radius, col);
-                  if (nowLineX - cX > 2 * radius) {
+                  drawRing({static_cast<float>(now_x), ballY}, radius - 2, radius, col);
+                  if (now_x - cX > 2 * radius) {
                     drawGradientLineH({cX + radius, ballY + 1},
-                                      {static_cast<float>(nowLineX) - radius + 1, ballY + 1}, 2, col, 255,
+                                      {static_cast<float>(now_x) - radius + 1, ballY + 1}, 2, col, 255,
                                       255 * radius / maxRad);
                   }
                 }
               }
               else {
-                if (cX < nowLineX && cX + cW > nowLineX) {
+                if (cX < now_x && cX + cW > now_x) {
                   drawRing({cX, ballY}, radius - 2, radius, col_inv, 255 * radius / maxRad);
-                  drawRing({static_cast<float>(nowLineX), ballY}, radius - 2, radius, col_inv);
-                  if (nowLineX - cX > 2 * radius) {
-                    drawLineEx(cX + radius, ballY + 1, nowLineX - radius, ballY + 1, 2, col_inv);
+                  drawRing({static_cast<float>(now_x), ballY}, radius - 2, radius, col_inv);
+                  if (now_x - cX > 2 * radius) {
+                    drawLineEx(cX + radius, ballY + 1, now_x - radius, ballY + 1, 2, col_inv);
                   }
                 }
-                else if (cX < nowLineX) {
+                else if (cX < now_x) {
                   drawRing({cX + cW, ballY}, radius - 2, radius, col_inv);
                 }
                 else {
@@ -772,21 +845,21 @@ int main(int argc, char* argv[]) {
               if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
                 continue;
               }
-              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+              if (convertSSX(lp[j].x_l) > view.get_length() + line_margin) {
                 break;
               }
               int colorID = scene.find_color(lp[j].idx);
               ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
-                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
-                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(convertSSY(lp[j].y_r))};
+                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(view.find_line(lp[j].y_l)),
+                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(view.find_line(lp[j].y_r))};
               if (lp[j].in_progress) {
-                convSS[2] = nowLineX;
+                convSS[2] = now_x;
               }
 
-              noteOn = convSS[0] <= nowLineX && convSS[2] > nowLineX;
-              if (pointInBox(getMousePosition(),
+              noteOn = convSS[0] <= now_x && convSS[2] > now_x;
+              if (pointInBox(roll_mouse,
                              pointToRect({static_cast<int>(convSS[0]), static_cast<int>(convSS[1])},
                                          {static_cast<int>(convSS[2]), static_cast<int>(convSS[3])}))) {
                 updateClickIndex(lp[j].idx);
@@ -798,7 +871,7 @@ int main(int argc, char* argv[]) {
               const auto& col_inv = cSetInv[colorID];
 
               if (scene.is_sounding(lp[j].idx)) {
-                ctr.particle.add_emitter(lp[j].idx, {convSS[0], convSS[1], 0, 0, col, col_inv});
+                add_emitter(lp[j].idx, convSS[0], convSS[1], 0, 0, col, col_inv);
               }
 
               if (convSS[2] - convSS[0] > 3) {
@@ -815,21 +888,21 @@ int main(int argc, char* argv[]) {
               if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
                 continue;
               }
-              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+              if (convertSSX(lp[j].x_l) > view.get_length() + line_margin) {
                 break;
               }
               int colorID = scene.find_color(lp[j].idx);
               ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
-                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
-                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(convertSSY(lp[j].y_r))};
+                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(view.find_line(lp[j].y_l)),
+                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(view.find_line(lp[j].y_r))};
               if (lp[j].in_progress) {
-                convSS[2] = nowLineX;
+                convSS[2] = now_x;
               }
 
-              noteOn = convSS[0] <= nowLineX && convSS[2] > nowLineX;
-              if (pointInBox(getMousePosition(),
+              noteOn = convSS[0] <= now_x && convSS[2] > now_x;
+              if (pointInBox(roll_mouse,
                              pointToRect({static_cast<int>(convSS[0]), static_cast<int>(convSS[1])},
                                          {static_cast<int>(convSS[2]), static_cast<int>(convSS[3])}))) {
                 updateClickIndex(lp[j].idx);
@@ -840,47 +913,43 @@ int main(int argc, char* argv[]) {
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              double nowRatio = (nowLineX - convSS[0]) / (convSS[2] - convSS[0]);
+              double nowRatio = (now_x - convSS[0]) / (convSS[2] - convSS[0]);
               if (noteOn || clickTmp == static_cast<int>(lp[j].idx)) {
                 double newY = (convSS[3] - convSS[1]) * nowRatio + convSS[1];
                 bool nowNote = clickTmp == static_cast<int>(lp[j].idx) ? false : noteOn;
                 draw_line_smooth(
-                    nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[0]) / 2.0, nowRatio, INT_SINE)
-                            : convSS[0],
+                    nowNote ? now_x - floatLERP(0, (now_x - convSS[0]) / 2.0, nowRatio, INT_SINE) : convSS[0],
                     nowNote ? newY - floatLERP(0, (newY - convSS[1]) / 2.0, nowRatio, INT_SINE) : convSS[1],
-                    nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
+                    nowNote ? now_x - floatLERP(0, (now_x - convSS[2]) / 2.0, nowRatio, INT_ISINE)
                             : convSS[2],
                     nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
                     3, col);
                 if (scene.is_sounding(lp[j].idx)) {
-                  ctr.particle.add_emitter(
-                      lp[j].idx,
-                      {nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
-                               : convSS[2],
-                       nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE)
-                               : convSS[3],
-                       0, 0, col, col_inv});
+                  add_emitter(lp[j].idx,
+                              nowNote ? now_x - floatLERP(0, (now_x - convSS[2]) / 2.0, nowRatio, INT_ISINE)
+                                      : convSS[2],
+                              nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE)
+                                      : convSS[3],
+                              0, 0, col, col_inv);
                 }
 
-                drawRing(
-                    {float(nowNote ? nowLineX - floatLERP(0, (nowLineX - convSS[0]) / 2.0, nowRatio, INT_SINE)
-                                   : convSS[0]),
-                     float(nowNote ? newY - floatLERP(0, (newY - convSS[1]) / 2.0, nowRatio, INT_SINE)
-                                   : convSS[1])},
-                    0, 1.5, col);
-                drawRing({float(nowNote ? nowLineX -
-                                              floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
+                drawRing({float(nowNote ? now_x - floatLERP(0, (now_x - convSS[0]) / 2.0, nowRatio, INT_SINE)
+                                        : convSS[0]),
+                          float(nowNote ? newY - floatLERP(0, (newY - convSS[1]) / 2.0, nowRatio, INT_SINE)
+                                        : convSS[1])},
+                         0, 1.5, col);
+                drawRing({float(nowNote ? now_x - floatLERP(0, (now_x - convSS[2]) / 2.0, nowRatio, INT_ISINE)
                                         : convSS[0]),
                           float(nowNote ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE)
                                         : convSS[1])},
                          0, 1.5, col);
               }
 
-              if (convSS[2] >= nowLineX) {
+              if (convSS[2] >= now_x) {
                 double ringFadeAlpha = noteOn ? 255 * (1 - nowRatio) : 255;
                 drawRing({convSS[0], convSS[1]}, 0, 3, col, ringFadeAlpha);
               }
-              if (convSS[2] <= nowLineX) {
+              if (convSS[2] <= now_x) {
                 drawRing({convSS[2], convSS[3]}, 0, 3, col);
               }
 
@@ -921,21 +990,21 @@ int main(int argc, char* argv[]) {
               if (!lp[j].in_progress && convertSSX(lp[j].x_r) < -line_margin) {
                 continue;
               }
-              if (convertSSX(lp[j].x_l) > ctr.getWidth() + line_margin) {
+              if (convertSSX(lp[j].x_l) > view.get_length() + line_margin) {
                 break;
               }
               int colorID = scene.find_color(lp[j].idx);
               ctr.gfx.set_light(scene.find_light(lp[j].idx));
 
               float convSS[4] = {
-                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(convertSSY(lp[j].y_l)),
-                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(convertSSY(lp[j].y_r))};
+                  static_cast<float>(convertSSX(lp[j].x_l)), static_cast<float>(view.find_line(lp[j].y_l)),
+                  static_cast<float>(convertSSX(lp[j].x_r)), static_cast<float>(view.find_line(lp[j].y_r))};
               if (lp[j].in_progress) {
-                convSS[2] = nowLineX;
+                convSS[2] = now_x;
               }
 
-              noteOn = convSS[0] <= nowLineX && convSS[2] > nowLineX;
-              if (pointInBox(getMousePosition(),
+              noteOn = convSS[0] <= now_x && convSS[2] > now_x;
+              if (pointInBox(roll_mouse,
                              pointToRect({static_cast<int>(convSS[0]), static_cast<int>(convSS[1])},
                                          {static_cast<int>(convSS[2]), static_cast<int>(convSS[3])}))) {
                 updateClickIndex(lp[j].idx);
@@ -946,33 +1015,31 @@ int main(int argc, char* argv[]) {
               const auto& col = cSet[colorID];
               const auto& col_inv = cSetInv[colorID];
 
-              double nowRatio = (nowLineX - convSS[0]) / (convSS[2] - convSS[0]);
+              double nowRatio = (now_x - convSS[0]) / (convSS[2] - convSS[0]);
               double newY = (convSS[3] - convSS[1]) * nowRatio + convSS[1];
-              if (clickTmp == static_cast<int>(lp[j].idx) || convSS[2] < nowLineX) {
+              if (clickTmp == static_cast<int>(lp[j].idx) || convSS[2] < now_x) {
                 draw_line_smooth(convSS[0], convSS[1], convSS[2], convSS[3], 2, col);
               }
-              else if (convSS[0] < nowLineX) {
+              else if (convSS[0] < now_x) {
                 draw_line_smooth(
                     convSS[0], convSS[1],
-                    noteOn ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
-                           : convSS[2],
+                    noteOn ? now_x - floatLERP(0, (now_x - convSS[2]) / 2.0, nowRatio, INT_ISINE) : convSS[2],
                     noteOn ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
                     3, col);
               }
 
               if (scene.is_sounding(lp[j].idx)) {
-                ctr.particle.add_emitter(
+                add_emitter(
                     lp[j].idx,
-                    {noteOn ? nowLineX - floatLERP(0, (nowLineX - convSS[2]) / 2.0, nowRatio, INT_ISINE)
-                            : convSS[2],
-                     noteOn ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
-                     0, 0, col, col_inv});
+                    noteOn ? now_x - floatLERP(0, (now_x - convSS[2]) / 2.0, nowRatio, INT_ISINE) : convSS[2],
+                    noteOn ? newY - floatLERP(0, (newY - convSS[3]) / 2.0, nowRatio, INT_ISINE) : convSS[3],
+                    0, 0, col, col_inv);
               }
 
               double scale = (1.2 * (32 - countl_zero(static_cast<unsigned int>(cW)))) / 8.0;
               drawRing({convSS[0], convSS[1]}, 0, 3 * scale, col);
               drawRing({convSS[2], convSS[3]}, 0, 3 * scale, col);
-              if (convSS[2] < nowLineX) {
+              if (convSS[2] < now_x) {
                 drawRing({convSS[2], convSS[3]}, 4 * scale, 8 * scale, col);
               }
 
@@ -983,13 +1050,13 @@ int main(int argc, char* argv[]) {
             }
           } break;
           case DISPLAY_FFT:
-            if (cX + cW > 0 && cX < ctr.getWidth()) {
+            if (cX + cW > 0 && cX < view.get_length()) {
               int colorID = scene.find_color(i);
               if (notes[i].isOn ||
                   (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration)) {
                 noteOn = true;
               }
-              if (pointInBox(getMousePosition(), (rect){int(cX), int(cY), int(cW), int(cH)}) &&
+              if (pointInBox(roll_mouse, (rect){int(cX), int(cY), int(cW), int(cH)}) &&
                   !ctr.menu.mouseOnMenu()) {
                 updateClickIndex();
               }
@@ -1000,7 +1067,7 @@ int main(int argc, char* argv[]) {
               const auto& col_inv = cSetInv[colorID];
 
               if (scene.is_sounding(i)) {
-                ctr.particle.add_emitter(i, {nowLineX, cY, 0, cH, col, col_inv});
+                add_emitter(i, now_x, cY, 0, cH, col, col_inv);
               }
 
               draw_bar(cX, cY, cW, cH, col);
@@ -1009,6 +1076,7 @@ int main(int argc, char* argv[]) {
         }
       }
     }
+    view.end();
     ctr.gfx.set_light(0);
 
     // render the spectrum after notes
@@ -1020,8 +1088,8 @@ int main(int argc, char* argv[]) {
       const auto& peaks = ctr.fft.get_peaks();
       const auto& parts = ctr.fft.get_parts();
       // scaled so the bars average about the height the old spectrum's did
-      const double max_h = 0.135 * (ctr.getHeight() - ctr.topHeight);
-      const int base = ctr.getHeight();
+      const double max_h = 0.135 * (view_bottom - ctr.topHeight);
+      const int base = view_bottom;
 
       bool foundNote = false;
       for (int bin = 0; bin < ctr.fft.get_bin_count(); ++bin) {
@@ -1051,15 +1119,14 @@ int main(int argc, char* argv[]) {
             clickOnTmp = true;
             clickTmp = part.note;
           }
-          const auto& cSet = hover ? scene.colors_off : scene.colors_on;
           drawRectangle(segment.x, segment.y, segment.width, segment.height,
-                        cSet[scene.find_color(part.note)]);
+                        scene.get_color(part.note, !hover));
         }
 
         // the peak marker takes the color of the bar's top note
         const int peak_y = round(base - peaks[bin] * max_h);
         if (top_note != -1 && top_note < ctr.getNoteCount() && peak_y <= round(base - bar_h) - 3) {
-          drawRectangle(x, peak_y, 1, 2, scene.colors_on[scene.find_color(top_note)]);
+          drawRectangle(x, peak_y, 1, 2, scene.get_color(top_note, true));
         }
       }
     }
@@ -1291,7 +1358,7 @@ int main(int argc, char* argv[]) {
         if (ctr.getFileType() == FILE_MKI) {
           ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                    measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                   nowLineX);
+                   nowLineX, orientation, fall_now);
           break;
         }
         [[fallthrough]];
@@ -1607,6 +1674,26 @@ int main(int argc, char* argv[]) {
           }
           break;
       }
+      switch (orientationMenu.getActiveElement()) {
+        case MENU_INACTIVE:
+          if (!orientationMenu.parentOpen() || orientationMenu.parent->isActive()) {
+            orientationMenu.render = false;
+          }
+          break;
+        default:
+          if (!orientationMenu.render) {
+            break;
+          }
+          switch (orientationMenu.getActiveElement()) {
+            case ORIENTATION_MENU_HORIZONTAL:
+              orientation = ORIENT_HORIZONTAL;
+              break;
+            case ORIENTATION_MENU_FALLING:
+              orientation = ORIENT_FALLING;
+              break;
+          }
+          break;
+      }
       switch (songMenu.getActiveElement()) {
         case MENU_INACTIVE:
           if (!songMenu.parentOpen() || songMenu.parent->isActive()) {
@@ -1650,6 +1737,15 @@ int main(int argc, char* argv[]) {
               }
               else {
                 displayMenu.render = !displayMenu.render;
+              }
+              break;
+            case VIEW_MENU_ORIENTATION:
+              if (viewMenu.childOpen() && orientationMenu.render == false) {
+                viewMenu.hideChildMenu();
+                orientationMenu.render = true;
+              }
+              else {
+                orientationMenu.render = !orientationMenu.render;
               }
               break;
             case VIEW_MENU_SONG_TIME:
@@ -2015,21 +2111,22 @@ int main(int argc, char* argv[]) {
     if (ctr.window.is_button_down(SDL_BUTTON_LEFT)) {
       ctr.image.updatePosition();
 
-      if (pointInBox(getMousePosition(),
-                     {static_cast<int>(nowLineX - 3), ctr.barHeight, 6, ctr.getHeight() - ctr.barHeight}) &&
-          !hoverType.contains(HOVER_DIALOG) && !colorSelect.render && !ctr.menu.mouseOnMenu() &&
-          !ctr.image.movable()) {
+      if (on_now_line() && !hoverType.contains(HOVER_DIALOG) && !colorSelect.render &&
+          !ctr.menu.mouseOnMenu() && !ctr.image.movable()) {
         nowMove = true;
       }
       if (nowMove && nowLine) {
         // provide reset
-        if (isKeyDown(SDL_SCANCODE_LSHIFT)) {
-          nowLineX = ctr.getWidth() / 2.0;
-          nowMove = false;  // disable after rest
+        const bool reset = isKeyDown(SDL_SCANCODE_LSHIFT);
+        if (falling) {
+          const double length = max(3, view.get_length());
+          const double up = view_bottom - getMousePosition().y;
+          fall_now = reset ? default_fall_now : clampValue(up / length, 1 / length, 1 - 1 / length);
         }
         else {
-          nowLineX = clampValue(getMousePosition().x, 1, ctr.getWidth() - 1);
+          nowLineX = reset ? ctr.getWidth() / 2.0 : clampValue(getMousePosition().x, 1, ctr.getWidth() - 1);
         }
+        nowMove = !reset;
       }
     }
     if (ctr.window.is_button_pressed(SDL_BUTTON_RIGHT)) {
@@ -2040,13 +2137,6 @@ int main(int argc, char* argv[]) {
       if (!ctr.menu.mouseOnMenu()) {
         if (!pointInBox(getMousePosition(), (rect){0, 0, ctr.getWidth(), 20})) {
           int rightX = 0, rightY = 0, colorX = 0, colorY = 0;
-
-          if (clickNote != -1) {
-            rightX = round(convertSSX(notes[clickNote].x));
-            rightY = (ctr.getHeight() -
-                      round((ctr.getHeight() - ctr.menuHeight) *
-                            static_cast<double>(notes[clickNote].y - MIN_NOTE_IDX + 3) / (NOTE_RANGE + 3)));
-          }
 
           // find coordinate to draw right click menu
           rightMenu.findMenuLocation(rightX, rightY);
@@ -2074,9 +2164,7 @@ int main(int argc, char* argv[]) {
               rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_COLOR");
               colorSelect.setColor(ctr.bgSheet);
             }
-            else if (pointInBox(getMousePosition(), {static_cast<int>(nowLineX - 3), ctr.barHeight, 6,
-                                                     ctr.getHeight() - ctr.barHeight}) &&
-                     !hoverType.contains(HOVER_DIALOG)) {
+            else if (on_now_line() && !hoverType.contains(HOVER_DIALOG)) {
               hoverType.add(HOVER_LINE);
               selectType = SELECT_LINE;
               rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_LINE_COLOR");
@@ -2086,8 +2174,8 @@ int main(int argc, char* argv[]) {
               bool measureSelected = false;
               for (unsigned int i = 0; i < stream.measureMap.size(); i++) {
                 double measureLineX = convertSSX(stream.measureMap[i].getLocation());
-                if (pointInBox(getMousePosition(), {static_cast<int>(measureLineX - 3), ctr.barHeight, 6,
-                                                    ctr.getHeight() - ctr.barHeight}) &&
+                if (pointInBox(roll_mouse, {static_cast<int>(measureLineX - 3), view.get_top(), 6,
+                                            view.get_breadth() - view.get_top()}) &&
                     !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
                   measureSelected = true;
                   break;
@@ -2140,7 +2228,7 @@ int main(int argc, char* argv[]) {
     SDL_SystemCursor cursor = SDL_SYSTEM_CURSOR_DEFAULT;
     if (nowLine &&
         (nowMove || (hoverType.contains(HOVER_NOW) && !colorSelect.render && !ctr.image.movable()))) {
-      cursor = SDL_SYSTEM_CURSOR_EW_RESIZE;
+      cursor = falling ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
     }
     else if (ctr.menu.on_item() || ctr.dialog.on_control() || on_fullscreen) {
       cursor = SDL_SYSTEM_CURSOR_POINTER;

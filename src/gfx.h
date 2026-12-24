@@ -108,12 +108,22 @@ class gfx_controller {
 
   // copies one column of the current target into a texture as tall as it
   void copy_column(const texture& tex, int x);
+  // copies one row of it into a texture as wide as it, from left to right
+  void copy_row(const texture& tex, int y);
   // draws what is batched and binds a target to read from, until restore_target
   void bind_read(const render_target& target);
   void restore_target() { bind_target(); }
   // copies a target to the window
   // shows the lower left part of the target that fits the window
   void present(const render_target& target, int width, int height);
+
+  // until end_turn, x goes up or down from the corner and y goes left from it
+  void begin_turn(const vec2& corner, bool up) {
+    turned = true;
+    turned_up = up;
+    turn_corner = corner;
+  }
+  void end_turn() { turned = false; }
 
   // shapes drawn while level is above 0 are also kept as light, scaled by it
   void set_light(float level) { light = level; }
@@ -139,6 +149,9 @@ class gfx_controller {
     out[2] = c;
     out[3] = d;
     vertex_count += 4;
+    if (turned) {
+      turn_quad(out);
+    }
     if (light > 0) {
       keep_light(out);
     }
@@ -170,12 +183,17 @@ class gfx_controller {
   void set_blend(const blend_mode& mode);
   void bind_target();
   void keep_light(const vertex* corners);
+  void turn_quad(vertex* corners) const;
 
   vector<vertex> vertices;
   int vertex_count = 0;
 
   vector<vertex> lit_vertices;
   float light = 0;
+
+  bool turned = false;
+  bool turned_up = false;
+  vec2 turn_corner;
 
   const shader_program* default_shader = nullptr;
   const shader_program* shader = nullptr;

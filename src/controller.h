@@ -122,13 +122,14 @@ class controller {
   // the type of file loaded, or none if it can't be read, which leaves the open file in place
   fileType load(string path, bool& nowLine, bool& showFPS, bool& showImage,
 
-            bool& showKey, bool& showTempo, bool& measureLine, bool& measureNumber,
+                bool& showKey, bool& showTempo, bool& measureLine, bool& measureNumber,
 
-            int& colorMode, int& displayMode,
+                int& colorMode, int& displayMode,
 
-            int& songTimeType, int& tonicOffset,
+                int& songTimeType, int& tonicOffset,
 
-            double& note_zoom, double& voronoi_zoom, double& nowLineX);
+                double& note_zoom, double& voronoi_zoom, double& nowLineX, int& orientation,
+                double& fall_now);
   // the old file is kept if this fails
   bool save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
             bool measureLine, bool measureNumber,
@@ -137,7 +138,7 @@ class controller {
 
             int songTimeType, int tonicOffset,
 
-            double note_zoom, double voronoi_zoom, double nowLineX);
+            double note_zoom, double voronoi_zoom, double nowLineX, int orientation, double fall_now);
 
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }
@@ -218,6 +219,7 @@ class controller {
 
   // what is under the now line, for its overlay blend
   texture now_line_under;
+  texture now_row_under;
 
   bool run = false;
 
