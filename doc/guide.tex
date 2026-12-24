@@ -284,7 +284,7 @@ A set of shortcuts (mostly) conforming to conventional norms are defined via the
   \mi{Tab}   					 														          & Open Preferences \\
   \mi{Ctrl-}$n, n \in [1,10]$   														& Enable $n^\text{th}$ Display Mode (\mi{0} for the tenth)\\
   \mi{Alt-}$n, n \in [1,6]$   														& Open $n^\text{th}$ Menu\\
-  $n, n \in [1,10]$   														          & Select $n^\text{th}$ Item of the Open Menu (\mi{0} for the tenth)\\
+  \mi{1}-\mi{9}, \mi{0}, \mi{-}, \mi{=}, \mi{Q}, \mi{W}, \ldots & Select Item of the Open Menu (in keyboard order)\\
   \mi{Home}   					 														      & Jump to Start \\
   \mi{End}   					 														        & Jump to End \\
   \mi{Scr.Wheel}       			 										  				& Zoom \\
@@ -308,7 +308,8 @@ On a touchpad, pinching zooms similar to the scroll wheel.
 Image zoom only applies while a background image is loaded and shown.
 The display modes are numbered in the order of the \mi{View} $\rightarrow$ \mi{Display Mode:} menu
 (Bar, Line, Pulse, Ball, FFT, Voronoi, Loop, Orbit, Tonnetz, Strings).
-Menus are numbered from the left, and menu items show the number that selects them; \mi{Alt} can stay held.
+Menus are numbered from the left, and menu items show the key that selects them; \mi{Alt} can stay held.
+While a menu is open, \mi{vim}-like shortcuts are off.
 
 \newpage
 
@@ -453,7 +454,8 @@ Spatial distance is encoded in a Voronoi-based diagram, calculated in real-time 
 origin of a Voronoi cell, colored after its note, and marked with a smooth dot sized by the note's duration. Every note
 within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
 Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
-shown, and zooming far out remains smooth. Measure lines and numbers are black on light cells and white on dark ones.
+shown, and zooming far out remains smooth. Measure lines are black on light cells and white on dark ones. Each number has
+the one of these colors that stands out from most of what is under it, and the cell it is mostly on reaches behind it.
 Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
 display modes, and slower by default.
 This is an \textsc{Other} display mode.
@@ -473,8 +475,9 @@ This is a \textsc{Line-based} display mode.
 \rcgnc{0.74}{image/orbit.png}
 
 Each measure is one clockwise turn of a circle, starting from the top. Low keys are near the center, and high keys near the
-edge. Notes are arcs drawn by a hand at the current time, and fade over the next three turns, so patterns that repeat every
-measure stay in place. Spokes mark the beats, and rings mark the octaves. The number in the center is the current measure.
+edge. Notes are arcs drawn by a hand at the current time, which are thicker while they sound. They fade over the next three
+turns, so patterns that repeat every measure stay in place. Spokes mark the beats, and rings mark the octaves.
+The number in the center is the current measure.
 
 Smaller circles on either side show the measures before and after it, and fade to the next ones at each barline. Their
 number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Spokes and rings are hidden along with
