@@ -118,3 +118,87 @@ vector<colorRGB> make_color_loop(int n, const vector<colorRGB>& around, bool on_
   }
   return colors;
 }
+
+vector<colorRGB> join_colors(int n, const vector<colorRGB>& colors, bool on_dark) {
+  constexpr double least_chroma = 0.03;
+  // nearer to colors that suit the background
+  const color_lch usual(on_dark ? 0.76 : 0.6, 0.125, 280);
+  vector<color_lch> stops;
+  for (const colorRGB& col : colors) {
+    color_lch stop(col);
+    if (stop.c < least_chroma) {
+      stop.h = stops.empty() ? usual.h : stops.back().h;
+    }
+    else {
+      stop.c = std::lerp(stop.c, usual.c, 0.5);
+    }
+    stop.l = std::lerp(stop.l, usual.l, 0.4);
+    stops.push_back(stop);
+  }
+  if (stops.empty()) {
+    stops.push_back(usual);
+  }
+  const double first_hue = stops.front().h;
+  for (color_lch& stop : stops) {
+    stop.h = std::fmod(stop.h, 360) + (stop.h < 0 ? 360 : 0);
+  }
+  std::ranges::sort(stops, {}, &color_lch::h);
+
+  // hues start after the widest gap between them
+  int start = 0;
+  double widest = 0;
+  const int count = stops.size();
+  for (int i = 0; i < count; i++) {
+    const double gap = stops[i].h - (i == 0 ? stops.back().h - 360 : stops[i - 1].h);
+    if (gap > widest) {
+      widest = gap;
+      start = i;
+    }
+  }
+  std::rotate(stops.begin(), stops.begin() + start, stops.end());
+  for (int i = 1; i < count; i++) {
+    stops[i].h += stops[i].h < stops[i - 1].h ? 360 : 0;
+  }
+
+  constexpr double least_range = 110;
+  const double range = stops.back().h - stops.front().h;
+  const bool goes_around = range > least_range;
+  constexpr double shade = 0.07;
+  if (goes_around) {
+    stops.push_back(stops.front());
+    stops.back().h += 360;
+  }
+  else {
+    // similar hues reach a little further, and the way back passes them in darker shades
+    const double reach = count == 1 ? 60 : (least_range - range) / 5;
+    stops.insert(stops.begin(), stops.front());
+    stops.push_back(stops.back());
+    stops.front().h -= reach;
+    stops.back().h += reach;
+  }
+  const double from = stops.front().h;
+  const double length = stops.back().h - from;
+  const auto find_color = [&](double hue) {
+    const auto next = std::ranges::upper_bound(stops, hue, {}, &color_lch::h);
+    const auto& b = next == stops.end() ? stops.back() : *next;
+    const auto& a = next == stops.begin() ? stops.front() : *(next - 1);
+    const double ratio = b.h > a.h ? std::clamp((hue - a.h) / (b.h - a.h), 0.0, 1.0) : 0;
+    return color_lch(std::lerp(a.l, b.l, ratio), std::lerp(a.c, b.c, ratio), hue);
+  };
+  double first = std::fmod(first_hue - from, 360);
+  first += first < 0 ? 360 : 0;
+
+  vector<colorRGB> result;
+  for (int i = 0; i < n; i++) {
+    const double turn = static_cast<double>(i) / n;
+    if (goes_around) {
+      result.push_back(find_color(from + std::fmod(first + 360 * turn, 360)).get_rgb());
+      continue;
+    }
+    const double angle = std::acos(std::clamp(1 - 2 * first / length, -1.0, 1.0)) + 2 * M_PI * turn;
+    color_lch col = find_color(from + length * (1 - std::cos(angle)) / 2);
+    col.l += shade * std::sin(angle);
+    result.push_back(col.get_rgb());
+  }
+  return result;
+}

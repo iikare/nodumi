@@ -245,11 +245,21 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
 
   // neighbors in fifths look alike
   const bool on_dark = get_brightness(ctr.bgColor) < 0.5;
-  const vector<colorRGB> loop = make_color_loop(TONIC_COUNT, ctr.setTrackOn, on_dark);
+  const bool by_part = scene.color_mode == COLOR_PART;
+  const vector<colorRGB> loop_on =
+      by_part ? join_colors(TONIC_COUNT, scene.colors_on, on_dark) : scene.colors_on;
+  const vector<colorRGB> loop_off =
+      by_part ? join_colors(TONIC_COUNT, scene.colors_off, on_dark) : scene.colors_off;
   array<colorRGB, TONIC_COUNT> colors;
   for (int pitch = 0; pitch < TONIC_COUNT; pitch++) {
-    colors[pitch] = scene.color_mode == COLOR_TONIC ? scene.colors_on[scene.find_tonic(pitch)]
-                                                    : loop[wrap_pitch(7 * pitch)];
+    int place = wrap_pitch(7 * pitch);
+    if (scene.color_mode == COLOR_TONIC) {
+      place = scene.find_tonic(pitch);
+    }
+    else if (scene.color_mode == COLOR_VELOCITY) {
+      place = loudest[pitch] == -1 ? loop_off.size() / 2 : scene.find_color(loudest[pitch]);
+    }
+    colors[pitch] = colorLERP(loop_off[place], loop_on[place], smooth_step(2.5 * levels[pitch]));
   }
 
   constexpr double camera_rate = 2.2;
