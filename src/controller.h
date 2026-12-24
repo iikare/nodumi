@@ -15,6 +15,7 @@
 #include "data.h"
 #include "dialog.h"
 #include "fft.h"
+#include "file_info.h"
 #include "font.h"
 #include "gfx.h"
 #include "glow.h"
@@ -155,6 +156,8 @@ class controller {
   fileType getFileType() const;
   string getFilePath() const;
   string getFileFullPath() const;
+  // bytes of midi data in the file
+  size_t get_midi_size() const { return midiData.size(); }
   double getRunTime() const { return runTime; }
   double getPauseTime() const { return pauseTime; }
   int getRandRange(int a, int b);
@@ -217,6 +220,7 @@ class controller {
   orbit_mode orbit;
   tonnetz_mode tonnetz;
   overview_strip overview;
+  file_info info;
 
   // the notes alone, for effects that need their outline
   render_target note_layer;
@@ -272,8 +276,8 @@ class controller {
   static constexpr int prefWidth = 500;
   static constexpr int prefHeight = 282;
 
-  static constexpr int fileWidth = 500;
-  static constexpr int fileHeight = 254;
+  static constexpr int fileWidth = 660;
+  static constexpr int fileHeight = 400;
 
   static constexpr int infoWidth = 500;
   static constexpr int infoHeight = 254;

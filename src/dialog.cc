@@ -132,7 +132,8 @@ void dialogController::render() {
     renderPreference();
   }
   if (get_status(DIALOG::FILE)) {
-    renderFile();
+    ctr.info.render({(ctr.getWidth() - ctr.fileWidth) / 2, (ctr.getHeight() - ctr.fileHeight) / 2,
+                     ctr.fileWidth, ctr.fileHeight});
   }
   if (get_status(DIALOG::INFO)) {
     renderInfo();
@@ -277,72 +278,6 @@ void dialogController::renderPreference() {
     }
     i.render(x_sum, y_sum);
     y_sum += i.get_height();
-  }
-}
-
-void dialogController::renderFile() {
-  const int fileSideMargin = ctr.getWidth() - ctr.fileWidth;
-  const int fileTopMargin = ctr.getHeight() - ctr.fileHeight;
-  drawRectangle(fileSideMargin / 2.0f, fileTopMargin / 2.0f, ctr.fileWidth, ctr.fileHeight, ctr.bgMenu);
-
-  int begin_x = fileSideMargin / 2.0f + 12;
-  int begin_y = fileTopMargin / 2.0f + 12;
-  string file_label_str = ctr.text.getString("FILE_INFO_LABEL");
-  const int file_label_fsize = 25;
-  vec2 file_label_size = measureTextEx(file_label_str, file_label_fsize);
-  drawTextEx(file_label_str, begin_x, begin_y, ctr.bgDark, 255, file_label_fsize);
-
-  vector<string> file_labels = {
-      "FILE_TYPE",
-      "FILE_NOTE_COUNT",
-      "FILE_MEASURE_COUNT",
-      "FILE_TRACK_COUNT",
-  };
-
-  vector<pair<string, string>> file_infos;
-  for (const auto& i : file_labels) {
-    string i_res = "";
-    if (i == "FILE_TYPE") {
-      if (ctr.getLiveState()) {
-        i_res = "N/A (live)";
-      }
-      else {
-        fileType ft = ctr.getFileType();
-        switch (ft) {
-          case FILE_MIDI:
-            i_res = "MIDI";
-            break;
-          case FILE_MKI:
-            i_res = "MKI";
-            break;
-          default:
-            break;
-        }
-      }
-    }
-    else if (i == "FILE_NOTE_COUNT") {
-      i_res = to_string(ctr.getNoteCount());
-    }
-    else if (i == "FILE_MEASURE_COUNT") {
-      i_res = to_string(ctr.getMeasureCount());
-    }
-    else if (i == "FILE_TRACK_COUNT") {
-      i_res = to_string(ctr.getTrackCount());
-    }
-    file_infos.push_back(make_pair(ctr.text.getString(i), i_res));
-  }
-
-  begin_y += file_label_size.y + 4;
-
-  for (const auto& i : file_infos) {
-    vec2 if_size = measureTextEx(i.first, itemFontSize);
-    drawTextEx(i.first, begin_x, begin_y, ctr.bgDark, 255, itemFontSize);
-
-    vec2 is_size = measureTextEx(i.second, itemFontSize);
-    int begin_s_x = ctr.getWidth() / 2.0f - 4 - is_size.x;
-    drawTextEx(i.second, begin_s_x, begin_y, ctr.bgDark, 255, itemFontSize);
-
-    begin_y += max(if_size.y, is_size.y) + 4;
   }
 }
 

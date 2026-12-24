@@ -572,6 +572,7 @@ void controller::reset_views() {
   orbit.reset();
   tonnetz.reset();
   overview.reset();
+  info.reset();
 }
 
 void controller::update_video() {

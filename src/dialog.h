@@ -68,7 +68,6 @@ class dialogController {
   vector<bool> dialog_status = {};
 
   void renderPreference();
-  void renderFile();
   void renderInfo();
 
   int getItemX(int pos) const;

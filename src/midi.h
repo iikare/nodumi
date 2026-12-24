@@ -98,6 +98,8 @@ class midi {
   double getLastTime() const { return lastTime; }
   int getTPQ() const { return tpq; }
   int getTempo(double offset) const;
+  // slowest and fastest, without rare ones in recordings
+  pair<int, int> find_tempo_range() const;
   vector<trackController>& getTracks() { return tracks; }
   const set<pair<int, int>, tickCmp>& getTickSet() const { return tickSet; }
 

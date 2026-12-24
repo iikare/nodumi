@@ -40,6 +40,37 @@ int midi::getTempo(double offset) const {
   return tempo;
 }
 
+pair<int, int> midi::find_tempo_range() const {
+  // tempos found for a recording can be far off for a moment
+  const double rare = marks.empty() ? 0 : 0.02;
+  vector<pair<int, double>> lengths;
+  double total = 0;
+  for (size_t i = 0; i < tempoMap.size(); ++i) {
+    const auto& [start, tempo] = tempoMap[i];
+    const double end = i + 1 < tempoMap.size() ? tempoMap[i + 1].first : getLastTime();
+    if (end > start) {
+      lengths.push_back({tempo, end - start});
+      total += end - start;
+    }
+  }
+  std::ranges::sort(lengths);
+
+  pair<int, int> range = {getTempo(0), getTempo(0)};
+  double below = 0;
+  bool found = false;
+  for (const auto& [tempo, length] : lengths) {
+    if (!found && below + length > rare * total) {
+      range.first = tempo;
+      found = true;
+    }
+    if (below < (1 - rare) * total) {
+      range.second = tempo;
+    }
+    below += length;
+  }
+  return range;
+}
+
 void midi::buildLineMap(double from) {
   while (!lines.empty() && lines.back().x_l >= from) {
     lines.pop_back();

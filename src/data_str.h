@@ -128,6 +128,18 @@
                         {"FILE_NOTE_COUNT",                     "Note Count"}, \
                         {"FILE_MEASURE_COUNT",                  "Measure Count"}, \
                         {"FILE_TRACK_COUNT",                    "Track Count"}, \
+                        {"FILE_SIZE",                           "Size"}, \
+                        {"FILE_LENGTH",                         "Length"}, \
+                        {"FILE_TIME_SIGNATURE",                 "Time Signature"}, \
+                        {"FILE_KEY_SIGNATURE",                  "Key Signature"}, \
+                        {"FILE_TEMPO",                          "Tempo"}, \
+                        {"FILE_PITCH_RANGE",                    "Pitch Range"}, \
+                        {"FILE_VELOCITY",                       "Velocity"}, \
+                        {"FILE_NOTE_LENGTH",                    "Note Length"}, \
+                        {"FILE_DENSITY",                        "Notes per Second"}, \
+                        {"FILE_POLYPHONY",                      "Polyphony"}, \
+                        {"FILE_RESOLUTION",                     "Resolution"}, \
+                        {"FILE_PITCHES",                        "Pitches"}, \
                         {"",                                    ""}, \
                       }
 // clang-format on
