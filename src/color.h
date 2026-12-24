@@ -83,3 +83,16 @@ class colorLAB {
   double a;
   double b;
 };
+
+// a color of even steps for the eye, in OKLCH
+struct color_lch {
+  color_lch(double lightness, double chroma, double hue) : l(lightness), c(chroma), h(hue) {}
+  color_lch(const colorRGB& col);
+
+  // loses chroma until it can be displayed
+  colorRGB get_rgb() const;
+
+  double l;  // from 0 to 1
+  double c;
+  double h;  // in degrees
+};

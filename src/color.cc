@@ -314,3 +314,46 @@ ostream& operator<<(ostream& out, const colorLAB& color) {
   out << "{" << color.l << ", " << color.a << ", " << color.b << "} (LAB)";
   return out;
 }
+
+color_lch::color_lch(const colorRGB& col) {
+  const auto to_linear = [](double value) {
+    value /= 255;
+    return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4);
+  };
+  const double red = to_linear(col.r);
+  const double green = to_linear(col.g);
+  const double blue = to_linear(col.b);
+  const double cone_l = cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+  const double cone_m = cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+  const double cone_s = cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+  const double a = 1.9779984951 * cone_l - 2.4285922050 * cone_m + 0.4505937099 * cone_s;
+  const double b = 0.0259040371 * cone_l + 0.7827717662 * cone_m - 0.8086757660 * cone_s;
+  l = 0.2104542553 * cone_l + 0.7936177850 * cone_m - 0.0040720468 * cone_s;
+  c = hypot(a, b);
+  h = atan2(b, a) * 180 / M_PI;
+}
+
+colorRGB color_lch::get_rgb() const {
+  const auto from_linear = [](double value) {
+    value = std::clamp(value, 0.0, 1.0);
+    return 255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * pow(value, 1 / 2.4) - 0.055);
+  };
+  constexpr int max_tries = 60;
+  constexpr double tolerance = 1e-3;
+  const auto is_shown = [](double value) { return value > -tolerance && value < 1 + tolerance; };
+  double chroma = c;
+  for (int i = 0;; i++) {
+    const double a = chroma * cos(h * M_PI / 180);
+    const double b = chroma * sin(h * M_PI / 180);
+    const double cone_l = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3);
+    const double cone_m = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3);
+    const double cone_s = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3);
+    const double red = 4.0767416621 * cone_l - 3.3077115913 * cone_m + 0.2309699292 * cone_s;
+    const double green = -1.2684380046 * cone_l + 2.6097574011 * cone_m - 0.3413193965 * cone_s;
+    const double blue = -0.0041960863 * cone_l - 0.7034186147 * cone_m + 1.7076147010 * cone_s;
+    if (i >= max_tries || (is_shown(red) && is_shown(green) && is_shown(blue))) {
+      return {from_linear(red), from_linear(green), from_linear(blue)};
+    }
+    chroma *= 0.95;
+  }
+}

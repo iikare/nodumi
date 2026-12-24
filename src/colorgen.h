@@ -16,3 +16,6 @@ void getColorScheme(int n, vector<colorRGB>& colorVecA, vector<colorRGB>& colorV
 
 // gives each track the color of its rank, where order lists tracks by rank
 void order_colors(vector<colorRGB>& colors, const vector<pair<int, double>>& order);
+
+// n colors in a loop around the hues of some others, each close to the next
+vector<colorRGB> make_color_loop(int n, const vector<colorRGB>& around, bool on_dark);
