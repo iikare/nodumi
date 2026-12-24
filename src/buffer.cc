@@ -1,53 +1,88 @@
 #include "buffer.h"
 
+#include <algorithm>
 #include <cctype>
 #include <limits>
+#include <string_view>
 
 #include "build_target.h"
 #include "log.h"
 #include "misc.h"
 #include "wrap.h"
 
-ACTION bufferController::process() {
-  ACTION result = ACTION::NONE;
-  if (isKeyPressed(SDL_SCANCODE_RETURN)) {
-    result = pending_action(true);
-    if (result != ACTION::NONE) {
-      return result;
-    }
-  }
-  else {
-    int key = ctr.window.next_char();
-    if (isKeyPressed(SDL_SCANCODE_BACKSPACE) && !empty()) {
-      buf.pop_back();
-    }
-    while (key) {
-      // logQ("f",static_cast<char>(key));
-      const bool digit = key >= '0' && key <= '9';
-      if (digit && ctr.menu.takes_digits()) {
-        key = ctr.window.next_char();
-        continue;
-      }
-      if (digit && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
-        ctr.dialog.show_page(key - '0');
-      }
-      else if (key != ' ' || entry_in_progress()) {
-        if (isKeyPressed(SDL_SCANCODE_BACKSPACE) && !empty()) {
-          buf.pop_back();
-        }
-        else {
-          buf.push_back(key);
+using std::string_view;
 
-          result = pending_action();
-          if (result != ACTION::NONE) {
-            break;
-          }
-        }
+namespace {
+
+// confirmed with Enter; :d, :rw, and :rh also take a number
+constexpr string_view commands[] = {":q", ":qi", ":qa", ":o",   ":oi",  ":r", ":p",  ":s",
+                                    ":f", ":n",  ":l",  ":ifw", ":ifh", ":d", ":rw", ":rh"};
+
+}  // namespace
+
+ACTION bufferController::process() {
+  if (isKeyPressed(SDL_SCANCODE_RETURN)) {
+    return pending_action(true);
+  }
+  for (int i = ctr.window.count_key_presses(SDL_SCANCODE_BACKSPACE); i > 0 && !empty(); --i) {
+    buf.pop_back();
+  }
+  while (const int key = ctr.window.next_char()) {
+    const bool digit = key >= '0' && key <= '9';
+    if (digit && ctr.menu.takes_digits()) {
+      continue;
+    }
+    if (digit && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
+      ctr.dialog.show_page(key - '0');
+      continue;
+    }
+    if (add(key)) {
+      const ACTION result = pending_action();
+      if (result != ACTION::NONE) {
+        return result;
       }
-      key = ctr.window.next_char();
     }
   }
-  return result;
+  return ACTION::NONE;
+}
+
+bool bufferController::add(int key) {
+  if (key > '~') {
+    return false;
+  }
+  const char typed = key;
+  if (!is_start(read() + typed)) {
+    // a new input replaces an unfinished count, but not a command or color
+    if (takes_digits() || !is_start(string(1, typed))) {
+      return false;
+    }
+    clear();
+  }
+  buf.push_back(typed);
+  return true;
+}
+
+bool bufferController::is_start(const string& text) const {
+  const auto ends_in_number = [&](size_t start) {
+    return text.size() == start || (text[start] != '0' && all_num(text.substr(start)));
+  };
+  if (text[0] == '#') {
+    constexpr unsigned int color_size = 7;
+    return text.size() <= color_size && all_hex(text.substr(1));
+  }
+  if (text[0] == ':') {
+    if (std::ranges::any_of(commands, [&](string_view command) { return command.starts_with(text); })) {
+      return true;
+    }
+    constexpr unsigned int max_mode_size = 4;
+    return (text.starts_with(":d") && text.size() <= max_mode_size && ends_in_number(2)) ||
+           ((text.starts_with(":rw") || text.starts_with(":rh")) && ends_in_number(3));
+  }
+  if (any_of(text, "g", "gg", "0", "G", "$", "w", "b", "f")) {
+    return true;
+  }
+  const size_t count_size = text.size() - (any_of(text.back(), 'G', 'w', 'b') ? 1 : 0);
+  return text[0] != '0' && all_num(text.substr(0, count_size));
 }
 
 ACTION bufferController::pending_action(bool apply_enter) {

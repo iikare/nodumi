@@ -27,6 +27,10 @@ class bufferController {
 
  private:
   ACTION pending_action(bool apply_enter = false);
+  // returns whether the character was kept
+  bool add(int key);
+  // whether some input begins with this text
+  bool is_start(const string& text) const;
   void set_pending(int val) { p_val = val; }
 
   bool all_num(const string& ref_str) const;

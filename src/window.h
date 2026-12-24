@@ -65,6 +65,8 @@ class window_controller {
   // pressed only in the frame the key went down, without repeats
   bool is_key_pressed(SDL_Scancode key) const { return keys_pressed[key]; }
   bool is_key_down(SDL_Scancode key) const { return keys_down[key]; }
+  // presses since the last frame, with the repeats of a held key
+  int count_key_presses(SDL_Scancode key) const { return key_presses[key]; }
   // next typed character, 0 if none are left
   int next_char();
 
@@ -122,6 +124,7 @@ class window_controller {
 
   bool keys_pressed[SDL_SCANCODE_COUNT] = {};
   bool keys_down[SDL_SCANCODE_COUNT] = {};
+  int key_presses[SDL_SCANCODE_COUNT] = {};
   vector<int> chars;
   unsigned int next_char_idx = 0;
 
