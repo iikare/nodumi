@@ -42,6 +42,10 @@ double roll_view::get_row_size() const {
   return (bottom - menu_height) / static_cast<double>(NOTE_RANGE);
 }
 
+double roll_view::get_step() const { return is_upright() ? get_slot_width(width) : get_side_step(); }
+
+double roll_view::get_side_step() const { return (bottom - top) / static_cast<double>(NOTE_RANGE + 4); }
+
 double roll_view::find_line(int key) const {
   return is_upright() ? find_row(key) + get_slot_width(width) / 2 : find_row(key);
 }

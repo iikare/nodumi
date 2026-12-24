@@ -20,6 +20,9 @@ class roll_view {
   // near edge and thickness of the bars of a key
   double find_row(int key) const;
   double get_row_size() const;
+  // distance between neighboring keys, and what it is when notes move sideways
+  double get_step() const;
+  double get_side_step() const;
   // center of the lines and dots of a key
   double find_line(int key) const;
 

@@ -54,3 +54,26 @@ void draw_key_name(const string& name, const vec2& center, int size, const color
   drawSymbol(symbol, symbol_size, x + letter.width + gap - accidental.offset_x,
              symbol_top - accidental.offset_y, col, alpha);
 }
+
+bool is_near_line(const point& at, const vec2& from, const vec2& to, bool curved) {
+  constexpr double reach = 4;
+  if (at.x < from.x - reach || at.x > to.x + reach) {
+    return false;
+  }
+  const double span_x = std::max(1.0f, to.x - from.x);
+  const double span_y = to.y - from.y;
+  const auto find_y = [&](double ratio) {
+    ratio = std::clamp(ratio, 0.0, 1.0);
+    if (curved) {
+      ratio = ratio < 0.5 ? 4 * std::pow(ratio, 3) : 1 - std::pow(2 - 2 * ratio, 3) / 2;
+    }
+    return from.y + span_y * ratio;
+  };
+  // a steep line passes many rows between two columns
+  const double before = find_y((at.x - 1 - from.x) / span_x);
+  const double after = find_y((at.x + 1 - from.x) / span_x);
+  const double slope = (after - before) / 2;
+  const double y = find_y((at.x - from.x) / span_x);
+  return std::abs(at.y - y) <= reach * std::sqrt(1 + slope * slope) &&
+         at.y >= std::min(from.y, to.y) - reach && at.y <= std::max(from.y, to.y) + reach;
+}
