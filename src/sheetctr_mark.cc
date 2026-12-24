@@ -7,38 +7,47 @@
 #include "sheetctr.h"
 #include "wrap.h"
 
-void sheetController::add_obstacle(float x0, float x1, float top, float bottom) {
+void sheetController::add_obstacle(float x0, float x1, float top, float bottom, bool octave_line) {
   // only what rises above the treble stave can meet a measure number
   if (top < ctr.menuHeight + ctr.barMargin) {
-    label_obstacles.push_back({x0, x1, top, bottom});
+    label_obstacles.push_back({x0, x1, top, bottom, octave_line});
   }
 }
 
 float sheetController::find_label_y(float x, float width, float ink_top, float ink_bottom, float y) const {
   // at its default height a label may sit under floating ties, but once displaced it goes over the whole
-  // column, so it never ends up wedged between ties and notes
+  // column, so it never ends up wedged between ties and notes; only octave lines with room under them stay
+  // above it
   const auto in_column = [&](const label_obstacle& ob) {
     return ob.x1 >= x - label_pad && ob.x0 <= x + width + label_pad;
   };
-  float column_top = std::numeric_limits<float>::max();
-  bool clear = true;
+  const auto is_clear = [&](float at) {
+    return std::ranges::none_of(label_obstacles, [&](const label_obstacle& ob) {
+      return in_column(ob) && ob.bottom > at + ink_top - label_pad && ob.top < at + ink_bottom + label_pad;
+    });
+  };
+  if (is_clear(y)) {
+    return y;
+  }
+
+  float under = y;
+  float over = y;
   for (const auto& ob : label_obstacles) {
     if (in_column(ob)) {
-      column_top = std::min(column_top, ob.top);
-      clear &= ob.bottom <= y + ink_top - label_pad;
+      const float on_top = ob.top - ink_bottom - label_pad;
+      over = std::min(over, on_top);
+      under = ob.octave_line ? under : std::min(under, on_top);
     }
   }
-  const float over = clear ? y : std::min(y, column_top - ink_bottom - label_pad);
-  if (over >= ctr.menuHeight) {
-    return over;
+  for (const float at : {under, over}) {
+    if (at >= ctr.menuHeight && is_clear(at)) {
+      return at;
+    }
   }
 
   // with no room over it, the lowest gap it fits in
   for (float gap = y; gap >= ctr.menuHeight; --gap) {
-    const auto hits = [&](const label_obstacle& ob) {
-      return in_column(ob) && ob.bottom > gap + ink_top - label_pad && ob.top < gap + ink_bottom + label_pad;
-    };
-    if (std::ranges::none_of(label_obstacles, hits)) {
+    if (is_clear(gap)) {
       return gap;
     }
   }

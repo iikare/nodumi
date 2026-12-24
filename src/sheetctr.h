@@ -84,6 +84,7 @@ class sheetController {
     float x1;
     float top;
     float bottom;
+    bool octave_line;
   };
 
   struct measure_label {
@@ -314,7 +315,7 @@ class sheetController {
   float find_content_width(const sheetMeasure& dm, float scale);
 
   void draw_measure(const sheetMeasure& dm, int measure_x, int measure_end);
-  void add_obstacle(float x0, float x1, float top, float bottom);
+  void add_obstacle(float x0, float x1, float top, float bottom, bool octave_line = false);
   float find_label_y(float x, float width, float ink_top, float ink_bottom, float y) const;
   void place_measure_labels();
   void draw_rest(int type, int stave, float x, int shift = 0);

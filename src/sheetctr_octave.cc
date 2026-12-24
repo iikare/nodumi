@@ -276,6 +276,10 @@ void sheetController::draw_octave_line(const octave_span& span) {
   }
 
   if (treble) {
-    add_obstacle(span.x0, x1, y - half, y + (hooked ? hook : 1));
+    add_obstacle(span.x0, span.x0 + text_w, y - half, y + half, true);
+    add_obstacle(span.x0 + text_w, x1, y, y + 1, true);
+    if (hooked) {
+      add_obstacle(x1, x1 + 1, y, y + hook, true);
+    }
   }
 }
