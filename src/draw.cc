@@ -1,5 +1,6 @@
 #include "draw.h"
 
+#include <algorithm>
 #include <cmath>
 
 // valid label format:
@@ -31,19 +32,25 @@ void drawNoteLabel(string label, int x, int y, int size, int sym_size, const col
 
 void draw_key_name(const string& name, const vec2& center, int size, const colorRGB& col,
                    unsigned char alpha) {
-  const string letter = name.substr(0, 1);
-  const vec2 extent = measureTextEx(letter, size);
-  const bool has_accidental = name.size() > 1;
-  const float accidental_width = has_accidental ? 0.36f * size : 0;
-  const int x = std::lround(center.x - (extent.x + accidental_width) / 2);
-  const int y = std::lround(center.y - extent.y / 2);
-  drawTextEx(letter, x, y, col, alpha, size);
-  if (has_accidental) {
-    // sized and placed as in drawNoteLabel
-    constexpr float symbol_scale = 5.3f;
-    const bool is_flat = name[1] == 'b';
-    const float up = (is_flat ? 2.07f : 2.21f) * size;
-    drawSymbol(is_flat ? SYM_ACC_FLAT : SYM_ACC_SHARP, std::lround(symbol_scale * size),
-               x + extent.x + 0.04f * size, y - up, col, alpha);
+  // centered by what is drawn of the glyphs rather than by their lines
+  const glyph letter = ctr.getFont(DEFAULT_FONT, size).get_glyph(name[0]);
+  const int top = std::lround(center.y - letter.height / 2.0);
+  if (name.size() < 2) {
+    drawTextEx(name, std::lround(center.x - letter.width / 2.0) - letter.offset_x, top - letter.offset_y, col,
+               alpha, size);
+    return;
   }
+
+  constexpr float symbol_scale = 4.6f;
+  const bool is_flat = name[1] == 'b';
+  const int symbol = is_flat ? SYM_ACC_FLAT : SYM_ACC_SHARP;
+  const int symbol_size = std::lround(symbol_scale * size);
+  const glyph accidental = ctr.getFont(GLYPH_FONT, symbol_size).get_glyph(symbol);
+  const int gap = std::max(1L, std::lround(0.07 * size));
+  const int x = std::lround(center.x - (letter.width + gap + accidental.width) / 2.0);
+  drawTextEx(name.substr(0, 1), x - letter.offset_x, top - letter.offset_y, col, alpha, size);
+  // sharps are centered on the letter, and flats stand on its baseline
+  const int symbol_top = top + (letter.height - accidental.height) / (is_flat ? 1 : 2);
+  drawSymbol(symbol, symbol_size, x + letter.width + gap - accidental.offset_x,
+             symbol_top - accidental.offset_y, col, alpha);
 }
