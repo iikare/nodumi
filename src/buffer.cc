@@ -21,6 +21,9 @@ constexpr string_view commands[] = {":q", ":qi", ":qa", ":o",   ":oi",  ":r", ":
 }  // namespace
 
 ACTION bufferController::process() {
+  if (ctr.menu.takes_keys()) {
+    return ACTION::NONE;
+  }
   if (isKeyPressed(SDL_SCANCODE_RETURN)) {
     return pending_action(true);
   }
@@ -29,9 +32,6 @@ ACTION bufferController::process() {
   }
   while (const int key = ctr.window.next_char()) {
     const bool digit = key >= '0' && key <= '9';
-    if (digit && ctr.menu.takes_digits()) {
-      continue;
-    }
     if (digit && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
       ctr.dialog.show_page(key - '0');
       continue;

@@ -21,10 +21,10 @@ class menuController {
   void render();
   void hide();
 
-  // number keys pick an item of the open menu, and with alt open a menu first
+  // keys pick an item of the open menu, and with alt numbers open a menu first
   bool process_keys();
-  // whether typed digits belong to a menu
-  bool takes_digits() const;
+  // whether typed characters belong to a menu
+  bool takes_keys() const;
   // makes a picked item the active one of all menus, as if clicked
   bool apply_pick();
   // closes the menus unless the picked item opened one

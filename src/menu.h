@@ -1,5 +1,8 @@
 #pragma once
 
+#include <SDL3/SDL_scancode.h>
+
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -87,7 +90,22 @@ class menu {
 
   void draw();
 
-  static constexpr int key_count = 10;  // number keys that pick an item, 1 to 9, then 0
+  // keys that pick an item, in the order of the keyboard
+  static constexpr SDL_Scancode item_keys[] = {
+      SDL_SCANCODE_1,    SDL_SCANCODE_2,         SDL_SCANCODE_3,           SDL_SCANCODE_4,
+      SDL_SCANCODE_5,    SDL_SCANCODE_6,         SDL_SCANCODE_7,           SDL_SCANCODE_8,
+      SDL_SCANCODE_9,    SDL_SCANCODE_0,         SDL_SCANCODE_MINUS,       SDL_SCANCODE_EQUALS,
+      SDL_SCANCODE_Q,    SDL_SCANCODE_W,         SDL_SCANCODE_E,           SDL_SCANCODE_R,
+      SDL_SCANCODE_T,    SDL_SCANCODE_Y,         SDL_SCANCODE_U,           SDL_SCANCODE_I,
+      SDL_SCANCODE_O,    SDL_SCANCODE_P,         SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET,
+      SDL_SCANCODE_A,    SDL_SCANCODE_S,         SDL_SCANCODE_D,           SDL_SCANCODE_F,
+      SDL_SCANCODE_G,    SDL_SCANCODE_H,         SDL_SCANCODE_J,           SDL_SCANCODE_K,
+      SDL_SCANCODE_L,    SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE,  SDL_SCANCODE_Z,
+      SDL_SCANCODE_X,    SDL_SCANCODE_C,         SDL_SCANCODE_V,           SDL_SCANCODE_B,
+      SDL_SCANCODE_N,    SDL_SCANCODE_M,         SDL_SCANCODE_COMMA,       SDL_SCANCODE_PERIOD,
+      SDL_SCANCODE_SLASH};
+  static constexpr int key_count = std::size(item_keys);
+  static constexpr int digit_count = 10;
 
   bool render;
 
@@ -118,7 +136,7 @@ class menu {
 
   void setRingColor();
   // the key that picks an item
-  void draw_number(int idx) const;
+  void draw_key(int idx) const;
 
   static constexpr float circleRatio = 0.425;
   static constexpr float circleWidth = 0.075;

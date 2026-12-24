@@ -36,12 +36,12 @@ menu* menuController::find_open() const {
   return nullptr;
 }
 
-bool menuController::takes_digits() const {
+bool menuController::takes_keys() const {
   // a held key repeats as text after its pick closed the menu
   if (pick_key != SDL_SCANCODE_UNKNOWN) {
     return true;
   }
-  return find_open() != nullptr && !ctr.dialog.get_status(DIALOG::PREFERENCES) && !ctr.buffer.takes_digits();
+  return find_open() != nullptr && !ctr.dialog.get_status(DIALOG::PREFERENCES);
 }
 
 bool menuController::process_keys() {
@@ -55,11 +55,10 @@ bool menuController::process_keys() {
   int number = 0;
   int key = SDL_SCANCODE_UNKNOWN;
   for (int i = 0; i < menu::key_count; ++i) {
-    for (int code : {SDL_SCANCODE_1 + i, SDL_SCANCODE_KP_1 + i}) {
-      if (isKeyPressed(code)) {
-        number = i + 1;
-        key = code;
-      }
+    const bool on_keypad = i < menu::digit_count && isKeyPressed(SDL_SCANCODE_KP_1 + i);
+    if (on_keypad || isKeyPressed(menu::item_keys[i])) {
+      number = i + 1;
+      key = on_keypad ? SDL_SCANCODE_KP_1 + i : menu::item_keys[i];
     }
   }
   if (number == 0 || (mods & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_GUI | SDL_KMOD_MODE)) != 0) {
@@ -68,7 +67,7 @@ bool menuController::process_keys() {
 
   menu* target = nullptr;
   int item = 0;
-  // with alt still held after opening a menu, further numbers pick from it
+  // with alt still held after opening a menu, further keys pick from it
   if (alt && !(alt_picked && find_open())) {
     for (menu* m : menuSet) {
       number -= m->type == TYPE_MAIN ? 1 : 0;
@@ -78,7 +77,7 @@ bool menuController::process_keys() {
       }
     }
   }
-  else if (alt || takes_digits()) {
+  else if (alt || takes_keys()) {
     target = find_open();
     // the first item of a main menu is its title
     item = target && target->type == TYPE_MAIN ? number : number - 1;

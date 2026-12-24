@@ -30,7 +30,7 @@ colorRGB hue_color(float hue, float saturation) {
   return colorRGB(channel(5), channel(3), channel(1));
 }
 
-// longest start of a label that leaves room for the number of its item
+// longest start of a label that leaves room for the key of its item
 string fit_label(string label) {
   constexpr int margin = 4;
   while (!label.empty() && measureTextEx(label).x > ITEM_WIDTH - ITEM_HEIGHT - margin) {
@@ -417,15 +417,18 @@ void menu::setRingColor() {
   }
 }
 
-void menu::draw_number(int idx) const {
+void menu::draw_key(int idx) const {
   // the first item of a main menu is its title
-  const int number = type == TYPE_MAIN ? idx : idx + 1;
-  if (number > key_count) {
+  const int place = type == TYPE_MAIN ? idx - 1 : idx;
+  if (place >= key_count) {
     return;
   }
   // in the middle of a square at the end of the item
   constexpr unsigned char alpha = 110;
-  const string label = std::to_string(number % key_count);
+  // digits need shift on some keyboard layouts
+  const string label = place < digit_count
+                           ? std::to_string((place + 1) % digit_count)
+                           : SDL_GetKeyName(SDL_GetKeyFromScancode(item_keys[place], SDL_KMOD_NONE, false));
   const int margin = (ITEM_HEIGHT - static_cast<int>(measureTextEx(label).x)) / 2;
   drawTextEx(label, getItemX(idx) + width - ITEM_HEIGHT + margin, getItemY(idx) + 5, ctr.bgDark, alpha);
 }
@@ -463,7 +466,7 @@ void menu::draw() {
         }
         else {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
-          draw_number(i);
+          draw_key(i);
         }
       }
     }
@@ -548,7 +551,7 @@ void menu::draw() {
         else {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
           if (type == TYPE_SUB) {
-            draw_number(i);
+            draw_key(i);
           }
         }
       }
