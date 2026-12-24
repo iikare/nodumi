@@ -20,6 +20,8 @@ constexpr double attack_s = 0.03;
 constexpr double release_s = 0.16;
 // swings below this many pixels look still
 constexpr double least_swing = 0.08;
+// of the loudest note, for quiet notes to stay visible
+constexpr double least_velocity = 0.2;
 // a string is quiet after this long
 constexpr double longest_swing = 6 * UNIT_TPS;
 
@@ -47,7 +49,7 @@ class string_trace {
     strongest.assign(count, 0);
   }
 
-  void add(const note_scene& scene, const time_axis& axis, const struck_note& struck) {
+  void add(const note_scene& scene, const time_axis& axis, const struck_note& struck, double loudest) {
     const note& n = scene.notes[struck.index];
     const double span = step / axis.zoom / UNIT_TPS;
     const double start = axis.find_time(first);
@@ -56,7 +58,7 @@ class string_trace {
     int i = std::max(0, static_cast<int>(std::ceil((axis.find_place(n.x) - first) / step)));
     double elapsed = (start - n.x) / UNIT_TPS + i * span;
     const double length = (end - n.x) / UNIT_TPS;
-    const double strength = 0.4 + 0.6 * std::clamp(n.velocity / 127.0, 0.0, 1.0);
+    const double strength = std::pow(std::clamp(n.velocity / loudest, least_velocity, 1.0), 1.8);
     // stopped before the first step
     const double stopped = n.isOn ? 0 : std::max(0.0, elapsed - length);
     double swing = struck.gain * strength * std::exp(-decay * elapsed - stopped / release_s);
@@ -173,6 +175,7 @@ int draw_strings(const note_scene& scene, const roll_view& view, const time_axis
     }
   }
 
+  const double loudest = ctr.getLiveState() ? 127 : std::max(1, ctr.getStream().velocityBounds.second);
   std::array<float, KEY_COUNT> now_swing = {};
   string_trace trace;
   vector<trace_point> points;
@@ -187,12 +190,12 @@ int draw_strings(const note_scene& scene, const roll_view& view, const time_axis
     const double start = axis.now - (count - 1) * step;
     trace.start(start, step, count);
     for (const struck_note& note : struck[key]) {
-      trace.add(scene, axis, note);
+      trace.add(scene, axis, note, loudest);
     }
 
     const double rest = find_rest(key);
-    const double most = 1.05 * row;
-    const auto find_swing = [&](double swing) { return most * std::tanh(1.15 * swing); };
+    const double most = 1.9 * row;
+    const auto find_swing = [&](double swing) { return most * std::tanh(0.75 * swing); };
     const auto find_offset = [&](double place) { return std::sin(2 * M_PI * (place - axis.left) / wave); };
     const bool own = std::ranges::any_of(struck[key], &struck_note::own);
     const auto flush = [&]() {
