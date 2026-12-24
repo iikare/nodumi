@@ -25,6 +25,7 @@
 #include "midi.h"
 #include "misc.h"
 #include "option.h"
+#include "orbit.h"
 #include "output.h"
 #include "output_sync.h"
 #include "overview.h"
@@ -212,6 +213,7 @@ class controller {
   glowController glow;
   voronoiController voronoi;
   fftController fft;
+  orbit_mode orbit;
   overview_strip overview;
 
   // the notes alone, for effects that need their outline

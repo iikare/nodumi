@@ -81,7 +81,7 @@ int main(int argc, char* argv[]) {
   int orientation = ORIENT_HORIZONTAL;
   // with or without a piano, as last used
   int last_falling = ORIENT_FALLING;
-  int shown_orientation = orientation;
+  int shown_layout = orientation;
   double nowLineX = ctr.getWidth() / 2.0f;
   // place of the now line when notes fall, as a fraction of the way up
   constexpr double default_fall_now = 0.2;
@@ -343,15 +343,19 @@ int main(int argc, char* argv[]) {
       ctr.topHeight = ctr.menuHeight;
     }
 
-    const bool falling = orientation != ORIENT_HORIZONTAL;
+    // this one has places of its own for the keys and time
+    const bool is_roll = displayMode != DISPLAY_ORBIT;
+    const bool falling = is_roll && orientation != ORIENT_HORIZONTAL;
     if (orientation != ORIENT_HORIZONTAL) {
       last_falling = orientation;
     }
-    if (orientation != shown_orientation) {
+    // modes on the roll share their positions, so particles can stay
+    const int layout = is_roll ? orientation : -displayMode;
+    if (layout != shown_layout) {
       ctr.particle.clear();
-      shown_orientation = orientation;
+      shown_layout = layout;
     }
-    const bool has_piano = orientation == ORIENT_PIANO;
+    const bool has_piano = is_roll && orientation == ORIENT_PIANO;
     const bool has_overview =
         show_overview && !ctr.getLiveState() && ctr.getNoteCount() > 0 && ctr.getLastTime() > 0;
 
@@ -384,7 +388,7 @@ int main(int argc, char* argv[]) {
     const bool on_view = view.contains(getMousePosition());
     const point roll_mouse = on_view ? view.from_window(getMousePosition()) : no_pointer;
     const auto on_now_line = [&]() {
-      return nowLine && !has_piano &&
+      return nowLine && is_roll && !has_piano &&
              pointInBox(roll_mouse, {static_cast<int>(now_x - 3), view.get_top(), 6,
                                      view.get_breadth() - view.get_top()});
     };
@@ -525,7 +529,7 @@ int main(int argc, char* argv[]) {
     const double measureSpacing = falling ? number_size.y : number_size.x;
     int last_line_column = std::numeric_limits<int>::min();
 
-    if (measureLine || measureNumber) {
+    if (is_roll && (measureLine || measureNumber)) {
       constexpr int maxMeasureSpacing = 5;
       // the widest number or a hover box can reach the screen from just outside it
       const double measure_left = -measureSpacing - 8;
@@ -646,7 +650,7 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    if (nowLine && !has_piano) {
+    if (nowLine && is_roll && !has_piano) {
       if (on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
@@ -676,7 +680,7 @@ int main(int argc, char* argv[]) {
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
       // notes end at piano keys unless they rise from them
-      const bool drifts = moving && (!has_piano || rising);
+      const bool drifts = moving && is_roll && (!has_piano || rising);
       const float drift = drifts ? find_zoom() * UNIT_TPS : 0;
       const vec2 scroll = rising ? vec2{0, -drift} : falling ? vec2{0, drift} : vec2{-drift, 0};
       ctr.particle.update(moving, scroll,
@@ -701,6 +705,7 @@ int main(int argc, char* argv[]) {
       case DISPLAY_PULSE:
       case DISPLAY_LOOP:
       case DISPLAY_VORONOI:
+      case DISPLAY_ORBIT:
         // these draw everything in one pass
         note_ranges = {{0, min(1, ctr.getNoteCount())}};
         break;
@@ -722,6 +727,16 @@ int main(int argc, char* argv[]) {
       const int bottom = y + h + 0.5f;
       drawRectangle(x, top, max(w, 1.0f), bottom - top, col);
     };
+
+    const auto select_note = [&](int i) {
+      if (i != -1) {
+        clickTmp = i;
+        clickOnTmp = scene.is_sounding(i);
+        hoverType.add(HOVER_NOTE);
+      }
+    };
+    const bool can_hover = on_view && getMousePosition().y >= ctr.topHeight &&
+                           !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu();
 
     // note rendering
     view.begin();
@@ -1071,6 +1086,13 @@ int main(int argc, char* argv[]) {
               }
             }
           } break;
+          case DISPLAY_ORBIT: {
+            const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
+            const int sides =
+                ctr.option.get(OPTION::SET_ORBIT_SIDES) ? ctr.option.get(OPTION::ORBIT_SIDES) : 0;
+            select_note(ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
+                                         {nowLine, measureLine, measureNumber, sides}));
+          } break;
           case DISPLAY_FFT:
             if (cX + cW > 0 && cX < view.get_length()) {
               int colorID = scene.find_color(i);
@@ -1285,12 +1307,14 @@ int main(int argc, char* argv[]) {
       drawTextEx(FPSText, rtOffset, 4, ctr.bgDark);
     }
 
-    string zoomText = to_string(shown_zoom()) + (fps_shown ? " |" : "");
-    rtOffset -= 1 + measureTextEx(zoomText).x;
-    drawTextEx(zoomText, rtOffset, 4, ctr.bgDark);
+    if (is_roll) {
+      const string zoomText = to_string(shown_zoom()) + (fps_shown ? " |" : "");
+      rtOffset -= 1 + measureTextEx(zoomText).x;
+      drawTextEx(zoomText, rtOffset, 4, ctr.bgDark);
+    }
 
     if (!ctr.getLiveState() && ctr.getFilePath() != "") {
-      string fileText = ctr.getFilePath() + " |";
+      const string fileText = ctr.getFilePath() + (is_roll || fps_shown ? " |" : "");
       rtOffset -= 1 + measureTextEx(fileText).x;
       drawTextEx(fileText, rtOffset, 4, ctr.bgDark);
     }
@@ -1463,7 +1487,9 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::FLIP_DIRECTION:
-        orientation = orientation == ORIENT_HORIZONTAL ? last_falling : ORIENT_HORIZONTAL;
+        if (is_roll) {
+          orientation = orientation == ORIENT_HORIZONTAL ? last_falling : ORIENT_HORIZONTAL;
+        }
         break;
       case ACTION::SET_COLOR: {
         if (colorSelect.render) {
@@ -1494,6 +1520,9 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::NAV_ZOOM_WHEEL: {
+        if (!is_roll) {
+          break;
+        }
         const bool fine = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
         const float wheel = ctr.window.get_wheel();
         // same limits as with the keys
@@ -1503,12 +1532,12 @@ int main(int argc, char* argv[]) {
         break;
       }
       case ACTION::NAV_ZOOM_IN:
-        if (shown_zoom() > 0.00001) {
+        if (is_roll && shown_zoom() > 0.00001) {
           find_zoom() /= find_notch(ctr.pendingActionValue);
         }
         break;
       case ACTION::NAV_ZOOM_OUT:
-        if (shown_zoom() < 1.2) {
+        if (is_roll && shown_zoom() < 1.2) {
           find_zoom() *= find_notch(ctr.pendingActionValue);
         }
         break;
@@ -1708,6 +1737,9 @@ int main(int argc, char* argv[]) {
               break;
             case DISPLAY_MENU_LOOP:
               displayMode = DISPLAY_LOOP;
+              break;
+            case DISPLAY_MENU_ORBIT:
+              displayMode = DISPLAY_ORBIT;
               break;
           }
           break;
@@ -2169,7 +2201,7 @@ int main(int argc, char* argv[]) {
           !ctr.menu.mouseOnMenu() && !ctr.image.movable() && !overview_move) {
         nowMove = true;
       }
-      if (nowMove && nowLine && !has_piano) {
+      if (nowMove && nowLine && is_roll && !has_piano) {
         // provide reset
         const bool reset = isKeyDown(SDL_SCANCODE_LSHIFT);
         if (falling) {
@@ -2226,7 +2258,7 @@ int main(int argc, char* argv[]) {
             }
             else {
               bool measureSelected = false;
-              for (unsigned int i = 0; i < stream.measureMap.size(); i++) {
+              for (unsigned int i = 0; is_roll && i < stream.measureMap.size(); i++) {
                 double measureLineX = convertSSX(stream.measureMap[i].getLocation());
                 if (pointInBox(roll_mouse, {static_cast<int>(measureLineX - 3), view.get_top(), 6,
                                             view.get_breadth() - view.get_top()}) &&

@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+double smooth_step(double ratio) {
+  ratio = std::clamp(ratio, 0.0, 1.0);
+  return ratio * ratio * (3 - 2 * ratio);
+}
+
 double scaleInterpolationRatio(double ratio, int type) {
   switch (type) {
     case INT_CIRCULAR:

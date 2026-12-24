@@ -43,6 +43,7 @@
                         {"DISPLAY_MENU_FFT",                    "FFT"}, \
                         {"DISPLAY_MENU_VORONOI",                "Voronoi"}, \
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
+                        {"DISPLAY_MENU_ORBIT",                  "Orbit"}, \
                         {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
                         {"ORIENTATION_MENU_FALLING",            "Falling"}, \
                         {"ORIENTATION_MENU_PIANO",              "Falling (Piano)"}, \
@@ -116,6 +117,7 @@
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
                         {"PREF_LIMIT_FPS",                      "Limit FPS"}, \
                         {"PREF_GPU_ENCODER",                    "Export Video with GPU"}, \
+                        {"PREF_ORBIT_SIDES",                    "Show Nearby Measures"}, \
                         {"PREF_MODE_EMPTY",                     "No options for this mode"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \

@@ -37,6 +37,11 @@ void drawSymbolRotated(int sym, int size, float x, float y, float angle, const c
 void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, float alpha = 255,
               float startAngle = 0, float endAngle = 360);
 
+// from one color to another along an arc, with angles in turns clockwise from the top
+void draw_gradient_arc(const vec2& center, float radius, float thick, double start, double end,
+                       const colorRGB& start_col, float start_alpha, const colorRGB& end_col,
+                       float end_alpha);
+
 void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
                        float alphaB);
 

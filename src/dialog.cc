@@ -97,6 +97,9 @@ void dialogController::init() {
       {{0, 255}, {0, 255}, {0, 255}}));
 
   mode_opts.resize(DISPLAY_NONE);
+  mode_opts[DISPLAY_ORBIT].push_back(
+      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_ORBIT_SIDES, {OPTION::ORBIT_SIDES},
+                   ctr.text.getStringSet("PREF_ORBIT_SIDES"), {"1", "2", "3", "4"}, {1, 2, 3, 4}));
 }
 
 const vector<dialogOption>& dialogController::get_options() const {

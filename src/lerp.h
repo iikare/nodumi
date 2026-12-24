@@ -8,6 +8,8 @@
 using std::is_same;
 
 double scaleInterpolationRatio(double ratio, int type = INT_LINEAR);
+// eases a ratio in and out, limited to 0 to 1
+double smooth_step(double ratio);
 
 template <class T>
 T colorLERP(const T& a, const T& b, double ratio, int type = INT_LINEAR) {

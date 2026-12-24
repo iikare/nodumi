@@ -36,6 +36,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_LIVE)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
+  opts[static_cast<int>(OPTION::SET_ORBIT_SIDES)] = true;
+  opts[static_cast<int>(OPTION::ORBIT_SIDES)] = 3;
 }
 
 void optionController::invert(OPTION opt) {
@@ -59,6 +61,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::GPU_ENCODER:
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:
+    case OPTION::SET_ORBIT_SIDES:
       set(opt, !get(opt));
       break;
     default:
@@ -98,6 +101,8 @@ bool optionController::invalid(OPTION opt) {
       [[fallthrough]];
     case OPTION::LEVEL_CONTROL_B:
       return !get(OPTION::USE_LEVEL_CONTROL);
+    case OPTION::ORBIT_SIDES:
+      return !get(OPTION::SET_ORBIT_SIDES);
     default:
       return false;
   }
@@ -137,6 +142,8 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::GPU_ENCODER:
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:
+    case OPTION::SET_ORBIT_SIDES:
+    case OPTION::ORBIT_SIDES:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "define.h"
+#include "lerp.h"
 
 namespace {
 
@@ -428,6 +429,37 @@ void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, f
       ctr.gfx.solid_quad(corner(points.ring[i], outer), corner(points.ring[i], inner),
                          corner(points.ring[i + 1], inner), corner(points.ring[i + 1], outer), color);
     }
+  }
+}
+
+void draw_gradient_arc(const vec2& center, float radius, float thick, double start, double end,
+                       const colorRGB& start_col, float start_alpha, const colorRGB& end_col,
+                       float end_alpha) {
+  constexpr double most_off = 0.1;  // pixels between a segment and the arc
+  const double step = 2 * std::acos(1 - std::min(most_off / radius, 1.0));
+  const int segments = std::max(1, static_cast<int>(std::ceil((end - start) * 2 * M_PI / step)));
+  const auto find_unit = [&](int i) {
+    const double angle = 2 * M_PI * (start + (end - start) * i / segments);
+    return vec2{static_cast<float>(std::sin(angle)), static_cast<float>(-std::cos(angle))};
+  };
+  const auto corner = [&](const vec2& unit, float distance) {
+    return vec2{center.x + unit.x * distance, center.y + unit.y * distance};
+  };
+  const auto find_col = [&](int i) {
+    const double ratio = static_cast<double>(i) / segments;
+    return to_rgba(colorLERP(start_col, end_col, ratio), start_alpha + (end_alpha - start_alpha) * ratio);
+  };
+  const float inner = std::max(0.0f, radius - thick / 2);
+  const float outer = radius + thick / 2;
+  vec2 last = find_unit(0);
+  rgba last_col = find_col(0);
+  for (int i = 1; i <= segments; i++) {
+    const vec2 next = find_unit(i);
+    const rgba next_col = find_col(i);
+    ctr.gfx.solid_quad(corner(last, outer), corner(last, inner), corner(next, inner), corner(next, outer),
+                       last_col, last_col, next_col, next_col);
+    last = next;
+    last_col = next_col;
   }
 }
 
