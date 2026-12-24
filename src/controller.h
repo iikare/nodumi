@@ -293,6 +293,8 @@ class controller {
 
   void update_video();
   void stop_video();
+  // for when the notes change, forgets what was worked out from them
+  void reset_views();
   // fits everything drawn into to the size of the window
   void resize_view();
   void update_idle();
