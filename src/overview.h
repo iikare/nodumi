@@ -41,15 +41,20 @@ class overview_strip {
   vector<measure_print> make_prints() const;
   void find_repeats();
 
-  void draw_arc(const repeat& r, const rect& area, float alpha, bool on_dark) const;
+  void draw_arc(const repeat& r, int width, float alpha, bool on_dark) const;
+  static void fit_layer(render_target& target, int width);
   // parts that stay the same while a song plays
   void draw_song(const note_scene& scene, int width);
+  // draws arcs of the passages in a measure, and returns whether there are any
+  bool draw_current(int measure, int width);
 
   vector<repeat> repeats;
   bool found = false;
 
   render_target layer;
+  render_target current_layer;
   bool drawn = false;
+  vector<int> drawn_current;
   vector<colorRGB> drawn_colors;
   vector<colorRGB> drawn_parts;
   colorRGB drawn_paper;

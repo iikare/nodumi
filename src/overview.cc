@@ -38,6 +38,7 @@ void overview_strip::reset() {
 
 void overview_strip::unload() {
   ctr.gfx.unload_target(layer);
+  ctr.gfx.unload_target(current_layer);
   drawn = false;
 }
 
@@ -176,14 +177,14 @@ void overview_strip::find_repeats() {
   });
 }
 
-void overview_strip::draw_arc(const repeat& r, const rect& area, float alpha, bool on_dark) const {
-  const float left = area.x + find_place(find_measure_start(r.from), area.width);
-  const float inner_left = area.x + find_place(find_measure_start(r.from + r.count), area.width);
-  const float inner_right = area.x + find_place(find_measure_start(r.to), area.width);
-  const float right = area.x + find_place(find_measure_start(r.to + r.count), area.width);
+void overview_strip::draw_arc(const repeat& r, int width, float alpha, bool on_dark) const {
+  const float left = find_place(find_measure_start(r.from), width);
+  const float inner_left = find_place(find_measure_start(r.from + r.count), width);
+  const float inner_right = find_place(find_measure_start(r.to), width);
+  const float right = find_place(find_measure_start(r.to + r.count), width);
 
   // far fewer pixels high than wide, so short arcs are raised
-  const float share = std::sqrt((right - left) / area.width);
+  const float share = std::sqrt((right - left) / width);
   const float outer_height = arc_height * share;
   const float inner_height = outer_height * std::max(0.0f, inner_right - inner_left) / (right - left);
 
@@ -194,7 +195,7 @@ void overview_strip::draw_arc(const repeat& r, const rect& area, float alpha, bo
       std::lround((shade_count / 2.0) * r.first / std::max(1, ctr.getMeasureCount()) + shade_count * 0.75);
   const colorRGB& col = shades[shade % shade_count];
 
-  const float bottom = area.y + base;
+  constexpr float bottom = base;
   constexpr int steps = 48;
   vec2 rungs[2 * steps + 2];
   for (int i = 0; i <= steps; i++) {
@@ -209,21 +210,27 @@ void overview_strip::draw_arc(const repeat& r, const rect& area, float alpha, bo
                        static_cast<unsigned char>(col.b), static_cast<unsigned char>(alpha)});
 }
 
+void overview_strip::fit_layer(render_target& target, int width) {
+  if (target.tex.width == width) {
+    return;
+  }
+  ctr.gfx.unload_target(target);
+  target = ctr.gfx.load_smooth_target(width, height);
+  target.smooth = target.sample_id != 0;
+}
+
 void overview_strip::draw_song(const note_scene& scene, int width) {
   const vector<colorRGB>& colors = scene.colors_off;
   const int tonic = scene.find_tonic(0);
   const int scaling = ctr.option.get(OPTION::SCALE_VELOCITY);
-  if (layer.tex.width != width) {
-    ctr.gfx.unload_target(layer);
-    layer = ctr.gfx.load_smooth_target(width, height);
-    layer.smooth = layer.sample_id != 0;
-    drawn = false;
-  }
+  drawn = drawn && layer.tex.width == width;
+  fit_layer(layer, width);
   if (drawn && drawn_colors == colors && drawn_parts == ctr.setTrackOn && drawn_paper == ctr.bgColor &&
       drawn_mode == scene.color_mode && drawn_tonic == tonic && drawn_scaling == scaling) {
     return;
   }
   drawn = true;
+  drawn_current.clear();
   drawn_colors = colors;
   drawn_parts = ctr.setTrackOn;
   drawn_paper = ctr.bgColor;
@@ -237,7 +244,7 @@ void overview_strip::draw_song(const note_scene& scene, int width) {
 
   constexpr float idle_alpha = 92;
   for (const repeat& r : repeats) {
-    draw_arc(r, {0, 0, width, height}, idle_alpha, on_dark);
+    draw_arc(r, width, idle_alpha, on_dark);
   }
   drawRectangle(0, base, width, 1, ctr.bgMeasure, 110);
   // as many ticks as fit, in steps of whole phrases
@@ -266,21 +273,42 @@ void overview_strip::draw_song(const note_scene& scene, int width) {
   ctr.gfx.resolve(layer);
 }
 
+bool overview_strip::draw_current(int measure, int width) {
+  vector<int> current;
+  for (unsigned int i = 0; i < repeats.size(); i++) {
+    const repeat& r = repeats[i];
+    if ((measure >= r.from && measure < r.from + r.count) || (measure >= r.to && measure < r.to + r.count)) {
+      current.push_back(i);
+    }
+  }
+  if (current.empty()) {
+    return false;
+  }
+  if (drawn_current != current) {
+    drawn_current = current;
+    fit_layer(current_layer, width);
+    const bool on_dark = get_brightness(ctr.bgColor) < 0.5;
+    ctr.pushTextureMode("FB_OVERVIEW", &current_layer);
+    clearBackground();
+    for (const int i : current) {
+      draw_arc(repeats[i], width, 150, on_dark);
+    }
+    ctr.popTextureMode();
+    ctr.gfx.resolve(current_layer);
+  }
+  return true;
+}
+
 void overview_strip::render(const note_scene& scene, const rect& area, int pointer) {
   find_repeats();
   draw_song(scene, area.width);
 
   draw_target(layer, {static_cast<float>(area.x), static_cast<float>(area.y)});
 
-  // the passages under the now line
-  const bool on_dark = get_brightness(ctr.bgColor) < 0.5;
-  const int measure = std::max(1, ctr.findCurrentMeasure(scene.offset)) - 1;
-  for (const repeat& r : repeats) {
-    const bool is_current =
-        (measure >= r.from && measure < r.from + r.count) || (measure >= r.to && measure < r.to + r.count);
-    if (is_current) {
-      draw_arc(r, area, 150, on_dark);
-    }
+  if (draw_current(std::max(1, ctr.findCurrentMeasure(scene.offset)) - 1, area.width)) {
+    ctr.gfx.begin_premultiplied_blend();
+    draw_target(current_layer, {static_cast<float>(area.x), static_cast<float>(area.y)});
+    ctr.gfx.end_blend();
   }
   drawRectangle(area.x, area.y, area.width, 1, ctr.bgMeasure, 150);
 
