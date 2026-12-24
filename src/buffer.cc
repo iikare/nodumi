@@ -69,6 +69,10 @@ ACTION bufferController::pending_action(bool apply_enter) {
     clear();
     return ACTION::NAV_PREV_MEASURE;
   }
+  if (sbuf == "f") {
+    clear();
+    return ACTION::FLIP_DIRECTION;
+  }
 
   if (apply_enter) {
     clear();

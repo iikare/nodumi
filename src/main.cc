@@ -79,6 +79,8 @@ int main(int argc, char* argv[]) {
   };
 
   int orientation = ORIENT_HORIZONTAL;
+  // with or without a piano, as last used
+  int last_falling = ORIENT_FALLING;
   int shown_orientation = orientation;
   double nowLineX = ctr.getWidth() / 2.0f;
   // place of the now line when notes fall, as a fraction of the way up
@@ -337,6 +339,9 @@ int main(int argc, char* argv[]) {
     }
 
     const bool falling = orientation != ORIENT_HORIZONTAL;
+    if (orientation != ORIENT_HORIZONTAL) {
+      last_falling = orientation;
+    }
     if (orientation != shown_orientation) {
       ctr.particle.clear();
       shown_orientation = orientation;
@@ -1437,6 +1442,9 @@ int main(int argc, char* argv[]) {
             displayMode = DISPLAY_BAR + ctr.pendingActionValue;
           }
         }
+        break;
+      case ACTION::FLIP_DIRECTION:
+        orientation = orientation == ORIENT_HORIZONTAL ? last_falling : ORIENT_HORIZONTAL;
         break;
       case ACTION::SET_COLOR: {
         if (colorSelect.render) {
