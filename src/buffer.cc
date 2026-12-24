@@ -118,7 +118,8 @@ ACTION bufferController::pending_action(bool apply_enter) {
     if (sbuf.substr(0, 2) == ":d") {
       if (sbuf.size() > 2 && all_num(sbuf.substr(2))) {
         string disp_num = sbuf.substr(2);
-        if (disp_num.size() < 2) {
+        constexpr int max_digits = 2;
+        if (disp_num.size() <= max_digits) {
           int disp_val = stoi(disp_num);
           if (disp_val != 0) {
             set_pending(min(DISPLAY_NONE - 1, disp_val - 1));

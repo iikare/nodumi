@@ -102,6 +102,8 @@ void dialogController::init() {
                    ctr.text.getStringSet("PREF_ORBIT_SIDES"), {"1", "2", "3", "4"}, {1, 2, 3, 4}));
   mode_opts[DISPLAY_TONNETZ].push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::TONNETZ_PATH, ctr.text.getStringSet("PREF_TONNETZ_PATH")));
+  mode_opts[DISPLAY_STRINGS].push_back(dialogOption(DIA_OPT::CHECK_ONLY, OPTION::STRING_RESONANCE,
+                                                    ctr.text.getStringSet("PREF_STRING_RESONANCE")));
 }
 
 const vector<dialogOption>& dialogController::get_options() const {

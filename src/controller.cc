@@ -349,7 +349,7 @@ controller::process(ACTION action) {
     }
 
     if (isKeyPressed(SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5,
-                     SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9)) {
+                     SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0)) {
       return ACTION::CHANGE_MODE;
     }
   }
@@ -901,7 +901,8 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
     case CONTENT_DISPLAY:
       return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_LINE", "DISPLAY_MENU_PULSE",
                                "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
-                               "DISPLAY_MENU_LOOP", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ");
+                               "DISPLAY_MENU_LOOP", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
+                               "DISPLAY_MENU_STRINGS");
     case CONTENT_ORIENTATION:
       return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING",
                                "ORIENTATION_MENU_PIANO");
@@ -1384,12 +1385,14 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     // 0x29:[7:7] - DISPLAY_ORBIT nearby measures (since v1f)
     // 0x29:[6:5] - DISPLAY_ORBIT nearby measures on each side, less one (since v1f)
     // 0x29:[4:4] - DISPLAY_TONNETZ chord path (since v1f)
-    // 0x29:[3:0] - reserved
+    // 0x29:[3:3] - DISPLAY_STRINGS sympathetic strings (since v1f)
+    // 0x29:[2:0] - reserved
     readByte();
     if (mki_minor >= 'f') {
       ctr.option.load(OPTION::SET_ORBIT_SIDES, (byteBuf >> 7) & 0x1);
       ctr.option.load(OPTION::ORBIT_SIDES, 1 + ((byteBuf >> 5) & 0b11));
       ctr.option.load(OPTION::TONNETZ_PATH, (byteBuf >> 4) & 0x1);
+      ctr.option.load(OPTION::STRING_RESONANCE, (byteBuf >> 3) & 0x1);
     }
 
     // 0x2A-0x2F - reserved
@@ -1826,11 +1829,13 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   // 0x29:[7:7] - DISPLAY_ORBIT nearby measures
   // 0x29:[6:5] - DISPLAY_ORBIT nearby measures on each side, less one
   // 0x29:[4:4] - DISPLAY_TONNETZ chord path
-  // 0x29:[3:0] - reserved
+  // 0x29:[3:3] - DISPLAY_STRINGS sympathetic strings
+  // 0x29:[2:0] - reserved
   uint8_t pref6 = 0;
   pref6 |= (static_cast<uint8_t>(ctr.option.get(OPTION::SET_ORBIT_SIDES)) << 7);
   pref6 |= (static_cast<uint8_t>((ctr.option.get(OPTION::ORBIT_SIDES) - 1) & 0b11) << 5);
   pref6 |= (static_cast<uint8_t>(ctr.option.get(OPTION::TONNETZ_PATH)) << 4);
+  pref6 |= (static_cast<uint8_t>(ctr.option.get(OPTION::STRING_RESONANCE)) << 3);
   writeByte(pref6);
 
   // 0x2A-0x2F - reserved

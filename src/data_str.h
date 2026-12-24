@@ -45,6 +45,7 @@
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
                         {"DISPLAY_MENU_ORBIT",                  "Orbit"}, \
                         {"DISPLAY_MENU_TONNETZ",                "Tonnetz"}, \
+                        {"DISPLAY_MENU_STRINGS",                "Strings"}, \
                         {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
                         {"ORIENTATION_MENU_FALLING",            "Falling"}, \
                         {"ORIENTATION_MENU_PIANO",              "Falling (Piano)"}, \
@@ -120,6 +121,7 @@
                         {"PREF_GPU_ENCODER",                    "Export Video with GPU"}, \
                         {"PREF_ORBIT_SIDES",                    "Show Nearby Measures"}, \
                         {"PREF_TONNETZ_PATH",                   "Show Chord Path"}, \
+                        {"PREF_STRING_RESONANCE",               "Enable Sympathetic Strings"}, \
                         {"PREF_MODE_EMPTY",                     "No options for this mode"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \

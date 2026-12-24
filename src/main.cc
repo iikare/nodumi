@@ -26,6 +26,7 @@
 #include "misc.h"
 #include "piano.h"
 #include "scene.h"
+#include "strings.h"
 #include "view.h"
 #include "wrap.h"
 
@@ -707,6 +708,7 @@ int main(int argc, char* argv[]) {
       case DISPLAY_VORONOI:
       case DISPLAY_ORBIT:
       case DISPLAY_TONNETZ:
+      case DISPLAY_STRINGS:
         // these draw everything in one pass
         note_ranges = {{0, min(1, ctr.getNoteCount())}};
         break;
@@ -1099,6 +1101,11 @@ int main(int argc, char* argv[]) {
             select_note(ctr.tonnetz.render(scene, area, can_hover ? getMousePosition() : no_pointer,
                                            ctr.option.get(OPTION::TONNETZ_PATH)));
           } break;
+          case DISPLAY_STRINGS:
+            select_note(draw_strings(scene, view, {frame_left, frame_zoom, now_x},
+                                     can_hover ? roll_mouse : no_pointer,
+                                     ctr.option.get(OPTION::STRING_RESONANCE)));
+            break;
           case DISPLAY_FFT:
             if (cX + cW > 0 && cX < view.get_length()) {
               int colorID = scene.find_color(i);
@@ -1483,7 +1490,8 @@ int main(int argc, char* argv[]) {
         }
         break;
       case ACTION::CHANGE_MODE:
-        for (unsigned int mode = 0; mode < min(static_cast<unsigned int>(DISPLAY_NONE), 9u); ++mode) {
+        // from 1 to 9, then 0
+        for (unsigned int mode = 0; mode < min(static_cast<unsigned int>(DISPLAY_NONE), 10u); ++mode) {
           if (isKeyDown(SDL_SCANCODE_1 + mode)) {
             displayMode = DISPLAY_BAR + mode;
           }
@@ -1749,6 +1757,9 @@ int main(int argc, char* argv[]) {
               break;
             case DISPLAY_MENU_TONNETZ:
               displayMode = DISPLAY_TONNETZ;
+              break;
+            case DISPLAY_MENU_STRINGS:
+              displayMode = DISPLAY_STRINGS;
               break;
           }
           break;
