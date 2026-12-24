@@ -190,8 +190,9 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
       }
     }
   }
-  // newer turns cover older ones
-  std::ranges::stable_sort(arcs, {}, &arc::start);
+  // newer turns cover older ones, and notes that sound cover all others
+  std::ranges::stable_sort(
+      arcs, {}, [&](const arc& a) { return pair<bool, double>{scene.is_sounding(a.index), a.start}; });
 
   const float thick = std::clamp(1.4 * rings.get_step(), 4.0, 14.0);
   int hovered = -1;
@@ -215,8 +216,10 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
   const auto find_alpha = [&](double at) {
     return 255 * std::pow(std::max(0.0, 1 - (turn - at) / trail_turns), 1.5);
   };
-  // the color of a note settles within a turn
-  const auto find_settled = [&](double at) { return smooth_step((turn - at) / 0.8); };
+  // notes dim soon after they end, so that the ones that sound stand out
+  constexpr double settle_turns = 0.15;
+  constexpr double settled_alpha = 0.7;
+  const auto find_settled = [&](double at) { return smooth_step((turn - at) / settle_turns); };
   for (const arc& a : arcs) {
     const bool sounding = scene.is_sounding(a.index);
     const bool swapped = a.index == hovered;
@@ -227,14 +230,21 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
     // a gap between notes that follow each other
     const double gap = std::min(1.2 / (2 * M_PI * at), (a.end - a.start) / 4);
     const double settled = sounding ? 0 : find_settled(a.end);
-    const colorRGB col = colorLERP(on, off, settled);
-    draw_gradient_arc(center, at, sounding ? thick * 1.3f : thick, a.start + gap,
-                      a.end - (sounding ? 0 : gap), col, find_alpha(a.start), col, find_alpha(a.end));
-    if (sounding) {
-      const vec2 head = find_spoke(center, a.end, at);
-      drawRing(head, 0, thick * 0.95f, on);
-      ctr.particle.add_emitter(a.index, {head.x, head.y, 0, 0, on, off});
+    if (!sounding) {
+      const colorRGB col = colorLERP(on, off, settled);
+      const double dim = 1 - (1 - settled_alpha) * settled;
+      draw_gradient_arc(center, at, thick, a.start + gap, a.end - gap, col, dim * find_alpha(a.start), col,
+                        dim * find_alpha(a.end));
+      continue;
     }
+    // with a core that is brightest at the hand
+    const vec2 head = find_spoke(center, a.end, at);
+    const colorRGB core = colorLERP(on, ctr.bgColor2, 0.75);
+    draw_gradient_arc(center, at, thick * 1.6f, a.start + gap, a.end, on, 220, on, 255);
+    draw_gradient_arc(center, at, thick * 0.5f, a.start + gap, a.end, core, 0, core, 255);
+    drawRing(head, 0, thick * 1.2f, on);
+    drawRing(head, 0, thick * 0.65f, core);
+    ctr.particle.add_emitter(a.index, {head.x, head.y, 0, 0, on, off});
   }
   ctr.gfx.set_light(0);
 
