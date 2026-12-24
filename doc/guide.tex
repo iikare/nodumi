@@ -19,8 +19,6 @@
 \newfontface\titlefont{yklight.otf}
 \renewcommand{\cfttoctitlefont}{\scshape\huge}
 \setlength{\cftbeforesecskip}{0.6em}
-\setlength{\cftsubsecnumwidth}{2.7em}
-\setlength{\cftsubsubsecnumwidth}{3.4em}
 \renewcommand{\cftsecfont}{\scshape\large}
 \renewcommand{\cftsubsecfont}{\scshape\normalsize}
 \renewcommand{\cftsubsubsecfont}{\scshape\small}
@@ -38,9 +36,9 @@
 \titlespacing{\subsection}{0pt}{1ex}{1ex}
 \titlespacing{\subsubsection}{0pt}{0.5ex}{0ex}
 
-\setlength{\cftsecnumwidth}{1.75em}
-\setlength{\cftsubsecnumwidth}{2.75em}
-\setlength{\cftsubsubsecnumwidth}{2.5em}
+\setlength{\cftsecnumwidth}{2em}
+\setlength{\cftsubsecnumwidth}{3em}
+\setlength{\cftsubsubsecnumwidth}{3.1em}
 
 \lstset{
   % frame=tb,
@@ -383,7 +381,9 @@ input in the key range
 \end{align*}
 \rcend
 
-Each mode is marked with its corresponding type. Line-based modes link temporally adjacent notes on the same track.
+Each mode is marked with its corresponding type. Line-based modes
+join the notes of each track into voices: the notes of a chord move to the nearest notes of the next one, held notes stay
+apart from moving ones, and rolled chords move as one. When chords have different sizes, lines split and meet.
 
 All display modes are accessible via 
 \mi{View} $\rightarrow$ \mi{Display Mode:} $\rightarrow$ \mi{[mode]}, and are described below in that menu's order.
@@ -447,20 +447,20 @@ This is a \textsc{Bar-based} display mode.
 \newpage
 \subsubsection{Voronoi}
 
-\rcgnc{0.86}{image/voronoi.png}
+\rcgnc{0.8}{image/voronoi.png}
 
 Spatial distance is encoded in a Voronoi-based diagram, calculated in real-time via GPU. Each note's start position is the
 origin of a Voronoi cell, colored after its note, and marked with a smooth dot sized by the note's duration. Every note
 within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
 Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
-shown, and zooming far out remains smooth. Measure lines and numbers are drawn inverted over the cells, so they stay
-visible on any cell color. Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
+shown, and zooming far out remains smooth. Measure lines and numbers are black on light cells and white on dark ones.
+Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
 display modes, and slower by default.
 This is an \textsc{Other} display mode.
 
 \subsubsection{Loop}
 
-\rcgnc{0.86}{image/loop.png}
+\rcgnc{0.8}{image/loop.png}
 
 Notes on the same track are joined by straight lines, which are drawn in as the music reaches them. Each note is marked
 by a dot sized by its duration. As the \textit{now}-line moves from one note to the next, the line between them grows and a
@@ -476,7 +476,7 @@ Each measure is one clockwise turn of a circle, starting from the top. Low keys 
 edge. Notes are arcs drawn by a hand at the current time, and fade over the next three turns, so patterns that repeat every
 measure stay in place. Spokes mark the beats, and rings mark the octaves. The number in the center is the current measure.
 
-Smaller circles on either side show the measures before and after it, and move over by one at each barline. Their
+Smaller circles on either side show the measures before and after it, and fade to the next ones at each barline. Their
 number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Spokes and rings are hidden along with
 measure lines, the hand along with the \textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
 This is an \textsc{Other} display mode.
@@ -492,7 +492,8 @@ are next to each other, so the path through the last few chords shows how far th
 after the key signature.
 
 Colors are made from the colors of the parts, with notes a fifth apart in similar colors. When notes are
-\textcolor{lcol}{\hyperref[subsec:tonic]{colored by tonic}}, those colors are used instead. Zoom has no effect.
+\textcolor{lcol}{\hyperref[subsec:tonic]{colored by tonic}} or velocity, those colors are used instead. Notes light up from
+their note-off to their note-on color. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
 \newpage
@@ -512,17 +513,27 @@ This is a \textsc{Bar-based} display mode.
 
 \rcgnc{0.78}{image/fall.png}
 
-Notes move from right to left by default. They can also fall from top to bottom, with low keys on the left. When falling with
-a piano, notes land on a keyboard at the bottom of the window, and keys light up in the color of their note.
-The \textit{now}-line is then the top edge of the keyboard, and cannot be moved.
+Notes move from right to left by default. They can also fall from top to bottom, with low keys on the left.
 During live input, notes rise from the \textit{now}-line instead.
 Orientation has no effect on \textsc{Orbit} and \textsc{Tonnetz}.
 
 This feature is accessible via
-\mi{View} $\rightarrow$ \mi{Orientation:} $\rightarrow$ \mi{{Horizontal, Falling, Falling (Piano)}}.
-To flip between horizontal and the falling orientation last used, press \mi{f}.
+\mi{View} $\rightarrow$ \mi{Orientation:} $\rightarrow$ \mi{{Horizontal, Falling}}.
+To flip between them, press \mi{f}.
 
 \newpage
+\subsection{Piano}
+\label{subsec:piano}
+
+\rcgnc{0.78}{image/piano.png}
+
+Notes land on a keyboard, and keys light up in the color of their note. The keyboard is at the bottom of the window when
+notes fall, and on the left when they are \textcolor{lcol}{\hyperref[subsec:orientation]{horizontal}}. Its edge replaces the
+\textit{now}-line. During live input, notes move away from the keys.
+The piano is not shown in \textsc{Orbit} and \textsc{Tonnetz}.
+
+This feature is accessible via
+\mi{View} $\rightarrow$ \mi{{Show, Hide} Piano}.
 
 \subsection{Overview}
 
@@ -537,6 +548,7 @@ This feature is accessible via
 \mi{View} $\rightarrow$ \mi{{Show, Hide} Overview}.
 
 
+\newpage
 \subsection{Sheet Music Generation}
 
 \rcgnc{1.0}{image/sheet.png}
@@ -553,6 +565,7 @@ separately for files and for live input by the \textit{Quantization Threshold} p
 (see Section \textcolor{lcol}{\hyperref[subsec:quantize]{\ref{subsec:quantize}}}). Files with a single note track are split
 into two hands as described under \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}.
 Those with more than two are notated for two hands as well, without percussion.
+In files with two note tracks, each track is a single voice.
 Played notes held by the sustain pedal (CC64) last until the next one of their hand.
 During live input, pages fill from left to right and turn once full, and measures follow the played tempo and meter
 (see Section \textcolor{lcol}{\hyperref[subsec:followtempo]{\ref{subsec:followtempo}}}).
@@ -560,6 +573,17 @@ During live input, pages fill from left to right and turn once full, and measure
 This feature is still in development, so dense or unusual passages may still be notated awkwardly.
 
 This feature is accessible via \mi{Edit} $\rightarrow$ \mi{Enable Sheet Music}.
+
+\newpage
+\subsection{File Information}
+
+\rcgnc{0.62}{image/info.png}
+
+Facts about the open file or live input: its size and length, the measures, meters, keys, and tempos it has, and the range,
+loudness, length, and density of its notes. The number of notes of each pitch and the size and range of the largest tracks are
+shown as charts.
+
+This feature is accessible via \mi{Info} $\rightarrow$ \mi{File Info}.
 
 \subsection{Song Time}
 
@@ -705,7 +729,8 @@ setting both of these colors for all notes at the same time using a predefined a
 the user can still manually override any algorithmically generated color.
 
 Colors are changed by right-clicking an object and choosing \mi{Change Color} (or \mi{Change Part Color} for a note,
-\mi{Change Line Color} for the \textit{now}-line and measure lines), which opens a color selector. While it is open,
+\mi{Change Line Color} for the \textit{now}-line and measure lines, or \mi{Change Note Color} for notes and lines of sheet
+music), which opens a color selector. While it is open,
 a hex color can also be entered with the \#\mi{XXXXXX} command. The right-click menu of a note also shows its pitch and
 number at the top, and offers \mi{Set Tonic}.
 
@@ -719,7 +744,7 @@ number at the top, and offers \mi{Set Tonic}.
   Note                    & \{On, Off\} Color (for each \{Track, Tonic Offset, Velocity Value\})\\
   \textit{Now}-Line       & Line Color \\
   Measure Lines           & Line Color \\
-  Sheet Music             & Background Color \\
+  Sheet Music             & Background Color, Note Color \\
   Background              & Background Color \\
   \hline
 \end{tabular}
@@ -878,7 +903,8 @@ The MKI format is defined as follows:
   \mi{0x01[1:1]}                  & Image Exists? \\
   \mi{0x01[0:0]}                  & Display Key Signature \\
   \mi{0x02[7:7]}                  & Display Tempo \\
-  \mi{0x02[6:5]}                  & Orientation (since version \mi{1f}) \\
+  \mi{0x02[6:5]}                  & Layout (since version \mi{1f}): \mi{0} horizontal, \mi{1} falling, \\
+                                  & \mi{2} falling with piano, \mi{3} horizontal with piano \\
   \mi{0x02[4:4]}                  & Display Overview (since version \mi{1f}) \\
   \mi{0x02[3:0]-0x09}             & \mi{[reserved]} \\
   \mi{0x0A[7:4]}                  & Color Scheme \\
@@ -957,7 +983,9 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x29[6:5]}                  & Nearby Measure Count, less one (since version \mi{1f}) \\
   \mi{0x29[4:4]}                  & Chord Path (since version \mi{1f}) \\
   \mi{0x29[3:3]}                  & Sympathetic Strings (since version \mi{1f}) \\
-  \mi{0x29[2:0]-0x2F}             & \mi{[reserved]} \\
+  \mi{0x29[2:0]}                  & \mi{[reserved]} \\
+  \mi{0x2A-0x2C}                  & Sheet Music Note Color (since version \mi{1f}) \\
+  \mi{0x2D-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
 \rcend
