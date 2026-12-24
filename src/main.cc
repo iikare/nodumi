@@ -87,6 +87,9 @@ int main(int argc, char* argv[]) {
   constexpr double default_fall_now = 0.2;
   double fall_now = default_fall_now;
 
+  bool show_overview = false;
+  bool overview_move = false;
+
   string FPSText = "";
 
   enumChecker<hoverType> hoverType;
@@ -222,7 +225,7 @@ int main(int argc, char* argv[]) {
         const fileType loaded =
             ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                      measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom,
-                     voronoi_zoom, nowLineX, orientation, fall_now);
+                     voronoi_zoom, nowLineX, orientation, fall_now, show_overview);
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
@@ -248,6 +251,8 @@ int main(int argc, char* argv[]) {
           viewMenu.setContentLabel(
               songTimeType != SONGTIME_NONE ? "VIEW_MENU_HIDE_SONG_TIME" : "VIEW_MENU_SHOW_SONG_TIME",
               VIEW_MENU_SONG_TIME);
+          viewMenu.setContentLabel(show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
+                                   VIEW_MENU_OVERVIEW);
         }
         ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
 
@@ -279,7 +284,7 @@ int main(int argc, char* argv[]) {
       else {
         ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
                  colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
-                 orientation, fall_now);
+                 orientation, fall_now, show_overview);
       }
     }
 
@@ -347,10 +352,15 @@ int main(int argc, char* argv[]) {
       shown_orientation = orientation;
     }
     const bool has_piano = orientation == ORIENT_PIANO;
+    const bool has_overview =
+        show_overview && !ctr.getLiveState() && ctr.getNoteCount() > 0 && ctr.getLastTime() > 0;
 
+    // from the bottom up, the overview, the piano, and the notes
+    const int overview_height = has_overview ? overview_strip::height : 0;
+    const rect overview_area = {0, ctr.getHeight() - overview_height, ctr.getWidth(), overview_height};
     const int piano_height =
-        has_piano ? find_piano_height(ctr.getWidth(), ctr.getHeight() - ctr.topHeight) : 0;
-    const int view_bottom = ctr.getHeight() - piano_height;
+        has_piano ? find_piano_height(ctr.getWidth(), overview_area.y - ctr.topHeight) : 0;
+    const int view_bottom = overview_area.y - piano_height;
     // played notes would fall out of view, so they rise from the now line
     const bool rising = falling && ctr.getLiveState();
     const roll_direction direction = rising    ? roll_direction::UP
@@ -1172,6 +1182,14 @@ int main(int argc, char* argv[]) {
     if (has_piano) {
       draw_piano(scene, {0, view_bottom, ctr.getWidth(), piano_height});
     }
+    if (has_overview) {
+      const bool on_overview = pointInBox(getMousePosition(), overview_area) && !ctr.menu.mouseOnMenu() &&
+                               !hoverType.contains(HOVER_DIALOG);
+      if (on_overview) {
+        hoverType.add(HOVER_OVERVIEW);
+      }
+      ctr.overview.render(scene, overview_area, on_overview || overview_move ? ctr.getMouseX() : -1);
+    }
 
     // menu bar rendering
     drawRectangle(0, 0, ctr.getWidth(), ctr.menuHeight, ctr.bgMenu);
@@ -1374,7 +1392,7 @@ int main(int argc, char* argv[]) {
         if (ctr.getFileType() == FILE_MKI) {
           ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                    measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                   nowLineX, orientation, fall_now);
+                   nowLineX, orientation, fall_now, show_overview);
           break;
         }
         [[fallthrough]];
@@ -1813,6 +1831,10 @@ int main(int argc, char* argv[]) {
                                  VIEW_MENU_BACKGROUND);
               showImage = !showImage;
               break;
+            case VIEW_MENU_OVERVIEW:
+              viewMenu.swapLabel("VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_HIDE_OVERVIEW", VIEW_MENU_OVERVIEW);
+              show_overview = !show_overview;
+              break;
             case VIEW_MENU_FPS:
               viewMenu.swapLabel("VIEW_MENU_SHOW_FPS", "VIEW_MENU_HIDE_FPS", VIEW_MENU_FPS);
               showFPS = !showFPS;
@@ -2102,6 +2124,9 @@ int main(int argc, char* argv[]) {
         ctr.dialog.clear_status();
       }
 
+      if (!picked && hoverType.contains(HOVER_OVERVIEW)) {
+        overview_move = true;
+      }
       if (!picked &&
           !hoverType.contains(HOVER_NOW, HOVER_NOTE, HOVER_MEASURE, HOVER_MENU, HOVER_SHEET, HOVER_DIALOG) &&
           !hoverType.containsLastFrame(HOVER_MENU, HOVER_MEASURE)) {
@@ -2124,6 +2149,7 @@ int main(int argc, char* argv[]) {
       colorCircle = false;
 
       nowMove = false;
+      overview_move = false;
       ctr.image.finalizePosition();
 
       if (ctr.dialog.get_status(DIALOG::PREFERENCES)) {
@@ -2133,8 +2159,13 @@ int main(int argc, char* argv[]) {
     if (ctr.window.is_button_down(SDL_BUTTON_LEFT)) {
       ctr.image.updatePosition();
 
+      if (overview_move && has_overview) {
+        ctr.timeOffset = ctr.overview.find_time(overview_area, ctr.getMouseX());
+        pauseOffset = ctr.timeOffset;
+      }
+
       if (on_now_line() && !hoverType.contains(HOVER_DIALOG) && !colorSelect.render &&
-          !ctr.menu.mouseOnMenu() && !ctr.image.movable()) {
+          !ctr.menu.mouseOnMenu() && !ctr.image.movable() && !overview_move) {
         nowMove = true;
       }
       if (nowMove && nowLine && !has_piano) {
@@ -2252,7 +2283,8 @@ int main(int argc, char* argv[]) {
         (nowMove || (hoverType.contains(HOVER_NOW) && !colorSelect.render && !ctr.image.movable()))) {
       cursor = falling ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
     }
-    else if (ctr.menu.on_item() || ctr.dialog.on_control() || on_fullscreen) {
+    else if (ctr.menu.on_item() || ctr.dialog.on_control() || on_fullscreen ||
+             hoverType.contains(HOVER_OVERVIEW)) {
       cursor = SDL_SYSTEM_CURSOR_POINTER;
     }
     ctr.window.set_cursor(cursor);

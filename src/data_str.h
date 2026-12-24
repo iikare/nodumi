@@ -32,6 +32,8 @@
                         {"VIEW_MENU_SHOW_MEASURE_NUMBER",       "Show Measure Number"}, \
                         {"VIEW_MENU_HIDE_BACKGROUND",           "Hide Background"}, \
                         {"VIEW_MENU_SHOW_BACKGROUND",           "Show Background"}, \
+                        {"VIEW_MENU_SHOW_OVERVIEW",             "Show Overview"}, \
+                        {"VIEW_MENU_HIDE_OVERVIEW",             "Hide Overview"}, \
                         {"VIEW_MENU_SHOW_FPS",                  "Show FPS"}, \
                         {"VIEW_MENU_HIDE_FPS",                  "Hide FPS"}, \
                         {"DISPLAY_MENU_DEFAULT",                "Bar"}, \

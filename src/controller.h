@@ -27,6 +27,7 @@
 #include "option.h"
 #include "output.h"
 #include "output_sync.h"
+#include "overview.h"
 #include "particle.h"
 #include "shader.h"
 #include "text.h"
@@ -128,8 +129,8 @@ class controller {
 
                 int& songTimeType, int& tonicOffset,
 
-                double& note_zoom, double& voronoi_zoom, double& nowLineX, int& orientation,
-                double& fall_now);
+                double& note_zoom, double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now,
+                bool& show_overview);
   // the old file is kept if this fails
   bool save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
             bool measureLine, bool measureNumber,
@@ -138,7 +139,8 @@ class controller {
 
             int songTimeType, int tonicOffset,
 
-            double note_zoom, double voronoi_zoom, double nowLineX, int orientation, double fall_now);
+            double note_zoom, double voronoi_zoom, double nowLineX, int orientation, double fall_now,
+            bool show_overview);
 
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }
@@ -210,6 +212,7 @@ class controller {
   glowController glow;
   voronoiController voronoi;
   fftController fft;
+  overview_strip overview;
 
   // the notes alone, for effects that need their outline
   render_target note_layer;

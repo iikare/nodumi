@@ -227,6 +227,7 @@ void controller::unloadData() {
 
   voronoi.unloadData();
   glow.unload();
+  overview.unload();
   gfx.unload_target(note_layer);
   gfx.unload_target(sheet_layer);
   gfx.unload_target(framebuffer);
@@ -565,6 +566,7 @@ bool controller::start_video(const string& path) {
 void controller::reset_views() {
   fft.reset();
   voronoi.reset();
+  overview.reset();
 }
 
 void controller::update_video() {
@@ -893,7 +895,7 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
                                "VIEW_MENU_HIDE_SONG_TIME", "VIEW_MENU_SHOW_KEY_SIGNATURE",
                                "VIEW_MENU_SHOW_TEMPO", "VIEW_MENU_HIDE_NOW_LINE",
                                "VIEW_MENU_HIDE_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_NUMBER",
-                               "VIEW_MENU_HIDE_BACKGROUND", "VIEW_MENU_HIDE_FPS");
+                               "VIEW_MENU_HIDE_BACKGROUND", "VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_HIDE_FPS");
     case CONTENT_DISPLAY:
       return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_LINE", "DISPLAY_MENU_PULSE",
                                "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
@@ -1131,7 +1133,8 @@ bool find_mki_midi(const string& bytes, string& midi_bytes) {
 fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showImage, bool& showKey,
                           bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
                           int& displayMode, int& songTimeType, int& tonicOffset, double& note_zoom,
-                          double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now) {
+                          double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now,
+                          bool& show_overview) {
   auto start = std::chrono::high_resolution_clock::now();
   const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
 
@@ -1226,13 +1229,15 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
     // 0x02:[7:7] - tempo display
     // 0x02:[6:5] - orientation (since v1f)
-    // 0x02:[4:0] - reserved
+    // 0x02:[4:4] - overview display (since v1f)
+    // 0x02:[3:0] - reserved
     readByte();
     showTempo = byteBuf & (1 << 7);
     orientation = (byteBuf >> 5) & 0b11;
     if (orientation >= ORIENT_NONE) {
       orientation = ORIENT_HORIZONTAL;
     }
+    show_overview = byteBuf & (1 << 4);
 
     // 0x03-0x09 - reserved
     readUntil(0x09);
@@ -1601,7 +1606,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
                       int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX,
-                      int orientation, double fall_now) {
+                      int orientation, double fall_now, bool show_overview) {
   image.finish_load();
 
   std::error_code error;
@@ -1676,10 +1681,12 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
 
   // 0x02:[7:7] - tempo display
   // 0x02:[6:5] - orientation
-  // 0x02:[4:0] - reserved
+  // 0x02:[4:4] - overview display
+  // 0x02:[3:0] - reserved
   uint8_t byte2 = 0;
   byte2 |= (showTempo << 7);
   byte2 |= (static_cast<uint8_t>(orientation) << 5);
+  byte2 |= (show_overview << 4);
   writeByte(byte2);
 
   // 0x03-0x09 - reserved
