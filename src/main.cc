@@ -536,14 +536,15 @@ int main(int argc, char* argv[]) {
         draw(ctr.bgColor2);
         return;
       }
-      constexpr int margin = 4;
       const vec2 size = measureTextEx(label);
       ctr.setShaderValue("SH_CONTRAST", "text_corner",
                          vec2{static_cast<float>(x), ctr.getHeight() - y - size.y});
       ctr.setShaderValue("SH_CONTRAST", "text_size", size);
-      ctr.setShaderValue("SH_CONTRAST", "text_margin", static_cast<float>(margin));
-      // the shader colors black as a backing
-      drawRectangle(x - margin, y - margin, size.x + 2 * margin, size.y + 2 * margin, {0, 0, 0}, alpha);
+      // the shader colors black as a backing, which ends at the line beside or below a number
+      constexpr int margin = 4;
+      const int bottom_margin = falling ? 3 : 1;
+      drawRectangle(x - margin, y - margin, size.x + 2 * margin, size.y + margin + bottom_margin, {0, 0, 0},
+                    alpha);
       draw({255, 255, 255});
       ctr.setShaderValue("SH_CONTRAST", "text_size", vec2{0, 0});
     };

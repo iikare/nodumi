@@ -9,8 +9,6 @@ uniform sampler2D texture1;
 // lower left corner and size of the text that is drawn, with no size for lines
 uniform vec2 text_corner;
 uniform vec2 text_size;
-// how far the backing of the text reaches past it
-uniform float text_margin;
 
 out vec4 finalColor;
 
@@ -52,12 +50,12 @@ void main() {
 
     if (text_size.x > 0.0f) {
       vec3 main_color = find_main_color();
-      color = vec3(1.0f - step(0.5f, find_luma(main_color)));
-      // black is the backing, seen only where the text is hard to tell from what is under it
+      float main_luma = find_luma(main_color);
+      color = vec3(1.0f - step(0.5f, main_luma));
+      // black is the backing, seen only where the text stands out less than on its main color
       if (fragColor.r < 0.5f) {
-        vec2 past = max(abs(gl_FragCoord.xy - text_corner - text_size / 2.0f) - text_size / 2.0f, 0.0f);
-        amount *= 1.0f - smoothstep(0.0f, text_margin, length(past));
-        amount *= 1.0f - smoothstep(0.3f, 0.6f, abs(luma - color.r));
+        const float least_loss = 0.03f;
+        amount *= step(least_loss, abs(main_luma - color.r) - abs(luma - color.r));
         color = main_color;
       }
     }
