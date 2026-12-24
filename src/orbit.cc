@@ -19,6 +19,7 @@ namespace {
 // how many turns notes take to fade
 constexpr double trail_turns = 3;
 constexpr double hole_share = 0.12;
+constexpr int label_margin = 26;
 
 // time in measures, where the whole part is the index of one
 class turn_map {
@@ -135,7 +136,6 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
   const double turn = turns.find_turn(scene.offset);
   const int measure = turn;
 
-  constexpr int label_margin = 26;
   constexpr double widest = 0.32;
   double radius = area.height / 2.0 - label_margin;
   if (style.sides > 0) {
@@ -248,53 +248,60 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
     draw_centered(std::to_string(measure + 1), center.x, center.y, size, 255);
   }
 
-  // side measures shrink with distance, and move over just before the next measure
-  constexpr double shrink = 0.74;
-  constexpr double spread = 1.14;
+  if (style.sides > 0 && turns.get_count() > 0) {
+    draw_sides(scene, area, radius, measure, style);
+  }
+  return hovered;
+}
+
+void orbit_mode::draw_sides(const note_scene& scene, const rect& area, double radius, int measure,
+                            const orbit_style& style) {
+  constexpr double fade_s = 0.4;
+  if (measure != shown_measure) {
+    last_measure = shown_measure;
+    shown_measure = measure;
+    fade = last_measure == -1 ? 1 : 0;
+  }
+  else {
+    fade = std::min(1.0, fade + ctr.window.get_frame_time() / fade_s);
+  }
+
+  // they shrink with distance, and spread over the room there is
+  constexpr double shrink = 0.78;
+  constexpr double most_share = 0.46;
+  constexpr double least_gap = 14;
   constexpr double least_radius = 16;
   double total = 0;
   for (int i = 0; i < style.sides; i++) {
-    total += std::pow(shrink, i);
+    total += 2 * std::pow(shrink, i);
   }
-  const double side_room = area.width / 2.0 - radius - 2 * label_margin;
-  const double side_radius = style.sides > 0 ? std::min(0.4 * radius, side_room / (2 * spread * total)) : 0;
-  if (side_radius < least_radius || turns.get_count() == 0) {
-    return hovered;
+  const double room = area.width / 2.0 - radius - label_margin;
+  const double side_radius = std::min(most_share * radius, (room - least_gap * (style.sides + 1)) / total);
+  if (side_radius < least_radius) {
+    return;
   }
-  constexpr double longest_slide = 0.35 * UNIT_TPS;
-  const double length = turns.get_start(measure + 1) - turns.get_start(measure);
-  const double slide_length = std::min(longest_slide, length / 4);
-  const double left = turns.get_start(measure + 1) - scene.offset;
-  const double slide = slide_length > 0 && !ctr.getLiveState() ? smooth_step(1 - left / slide_length) : 0;
-  // place 0 is the large circle
-  const auto find_place = [&](int i) -> pair<double, double> {
-    if (i == 0) {
-      return {0, radius};
-    }
-    double x = radius + label_margin;
-    for (int j = 1; j < i; j++) {
-      x += 2 * spread * side_radius * std::pow(shrink, j - 1);
-    }
+  const double gap = (room - total * side_radius) / (style.sides + 1);
+
+  const turn_map turns;
+  const int newest = ctr.getLiveState() ? measure : turns.get_count() - 1;
+  const vec2 center = {area.x + area.width / 2.0f, area.y + area.height / 2.0f};
+  double x = radius + label_margin;
+  for (int i = 1; i <= style.sides; i++) {
     const double own = side_radius * std::pow(shrink, i - 1);
-    return {x + spread * own, own};
-  };
-  const int last_measure = ctr.getLiveState() ? measure : turns.get_count() - 1;
-  for (int i = measure - style.sides; i <= std::min(last_measure, measure + style.sides + 1); i++) {
-    const double place = i - measure - slide;
-    const double distance = std::abs(place);
-    if (i < 0 || distance < 0.01 || distance >= style.sides + 1) {
-      continue;
+    x += gap + own;
+    for (const int side : {-1, 1}) {
+      const key_rings rings = {{static_cast<float>(center.x + side * x), center.y}, own, lowest, highest};
+      const double strength = side < 0 ? 0.75 : 1;
+      const auto draw = [&](int shown, double alpha) {
+        if (shown >= 0 && shown <= newest && alpha > 0) {
+          draw_side(scene, turns, rings, shown, strength * alpha, style.numbers);
+        }
+      };
+      if (last_measure != -1) {
+        draw(last_measure + side * i, 1 - smooth_step(fade));
+      }
+      draw(measure + side * i, smooth_step(fade));
     }
-    const int near = distance;
-    const auto [near_x, near_radius] = find_place(near);
-    const auto [far_x, far_radius] = find_place(near + 1);
-    const double ratio = distance - near;
-    const double x = near_x + (far_x - near_x) * ratio;
-    const double own = near_radius + (far_radius - near_radius) * ratio;
-    const double shown = std::min({1.0, distance * distance, style.sides + 1 - distance});
-    const vec2 side_center = {static_cast<float>(center.x + (place < 0 ? -x : x)), center.y};
-    draw_side(scene, turns, {side_center, own, lowest, highest}, i, shown * (place < 0 ? 0.75 : 1),
-              style.numbers);
+    x += own;
   }
-  return hovered;
 }
