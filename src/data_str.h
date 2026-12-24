@@ -34,6 +34,8 @@
                         {"VIEW_MENU_SHOW_BACKGROUND",           "Show Background"}, \
                         {"VIEW_MENU_SHOW_OVERVIEW",             "Show Overview"}, \
                         {"VIEW_MENU_HIDE_OVERVIEW",             "Hide Overview"}, \
+                        {"VIEW_MENU_SHOW_PIANO",                "Show Piano"}, \
+                        {"VIEW_MENU_HIDE_PIANO",                "Hide Piano"}, \
                         {"VIEW_MENU_SHOW_FPS",                  "Show FPS"}, \
                         {"VIEW_MENU_HIDE_FPS",                  "Hide FPS"}, \
                         {"DISPLAY_MENU_DEFAULT",                "Bar"}, \
@@ -48,7 +50,6 @@
                         {"DISPLAY_MENU_STRINGS",                "Strings"}, \
                         {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
                         {"ORIENTATION_MENU_FALLING",            "Falling"}, \
-                        {"ORIENTATION_MENU_PIANO",              "Falling (Piano)"}, \
                         {"SONG_MENU_RELATIVE",                  "Relative"}, \
                         {"SONG_MENU_ABSOLUTE",                  "Absolute"}, \
                         {"MIDI_MENU_MIDI",                      "Midi"}, \

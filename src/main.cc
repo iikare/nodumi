@@ -80,9 +80,8 @@ int main(int argc, char* argv[]) {
   };
 
   int orientation = ORIENT_HORIZONTAL;
-  // with or without a piano, as last used
-  int last_falling = ORIENT_FALLING;
-  int shown_layout = orientation;
+  bool show_piano = false;
+  int shown_layout = 0;
   double nowLineX = ctr.getWidth() / 2.0f;
   // place of the now line when notes fall, as a fraction of the way up
   constexpr double default_fall_now = 0.2;
@@ -226,7 +225,7 @@ int main(int argc, char* argv[]) {
         const fileType loaded =
             ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                      measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom,
-                     voronoi_zoom, nowLineX, orientation, fall_now, show_overview);
+                     voronoi_zoom, nowLineX, orientation, fall_now, show_overview, show_piano);
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
@@ -254,6 +253,8 @@ int main(int argc, char* argv[]) {
               VIEW_MENU_SONG_TIME);
           viewMenu.setContentLabel(show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
                                    VIEW_MENU_OVERVIEW);
+          viewMenu.setContentLabel(show_piano ? "VIEW_MENU_HIDE_PIANO" : "VIEW_MENU_SHOW_PIANO",
+                                   VIEW_MENU_PIANO);
         }
         ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
 
@@ -285,7 +286,7 @@ int main(int argc, char* argv[]) {
       else {
         ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
                  colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
-                 orientation, fall_now, show_overview);
+                 orientation, fall_now, show_overview, show_piano);
       }
     }
 
@@ -346,17 +347,14 @@ int main(int argc, char* argv[]) {
 
     // these two have places of their own for the keys and time
     const bool is_roll = displayMode != DISPLAY_ORBIT && displayMode != DISPLAY_TONNETZ;
-    const bool falling = is_roll && orientation != ORIENT_HORIZONTAL;
-    if (orientation != ORIENT_HORIZONTAL) {
-      last_falling = orientation;
-    }
+    const bool falling = is_roll && orientation == ORIENT_FALLING;
+    const bool has_piano = is_roll && show_piano;
     // modes on the roll share their positions, so particles can stay
-    const int layout = is_roll ? orientation : -displayMode;
+    const int layout = is_roll ? 2 * falling + has_piano : -displayMode;
     if (layout != shown_layout) {
       ctr.particle.clear();
       shown_layout = layout;
     }
-    const bool has_piano = is_roll && orientation == ORIENT_PIANO;
     const bool has_overview =
         show_overview && !ctr.getLiveState() && ctr.getNoteCount() > 0 && ctr.getLastTime() > 0;
 
@@ -364,18 +362,22 @@ int main(int argc, char* argv[]) {
     const int overview_height = has_overview ? overview_strip::height : 0;
     const rect overview_area = {0, ctr.getHeight() - overview_height, ctr.getWidth(), overview_height};
     const int piano_height =
-        has_piano ? find_piano_height(ctr.getWidth(), overview_area.y - ctr.topHeight) : 0;
+        has_piano && falling ? find_piano_depth(ctr.getWidth(), overview_area.y - ctr.topHeight, false) : 0;
     const int view_bottom = overview_area.y - piano_height;
-    // played notes would fall out of view, so they rise from the now line
+    const int piano_width =
+        has_piano && !falling ? find_piano_depth(view_bottom - ctr.topHeight, ctr.getWidth(), true) : 0;
+    // played notes would fall out of view or go behind the piano, so they move the other way
     const bool rising = falling && ctr.getLiveState();
-    const roll_direction direction = rising    ? roll_direction::UP
-                                     : falling ? roll_direction::DOWN
-                                               : roll_direction::LEFT;
-    const roll_view view(ctr.getWidth(), ctr.topHeight, view_bottom, ctr.menuHeight, direction);
+    const bool mirrored = piano_width > 0 && ctr.getLiveState();
+    const roll_direction direction = rising     ? roll_direction::UP
+                                     : falling  ? roll_direction::DOWN
+                                     : mirrored ? roll_direction::RIGHT
+                                                : roll_direction::LEFT;
+    const roll_view view(ctr.getWidth(), ctr.topHeight, view_bottom, piano_width, ctr.menuHeight, direction);
 
     const auto find_now = [&]() -> double {
       if (!falling) {
-        return nowLineX;
+        return !has_piano ? nowLineX : mirrored ? view.get_length() : piano_width;
       }
       const double up = has_piano ? 0 : round(fall_now * view.get_length());
       return rising ? view.get_length() - up : up;
@@ -399,13 +401,14 @@ int main(int argc, char* argv[]) {
     };
     const auto add_emitter = [&](int i, double x, double y, double w, double h, const colorRGB& col,
                                  const colorRGB& col_inv) {
-      if (!falling) {
+      if (direction == roll_direction::LEFT) {
         ctr.particle.add_emitter(i, {x, y, w, h, col, col_inv});
         return;
       }
       const vec2 near = view.to_window(x, y);
       const vec2 far = view.to_window(x + w, y + h);
-      ctr.particle.add_emitter(i, {far.x, min(near.y, far.y), h, w, col, col_inv});
+      ctr.particle.add_emitter(
+          i, {min(near.x, far.x), min(near.y, far.y), falling ? h : w, falling ? w : h, col, col_inv});
     };
 
     // update hover status
@@ -615,21 +618,26 @@ int main(int argc, char* argv[]) {
               continue;
             }
 
+            // numbers are on the side that their measure is on, and fade towards the edges
+            const string number = to_string(i + 1);
+            const double number_x =
+                mirrored ? view.to_window(line_column, 0).x - 4 - measureTextEx(number).x : line_column + 4;
+            const double place = (mirrored ? number_x - 4 : measureLineX) - piano_width;
+            const double room = ctr.getWidth() - piano_width;
             double fadeWidth = 2.0 * measureSpacing;
-            int measureLineTextAlpha = 255 * (min(fadeWidth, ctr.getWidth() - measureLineX)) / fadeWidth;
+            int measureLineTextAlpha = 255 * clampValue(min(fadeWidth, room - place) / fadeWidth, 0.0, 1.0);
 
             if (((showTempo && !ctr.getLiveState()) || showKey || songTimeType != SONGTIME_NONE) &&
-                measureLineX + 4 < songInfoSize.x + fadeWidth / 2.0) {
-              measureLineTextAlpha = max(
-                  0.0, min(255.0, 255.0 * (1 - (songInfoSize.x + fadeWidth / 2.0 - measureLineX - 4) / 10)));
-            }
-            else if (measureLineX < fadeWidth) {
+                place + 4 < songInfoSize.x + fadeWidth / 2.0) {
               measureLineTextAlpha =
-                  255 * max(0.0, (min(fadeWidth, measureLineX + measureSpacing)) / fadeWidth);
+                  max(0.0, min(255.0, 255.0 * (1 - (songInfoSize.x + fadeWidth / 2.0 - place - 4) / 10)));
+            }
+            else if (place < fadeWidth) {
+              measureLineTextAlpha = 255 * max(0.0, (min(fadeWidth, place + measureSpacing)) / fadeWidth);
             }
 
             int measureTextY = ctr.menuHeight + 4 + (ctr.renderSheet ? ctr.barHeight : 0);
-            drawTextEx(to_string(i + 1), line_column + 4, measureTextY, ctr.bgColor2, measureLineTextAlpha);
+            drawTextEx(number, number_x, measureTextY, ctr.bgColor2, measureLineTextAlpha);
           }
         }
       }
@@ -669,9 +677,12 @@ int main(int argc, char* argv[]) {
     if (ctr.option.get(OPTION::PARTICLE)) {
       const bool moving = ctr.is_playing() || ctr.getLiveState();
       // notes end at piano keys unless they rise from them
-      const bool drifts = moving && is_roll && (!has_piano || rising);
+      const bool drifts = moving && is_roll && (!has_piano || rising || mirrored);
       const float drift = drifts ? find_zoom() * UNIT_TPS : 0;
-      const vec2 scroll = rising ? vec2{0, -drift} : falling ? vec2{0, drift} : vec2{-drift, 0};
+      const vec2 scroll = rising     ? vec2{0, -drift}
+                          : falling  ? vec2{0, drift}
+                          : mirrored ? vec2{drift, 0}
+                                     : vec2{-drift, 0};
       ctr.particle.update(moving, scroll,
                           displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
       ctr.particle.render();
@@ -1068,7 +1079,7 @@ int main(int argc, char* argv[]) {
       bool foundNote = false;
       for (int bin = 0; bin < ctr.fft.get_bin_count(); ++bin) {
         // one pixel lines, with a wider box for hovering
-        const int x = fftController::bin_spacing * (bin + 1);
+        const int x = piano_width + fftController::bin_spacing * (bin + 1);
         const double bar_h = heights[bin] * max_h;
 
         // each note's share stacks from the bottom, highest track first
@@ -1132,7 +1143,9 @@ int main(int argc, char* argv[]) {
     }
 
     if (has_piano) {
-      draw_piano(scene, {0, view_bottom, ctr.getWidth(), piano_height});
+      const rect below = {0, view_bottom, ctr.getWidth(), piano_height};
+      const rect beside = {0, ctr.topHeight, piano_width, view_bottom - ctr.topHeight};
+      draw_piano(scene, falling ? below : beside, !falling);
     }
     if (has_overview) {
       const bool on_overview = pointInBox(getMousePosition(), overview_area) && !ctr.menu.mouseOnMenu() &&
@@ -1164,6 +1177,7 @@ int main(int argc, char* argv[]) {
 
     // option actions
 
+    songTimePosition.x = piano_width + 6;
     string songTimeContent = "";
 
     switch (songTimeType) {
@@ -1202,7 +1216,8 @@ int main(int argc, char* argv[]) {
       if (songTimeType != SONGTIME_NONE || showKey) {
         tl_offset += tl_spacing;
       }
-      drawTextEx(ctr.getTempoLabel(ctr.timeOffset), tl_offset, songTimePosition.y, ctr.bgColor2);
+      drawTextEx(ctr.getTempoLabel(ctr.timeOffset), piano_width + tl_offset, songTimePosition.y,
+                 ctr.bgColor2);
     }
 
     if (!ctr.buffer.empty() && !ctr.video.is_recording()) {
@@ -1346,7 +1361,7 @@ int main(int argc, char* argv[]) {
         if (ctr.getFileType() == FILE_MKI) {
           ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                    measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                   nowLineX, orientation, fall_now, show_overview);
+                   nowLineX, orientation, fall_now, show_overview, show_piano);
           break;
         }
         [[fallthrough]];
@@ -1419,7 +1434,7 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::FLIP_DIRECTION:
         if (is_roll) {
-          orientation = orientation == ORIENT_HORIZONTAL ? last_falling : ORIENT_HORIZONTAL;
+          orientation = falling ? ORIENT_HORIZONTAL : ORIENT_FALLING;
         }
         break;
       case ACTION::SET_COLOR: {
@@ -1698,9 +1713,6 @@ int main(int argc, char* argv[]) {
             case ORIENTATION_MENU_FALLING:
               orientation = ORIENT_FALLING;
               break;
-            case ORIENTATION_MENU_PIANO:
-              orientation = ORIENT_PIANO;
-              break;
           }
           break;
       }
@@ -1804,6 +1816,10 @@ int main(int argc, char* argv[]) {
             case VIEW_MENU_OVERVIEW:
               viewMenu.swapLabel("VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_HIDE_OVERVIEW", VIEW_MENU_OVERVIEW);
               show_overview = !show_overview;
+              break;
+            case VIEW_MENU_PIANO:
+              viewMenu.swapLabel("VIEW_MENU_SHOW_PIANO", "VIEW_MENU_HIDE_PIANO", VIEW_MENU_PIANO);
+              show_piano = !show_piano;
               break;
             case VIEW_MENU_FPS:
               viewMenu.swapLabel("VIEW_MENU_SHOW_FPS", "VIEW_MENU_HIDE_FPS", VIEW_MENU_FPS);

@@ -119,11 +119,15 @@ class gfx_controller {
 
   // until end_turn, x goes up or down from the corner and y goes left from it
   void begin_turn(const vec2& corner, bool up) {
-    turned = true;
-    turned_up = up;
+    turned = up ? turn::UP : turn::DOWN;
     turn_corner = corner;
   }
-  void end_turn() { turned = false; }
+  // until end_turn, x goes left from the corner
+  void begin_mirror(const vec2& corner) {
+    turned = turn::MIRRORED;
+    turn_corner = corner;
+  }
+  void end_turn() { turned = turn::NONE; }
 
   // shapes drawn while level is above 0 are also kept as light, scaled by it
   void set_light(float level) { light = level; }
@@ -149,7 +153,7 @@ class gfx_controller {
     out[2] = c;
     out[3] = d;
     vertex_count += 4;
-    if (turned) {
+    if (turned != turn::NONE) {
       turn_quad(out);
     }
     if (light > 0) {
@@ -191,8 +195,8 @@ class gfx_controller {
   vector<vertex> lit_vertices;
   float light = 0;
 
-  bool turned = false;
-  bool turned_up = false;
+  enum class turn { NONE, UP, DOWN, MIRRORED };
+  turn turned = turn::NONE;
   vec2 turn_corner;
 
   const shader_program* default_shader = nullptr;

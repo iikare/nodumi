@@ -391,11 +391,15 @@ void gfx_controller::keep_light(const vertex* corners) {
 void gfx_controller::turn_quad(vertex* corners) const {
   for (int i = 0; i < 4; i++) {
     vertex& v = corners[i];
+    if (turned == turn::MIRRORED) {
+      v.x = turn_corner.x - v.x;
+      continue;
+    }
     const float along = v.x;
     v.x = turn_corner.x - v.y;
-    v.y = turn_corner.y + (turned_up ? -along : along);
+    v.y = turn_corner.y + (turned == turn::UP ? -along : along);
   }
-  if (turned_up) {
+  if (turned != turn::DOWN) {
     // mirrored, so the corners go the other way around to face the front
     std::swap(corners[1], corners[3]);
   }
@@ -441,7 +445,7 @@ void gfx_controller::solid_strip(const vec2* points, int count, const rgba& col)
       out[2] = {rung[3].x, rung[3].y, solid_uv, solid_uv, color};
       out[3] = {rung[2].x, rung[2].y, solid_uv, solid_uv, color};
     }
-    if (turned) {
+    if (turned != turn::NONE) {
       for (vertex* quad = start; quad < out; quad += 4) {
         turn_quad(quad);
       }

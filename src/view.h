@@ -3,16 +3,19 @@
 #include "box.h"
 #include "gfx_types.h"
 
-enum class roll_direction { LEFT, DOWN, UP };
+// where notes move to
+enum class roll_direction { LEFT, RIGHT, DOWN, UP };
 
 // positions go along time and across the keys, high keys first, in every direction
 class roll_view {
  public:
-  // top is below the menus and the sheet
-  roll_view(int width, int top, int bottom, int menu_height, roll_direction direction);
+  // top is below the menus and the sheet, and left is the width of a keyboard beside the notes
+  roll_view(int width, int top, int bottom, int left, int menu_height, roll_direction direction);
 
   // in pixels
-  int get_length() const { return is_upright() ? bottom - top : width; }
+  int get_length() const {
+    return is_upright() ? bottom - top : direction == roll_direction::RIGHT ? width - left : width;
+  }
   int get_breadth() const { return is_upright() ? width : bottom; }
   // where the keys begin
   int get_top() const { return is_upright() ? 0 : top; }
@@ -39,11 +42,15 @@ class roll_view {
   void end() const;
 
  private:
-  bool is_upright() const { return direction != roll_direction::LEFT; }
+  bool is_upright() const { return direction == roll_direction::DOWN || direction == roll_direction::UP; }
+  // whether keys are where a keyboard has them
+  bool has_slots() const { return is_upright() || left > 0; }
+  int get_key_room() const { return is_upright() ? width : bottom - top; }
 
   int width;
   int top;
   int bottom;
+  int left;
   int menu_height;
   roll_direction direction;
 };

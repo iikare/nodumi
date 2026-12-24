@@ -133,7 +133,7 @@ class controller {
                 int& songTimeType, int& tonicOffset,
 
                 double& note_zoom, double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now,
-                bool& show_overview);
+                bool& show_overview, bool& show_piano);
   // the old file is kept if this fails
   bool save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
             bool measureLine, bool measureNumber,
@@ -143,7 +143,7 @@ class controller {
             int songTimeType, int tonicOffset,
 
             double note_zoom, double voronoi_zoom, double nowLineX, int orientation, double fall_now,
-            bool show_overview);
+            bool show_overview, bool show_piano);
 
   bool getProgramState() const { return programState; }
   bool getPlayState() const { return playState; }

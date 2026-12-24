@@ -13,6 +13,9 @@
 namespace {
 
 constexpr int white_count = 52;
+// in widths, where a keyboard below the notes is shorter to leave room for them
+constexpr double white_depth = 4.2;
+constexpr double upright_depth = 6.5;
 constexpr bool is_black(int key) { return (0b010101001010 >> (key % TONIC_COUNT)) & 1; }
 
 const colorRGB white_col(236, 234, 230);
@@ -21,13 +24,13 @@ const colorRGB gap_col(70, 70, 74);
 
 }  // namespace
 
-int find_piano_height(int width, int room) {
-  constexpr double length = 4.2;  // of a white key, in widths
+int find_piano_depth(int length, int room, bool upright) {
   constexpr double most_room = 0.24;
-  return std::min(length * width / white_count, most_room * room);
+  const double white_width = static_cast<double>(length) / white_count;
+  return std::min((upright ? upright_depth : white_depth) * white_width, most_room * room);
 }
 
-void draw_piano(const note_scene& scene, const rect& area) {
+void draw_piano(const note_scene& scene, const rect& area, bool upright) {
   // the newest note of each key
   std::array<int, KEY_COUNT> lit;
   lit.fill(-1);
@@ -41,52 +44,67 @@ void draw_piano(const note_scene& scene, const rect& area) {
     }
   }
 
-  const double white_width = static_cast<double>(area.width) / white_count;
-  const float bottom = area.y + area.height;
-  drawRectangle(area.x, area.y, area.width, area.height, gap_col);
+  // along the keys from the lowest one, and from their back to the front edge
+  const int length = upright ? area.height : area.width;
+  const int depth = upright ? area.width : area.height;
+  const auto draw_part = [&](int first, int last, int back, int front, const colorRGB& col, int alpha = 255) {
+    if (upright) {
+      drawRectangle(area.x + depth - front, area.y + length - last, front - back, last - first, col, alpha);
+    }
+    else {
+      drawRectangle(area.x + first, area.y + back, last - first, front - back, col, alpha);
+    }
+  };
+
+  const double white_width = static_cast<double>(length) / white_count;
+  draw_part(0, length, 0, depth, gap_col);
   int place = 0;
   for (int key = MIN_NOTE_IDX; key <= MAX_NOTE_IDX; key++) {
     if (is_black(key)) {
       continue;
     }
-    const int left = std::lround(area.x + place * white_width);
-    const int right = std::lround(area.x + (place + 1) * white_width);
+    const int first = std::lround(place * white_width);
+    const int last = std::lround((place + 1) * white_width);
     place++;
     const bool down = lit[key] != -1;
     // the front edge can't be seen on a key that is down
     const int edge = down ? 1 : 3;
     const colorRGB col = down ? scene.get_color(lit[key], true) : white_col;
-    drawRectangle(left, area.y, right - left - 1, area.height, colorLERP(col, black_col, 0.25));
-    drawRectangle(left, area.y, right - left - 1, area.height - edge, col);
+    draw_part(first, last - 1, 0, depth, colorLERP(col, black_col, 0.25));
+    draw_part(first, last - 1, 0, depth - edge, col);
 
     constexpr int label_size = 13;
     constexpr int least_width = 20;
-    if (key % TONIC_COUNT == 0 && right - left >= least_width) {
+    constexpr int least_height = 11;
+    if (key % TONIC_COUNT == 0 && last - first >= (upright ? least_height : least_width)) {
       const string label = "C" + std::to_string(key / TONIC_COUNT - 1);
       const vec2 extent = measureTextEx(label, label_size);
-      drawTextEx(label, std::lround((left + right - 1 - extent.x) / 2.0), bottom - edge - extent.y - 3,
-                 black_col, 170, label_size);
+      const double middle = (first + last - 1) / 2.0;
+      const vec2 at = upright ? vec2{static_cast<float>(area.x + edge + 3),
+                                     static_cast<float>(area.y + length - middle - extent.y / 2)}
+                              : vec2{static_cast<float>(area.x + middle - extent.x / 2),
+                                     area.y + depth - edge - extent.y - 3};
+      drawTextEx(label, std::lround(at.x), at.y, black_col, 170, label_size);
     }
   }
-  const double black_width = roll_view::get_slot_width(area.width);
-  const int black_height = std::lround(0.62 * area.height);
+  const double black_width = roll_view::get_slot_width(length);
+  const int black_depth = std::lround(0.62 * depth);
   for (int key = MIN_NOTE_IDX; key <= MAX_NOTE_IDX; key++) {
     if (!is_black(key)) {
       continue;
     }
-    const double slot = area.x + roll_view::find_slot(key, area.width);
-    const int left = std::lround(slot);
-    const int right = std::lround(slot + black_width);
+    const double slot = roll_view::find_slot(key, length);
+    const int first = std::lround(slot);
+    const int last = std::lround(slot + black_width);
     const bool down = lit[key] != -1;
     const int edge = down ? 2 : 5;
     const colorRGB col = down ? scene.get_color(lit[key], true) : black_col;
-    drawRectangle(left, area.y, right - left, black_height, black_col);
-    drawRectangle(left + 1, area.y, right - left - 2, black_height - edge,
-                  down ? col : colorLERP(col, white_col, 0.12));
+    draw_part(first, last, 0, black_depth, black_col);
+    draw_part(first + 1, last - 1, 0, black_depth - edge, down ? col : colorLERP(col, white_col, 0.12));
   }
   // what stands behind the keys leaves a shadow
   constexpr int shadow = 4;
   for (int i = 0; i < shadow; i++) {
-    drawRectangle(area.x, area.y + i, area.width, 1, black_col, 150 - 36 * i);
+    draw_part(0, length, i, i + 1, black_col, 150 - 36 * i);
   }
 }

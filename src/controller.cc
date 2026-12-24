@@ -897,19 +897,18 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
     case CONTENT_EDIT:
       return text.getStringSet("EDIT_MENU_EDIT", "EDIT_MENU_DISABLE_SHEET_MUSIC", "EDIT_MENU_PREFERENCES");
     case CONTENT_VIEW:
-      return text.getStringSet("VIEW_MENU_VIEW", "VIEW_MENU_DISPLAY_MODE", "VIEW_MENU_ORIENTATION",
-                               "VIEW_MENU_HIDE_SONG_TIME", "VIEW_MENU_SHOW_KEY_SIGNATURE",
-                               "VIEW_MENU_SHOW_TEMPO", "VIEW_MENU_HIDE_NOW_LINE",
-                               "VIEW_MENU_HIDE_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_NUMBER",
-                               "VIEW_MENU_HIDE_BACKGROUND", "VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_HIDE_FPS");
+      return text.getStringSet(
+          "VIEW_MENU_VIEW", "VIEW_MENU_DISPLAY_MODE", "VIEW_MENU_ORIENTATION", "VIEW_MENU_HIDE_SONG_TIME",
+          "VIEW_MENU_SHOW_KEY_SIGNATURE", "VIEW_MENU_SHOW_TEMPO", "VIEW_MENU_HIDE_NOW_LINE",
+          "VIEW_MENU_HIDE_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_NUMBER", "VIEW_MENU_HIDE_BACKGROUND",
+          "VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_SHOW_PIANO", "VIEW_MENU_HIDE_FPS");
     case CONTENT_DISPLAY:
       return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_LINE", "DISPLAY_MENU_PULSE",
                                "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
                                "DISPLAY_MENU_LOOP", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
                                "DISPLAY_MENU_STRINGS");
     case CONTENT_ORIENTATION:
-      return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING",
-                               "ORIENTATION_MENU_PIANO");
+      return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING");
     case CONTENT_SONG:
       return text.getStringSet("SONG_MENU_RELATIVE", "SONG_MENU_ABSOLUTE");
     case CONTENT_MIDI:
@@ -1141,7 +1140,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
                           bool& showTempo, bool& measureLine, bool& measureNumber, int& colorMode,
                           int& displayMode, int& songTimeType, int& tonicOffset, double& note_zoom,
                           double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now,
-                          bool& show_overview) {
+                          bool& show_overview, bool& show_piano) {
   auto start = std::chrono::high_resolution_clock::now();
   const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
 
@@ -1235,15 +1234,14 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
     showKey = byteBuf & (1 << 0);
 
     // 0x02:[7:7] - tempo display
-    // 0x02:[6:5] - orientation (since v1f)
+    // 0x02:[6:5] - layout of notes and piano (since v1f)
     // 0x02:[4:4] - overview display (since v1f)
     // 0x02:[3:0] - reserved
     readByte();
     showTempo = byteBuf & (1 << 7);
-    orientation = (byteBuf >> 5) & 0b11;
-    if (orientation >= ORIENT_NONE) {
-      orientation = ORIENT_HORIZONTAL;
-    }
+    const int layout = (byteBuf >> 5) & 0b11;
+    orientation = layout == 1 || layout == 2 ? ORIENT_FALLING : ORIENT_HORIZONTAL;
+    show_piano = layout >= 2;
     show_overview = byteBuf & (1 << 4);
 
     // 0x03-0x09 - reserved
@@ -1626,7 +1624,7 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
                       bool measureLine, bool measureNumber, int colorMode, int displayMode, int songTimeType,
                       int tonicOffset, double note_zoom, double voronoi_zoom, double nowLineX,
-                      int orientation, double fall_now, bool show_overview) {
+                      int orientation, double fall_now, bool show_overview, bool show_piano) {
   image.finish_load();
 
   std::error_code error;
@@ -1700,12 +1698,13 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
   writeByte(byte1);
 
   // 0x02:[7:7] - tempo display
-  // 0x02:[6:5] - orientation
+  // 0x02:[6:5] - 0 for horizontal, 1 for falling, 2 for falling with a piano, 3 for horizontal with one
   // 0x02:[4:4] - overview display
   // 0x02:[3:0] - reserved
   uint8_t byte2 = 0;
   byte2 |= (showTempo << 7);
-  byte2 |= (static_cast<uint8_t>(orientation) << 5);
+  const uint8_t layout = orientation == ORIENT_FALLING ? 1 + show_piano : 3 * show_piano;
+  byte2 |= (layout << 5);
   byte2 |= (show_overview << 4);
   writeByte(byte2);
 
