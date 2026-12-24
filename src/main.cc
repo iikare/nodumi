@@ -527,6 +527,29 @@ int main(int argc, char* argv[]) {
       ctr.beginShaderMode("SH_CONTRAST");
     }
 
+    // draws a label with a function of its color, in black or white on cells
+    const auto draw_label = [&](const string& label, int x, int y, double alpha, const auto& draw) {
+      if (label.empty()) {
+        return;
+      }
+      if (displayMode != DISPLAY_VORONOI) {
+        draw(ctr.bgColor2);
+        return;
+      }
+      constexpr int margin = 4;
+      const vec2 size = measureTextEx(label);
+      ctr.setShaderValue("SH_CONTRAST", "text_corner",
+                         vec2{static_cast<float>(x), ctr.getHeight() - y - size.y});
+      ctr.setShaderValue("SH_CONTRAST", "text_size", size);
+      ctr.setShaderValue("SH_CONTRAST", "text_margin", static_cast<float>(margin));
+      // the shader colors black as a backing
+      drawRectangle(x - margin, y - margin, size.x + 2 * margin, size.y + 2 * margin, {0, 0, 0}, alpha);
+      draw({255, 255, 255});
+      ctr.setShaderValue("SH_CONTRAST", "text_size", vec2{0, 0});
+    };
+    const auto draw_text = [&](const string& text, int x, int y, double alpha) {
+      draw_label(text, x, y, alpha, [&](const colorRGB& col) { drawTextEx(text, x, y, col, alpha); });
+    };
     const vec2 number_size = measureTextEx(to_string(stream.measureMap.size() - 1));
     const double measureSpacing = falling ? number_size.y : number_size.x;
 
@@ -613,7 +636,7 @@ int main(int argc, char* argv[]) {
               const double least_y = ctr.topHeight + (has_labels ? 10 + number_size.y : 0);
               const double alpha = 255 * clampValue((text_y - least_y) / number_size.y, 0.0, 1.0);
               if (alpha > 0 && line_y < view_bottom) {
-                drawTextEx(to_string(i + 1), 4, text_y, ctr.bgColor2, alpha);
+                draw_text(to_string(i + 1), 4, text_y, alpha);
               }
               continue;
             }
@@ -637,7 +660,7 @@ int main(int argc, char* argv[]) {
             }
 
             int measureTextY = ctr.menuHeight + 4 + (ctr.renderSheet ? ctr.barHeight : 0);
-            drawTextEx(number, number_x, measureTextY, ctr.bgColor2, measureLineTextAlpha);
+            draw_text(number, number_x, measureTextY, measureLineTextAlpha);
           }
         }
       }
@@ -1194,7 +1217,10 @@ int main(int argc, char* argv[]) {
         break;
     }
 
-    drawTextEx(songTimeContent, songTimePosition, ctr.bgColor2);
+    if (displayMode == DISPLAY_VORONOI) {
+      ctr.beginShaderMode("SH_CONTRAST");
+    }
+    draw_text(songTimeContent, songTimePosition.x, songTimePosition.y, 255);
     tl_offset = measureTextEx(songTimeContent).x;
 
     // draw key signature label
@@ -1206,7 +1232,9 @@ int main(int argc, char* argv[]) {
       string ksl = ctr.getKeySigLabel(ctr.timeOffset);
       int cKSOffset = songTimePosition.x + tl_offset;
 
-      drawNoteLabel(ksl, cKSOffset, songTimePosition.y, 14, 74, ctr.bgColor2);
+      draw_label(ksl, cKSOffset, songTimePosition.y, 255, [&](const colorRGB& col) {
+        drawNoteLabel(ksl, cKSOffset, songTimePosition.y, 14, 74, col);
+      });
 
       tl_offset += measureTextEx(ctr.getKeySigLabel(ctr.timeOffset)).x;
     }
@@ -1216,8 +1244,10 @@ int main(int argc, char* argv[]) {
       if (songTimeType != SONGTIME_NONE || showKey) {
         tl_offset += tl_spacing;
       }
-      drawTextEx(ctr.getTempoLabel(ctr.timeOffset), piano_width + tl_offset, songTimePosition.y,
-                 ctr.bgColor2);
+      draw_text(ctr.getTempoLabel(ctr.timeOffset), piano_width + tl_offset, songTimePosition.y, 255);
+    }
+    if (displayMode == DISPLAY_VORONOI) {
+      ctr.endShaderMode();
     }
 
     if (!ctr.buffer.empty() && !ctr.video.is_recording()) {
