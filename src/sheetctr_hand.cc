@@ -18,7 +18,8 @@ void sheetController::find_tracks(const midi& stream) {
     int low = 0;
     int high = 0;
   };
-  two_hands = stream.getTrackCount() == 2 && std::ranges::none_of(stream.notes, &note::is_drum);
+  two_tracks = stream.getTrackCount() == 2 && std::ranges::none_of(stream.notes, &note::is_drum);
+  two_hands = two_tracks;
   hands.clear();
   if (!two_hands) {
     split_hands(stream);

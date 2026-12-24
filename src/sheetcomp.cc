@@ -115,9 +115,11 @@ void sheetMeasure::find_voices(int len) {
     int end;
     int sheet_y;
     bool tied;
+    int track;
   };
   vector<note_span> spans;
   vector<int> note_spans;  // the span of each note in chord order, or -1
+  const vector<note>& notes = ctr.getStream().notes;
   for (const auto& c : chords) {
     for (sheetNote* n : c.second) {
       if (n->out_of_bounds || n->stave == STAVE_NONE) {
@@ -129,7 +131,8 @@ void sheetMeasure::find_voices(int len) {
       auto it = n->tie_in ? std::ranges::find(spans, n->oriNote, &note_span::note) : spans.end();
       note_spans.push_back(it - spans.begin());
       if (it == spans.end()) {
-        spans.push_back({n->oriNote, n->stave, c.first, end, n->sheet_y, n->tie_out && end >= len});
+        spans.push_back({n->oriNote, n->stave, c.first, end, n->sheet_y, n->tie_out && end >= len,
+                         by_track ? notes[n->oriNote].track : 0});
       }
       else {
         it->begin = min(it->begin, c.first);
@@ -141,11 +144,11 @@ void sheetMeasure::find_voices(int len) {
   for (const auto& sp : spans) {
     // a gap of more than an octave inside a chord splits it, so each side can join its own line
     auto it = std::find_if(groups.begin(), groups.end(), [&](const voice_group& g) {
-      return g.stave == sp.stave && g.begin == sp.begin && g.end == sp.end && sp.sheet_y >= g.lo - voice_apart &&
-             sp.sheet_y <= g.hi + voice_apart;
+      return g.stave == sp.stave && g.track == sp.track && g.begin == sp.begin && g.end == sp.end &&
+             sp.sheet_y >= g.lo - voice_apart && sp.sheet_y <= g.hi + voice_apart;
     });
     if (it == groups.end()) {
-      groups.push_back({sp.stave, sp.begin, sp.end, 0, sp.sheet_y, sp.sheet_y, 0, 0, sp.tied});
+      groups.push_back({sp.stave, sp.begin, sp.end, 0, sp.sheet_y, sp.sheet_y, 0, 0, sp.tied, sp.track});
       it = groups.end() - 1;
     }
     it->pitch += sp.sheet_y;
@@ -178,7 +181,8 @@ void sheetMeasure::find_voices(int len) {
     const int most = max(heads.size(), members.size());
     const bool crowded =
         most * static_cast<int64_t>(note_units[NOTE_QUARTER]) > voice_max_density * static_cast<int64_t>(len);
-    const bool split = !one_voice[stave] && !crowded && split_voices(members);
+    const bool split =
+        !one_voice[stave] && !crowded && (by_track ? split_tracks(members) : split_voices(members));
 
     two_voice[stave] = split;
     if (!split) {

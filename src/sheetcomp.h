@@ -206,6 +206,7 @@ class sheetMeasure {
   bool bar_rest[2] = {false, false};  // a stave silent for the whole measure
   bool two_voice[2] = {false, false};  // a stave whose notes overlap, written as two voices
   bool one_voice[2] = {false, false};  // a stave kept to one voice because two ran into the other stave
+  bool by_track = false;               // each of two tracks is a voice
   float voice_gap[2] = {0, 0};         // mean pitch distance between the voices, so how far one voice would stretch
   int octave_out[2] = {0, 0};          // octaves of the line of a stave that runs on into the next measure
   vector<int> cut_notes;               // notes that sound into the next measure but are not written there

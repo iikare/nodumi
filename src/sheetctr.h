@@ -214,6 +214,7 @@ class sheetController {
   float last_page_width = 0;
   vector<live_page> live_pages;
   bool is_performance = false;  // played freely around the beat, not written on it
+  bool two_tracks = false;      // without drums
   bool two_hands = false;       // each of two tracks holds what one hand plays
   int upper_track = 1;          // the right hand's
   vector<char> hands;           // of each note, when tracks don't tell

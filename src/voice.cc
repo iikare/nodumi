@@ -230,3 +230,23 @@ bool voice_splitter::split() {
 }  // namespace
 
 bool split_voices(vector<voice_group*>& groups) { return voice_splitter(groups).split(); }
+
+bool split_tracks(vector<voice_group*>& groups) {
+  double pitch[2] = {0, 0};
+  int count[2] = {0, 0};
+  const int track = groups.empty() ? 0 : groups.front()->track;
+  for (voice_group* g : groups) {
+    g->voice = g->track == track ? 0 : 1;
+    pitch[g->voice] += g->pitch * g->count;
+    count[g->voice] += g->count;
+  }
+  if (count[0] == 0 || count[1] == 0) {
+    return false;
+  }
+  if (pitch[0] / count[0] < pitch[1] / count[1]) {
+    for (voice_group* g : groups) {
+      g->voice = 1 - g->voice;
+    }
+  }
+  return true;
+}

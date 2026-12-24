@@ -15,6 +15,7 @@ sheetMeasure sheetController::layout_measure(measureController& measure, const s
   dm.setParent(measure);
   dm.one_voice[STAVE_TREBLE] = one_voice[STAVE_TREBLE];
   dm.one_voice[STAVE_BASS] = one_voice[STAVE_BASS];
+  dm.by_track = !ctr.getLiveState() && two_tracks;
   dm.buildChordMap(measure.displayNotes);
 
   if (is_by_hand()) {

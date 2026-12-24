@@ -13,7 +13,11 @@ struct voice_group {
   int count;
   int voice;
   bool tied;  // over the next barline
+  int track;
 };
 
 // gives each group the upper or lower voice of its stave, or returns false when one voice reads better
 bool split_voices(std::vector<voice_group*>& groups);
+
+// gives groups of the higher of two tracks the upper voice, or returns false when only one is there
+bool split_tracks(std::vector<voice_group*>& groups);
