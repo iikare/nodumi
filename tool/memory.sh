@@ -1,7 +1,7 @@
 #!/bin/zsh
 
 sigint_handler() {
-  rm -f *.zst
+  rm -f heaptrack.nodumi.*.zst
   exit
 }
 
@@ -12,9 +12,9 @@ source ./tool/color.sh
 if [[ $# -ne 1 && $# -ne 2 ]]
 then
   cecho $C_F "need 1 argument, not $#"
-  return -1
+  exit 1
 fi
 
 heaptrack ./bin/nodumi $1 $2 
-rm -f *.zst
+rm -f heaptrack.nodumi.*.zst
 

@@ -6,7 +6,7 @@ echo
 if [[ $# -ne 1 ]]
 then
   cecho $C_F "need 1 argument, not $#"
-  return -1
+  exit 1
 fi
 
 function clear_cache() {

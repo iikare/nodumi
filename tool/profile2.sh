@@ -6,10 +6,10 @@ source ./tool/color.sh
 if [[ $# -ne 1 ]]
 then
   cecho $C_F "need 1 argument, not $#"
-  return -1
+  exit 1
 fi
 
 
 perf record -g -F 20100 ./bin/nodumi $1
-perf script -F +pid > /tmp/test.perf
+perf script -F +pid > build/nodumi.perf
 rm -f perf.data

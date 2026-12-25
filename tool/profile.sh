@@ -5,23 +5,28 @@ source ./tool/color.sh
 # this script enables call graph visualization through gprof
 # prerequisite: a binary with mcount() instrumentation via "-pg" compiler flag
 # the output is a call graph in PNG form
-# it will automatically be opened in firefox
+if [[ $# -ne 1 ]]
+then
+  cecho $C_F "need 1 argument, not $#"
+  exit 1
+fi
+
 if [[ $(readelf -s ./bin/nodumi | grep -E "\s(_+)?mcount\b") ]]; 
 then
   echo
   echo "executing program"
   echo
 
-  ./bin/nodumi tests/sym2_1.mid
+  ./bin/nodumi $1
 
   echo
   echo "running gprof"
 
-  mv gmon.out util
-  gprof ./bin/nodumi util/gmon.out | gprof2dot | dot -Tpng -o util/output.png && firefox ./util/output.png
+  mv gmon.out build/gmon.out
+  gprof ./bin/nodumi build/gmon.out | gprof2dot | dot -Tpng -o build/profile.png && xdg-open build/profile.png
 
   echo
-  cecho $C_S "call graph generated and opened in a firefox window"
+  cecho $C_S "call graph written to build/profile.png"
   echo
 else
   echo
@@ -30,4 +35,5 @@ else
   echo "profiler script REQUIRES a build with compiler flag -pg enabled and the profiler option set in makefile"
   echo "rebuild with command \`make prof=y re\` and try again"
   echo
+  exit 1
 fi
