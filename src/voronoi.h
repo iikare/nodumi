@@ -120,6 +120,7 @@ class voronoiController {
   struct recolored_dot {
     int dot;
     rgba original;
+    float level;
     float light;
   };
   vector<recolored_dot> recolored;

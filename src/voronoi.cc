@@ -76,7 +76,7 @@ const voronoiController::dot_info* voronoiController::find_dot(int note) const {
 void voronoiController::set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell,
                                   float light) {
   const int index = &dot - dots.data();
-  recolored.push_back({index, dot.color, light});
+  recolored.push_back({index, dot.color, cell.level, light});
   dots[index].color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
                        static_cast<unsigned char>(col.b), 255};
   if (site_note[dot.site] == dot.note) {
@@ -323,6 +323,18 @@ void voronoiController::draw_dots() {
     }
   }
   ctr.gfx.set_light(0);
+
+  // keeps lit dots apart from their cells
+  constexpr float rim = 2;
+  vector<disc> rims;
+  for (const recolored_dot& lit : recolored) {
+    const dot_info& dot = dots[lit.dot];
+    if (!dot.hidden) {
+      rims.push_back(
+          {{dot.center.x + shift, dot.center.y}, dot.radius + rim, ctr.get_cell_color(), 255 * lit.level});
+    }
+  }
+  draw_discs(rims);
 
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.setShaderValue("SH_DISC", "outline", 0.0f);
