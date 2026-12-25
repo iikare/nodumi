@@ -211,10 +211,9 @@ string read_file(const string& path) {
 double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }
 
 colorRGB maximizeDeltaE(const colorRGB& ref) {
-  // resticted to grayscale only
-  // v \in [0,255]
+  // greys only
   colorLAB r1(ref);
-  unsigned int maxDE = 0;
+  double maxDE = 0;
   unsigned char optV = 0;
   for (unsigned int v = 0; v <= 255; ++v) {
     colorLAB r2(colorRGB(v, v, v));
@@ -222,10 +221,7 @@ colorRGB maximizeDeltaE(const colorRGB& ref) {
     if (dE > maxDE) {
       maxDE = dE;
       optV = v;
-      // logQ(v,":", dE);
     }
   }
-  // logQ(optV,":", maxDE);
   return colorRGB(optV, optV, optV);
-  // return ctr.bgLight;
 }
