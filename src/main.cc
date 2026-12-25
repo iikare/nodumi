@@ -457,7 +457,7 @@ int main(int argc, char* argv[]) {
                 hoverType.add(HOVER_NOTE);
                 if (!clickOnTmp) {
                   const colorRGB& col = scene.get_color(i, true);
-                  ctr.voronoi.set_color(*dot, col, {col, col, 0}, 0);
+                  ctr.voronoi.set_color(*dot, col, {col, col, 0}, 0, {});
                 }
               }
             }
@@ -477,7 +477,8 @@ int main(int argc, char* argv[]) {
             const colorRGB& lit = scene.get_color(i, on);
             const float shown = smooth_step(2.5 * level);
             const colorRGB col = colorLERP(own, lit, shown);
-            ctr.voronoi.set_color(*dot, col, {own, lit, shown}, scene.find_light(i));
+            ctr.voronoi.set_color(*dot, col, {own, lit, shown}, scene.find_light(i),
+                                  voronoiController::find_size(notes[i], scene.offset));
 
             // particles only come from notes that start near the screen
             const float x = dot->center.x + shift;

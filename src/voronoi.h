@@ -9,6 +9,7 @@
 #include "color.h"
 #include "data.h"
 #include "log.h"
+#include "note.h"
 
 using std::pair;
 using std::vector;
@@ -50,6 +51,14 @@ class voronoiController {
   // starts a frame with every note in the color it was added with
   void begin_frame(double scroll);
 
+  // as shares of the radius of a dot
+  struct dot_size {
+    float whole = 1;
+    float center = 0;  // in the color of the cells
+  };
+  // the center opens wide as a note starts, settles, and closes again after it ends
+  static dot_size find_size(const note& n, double offset);
+
   struct dot_info {
     int note;
     int site;
@@ -58,6 +67,7 @@ class voronoiController {
     float radius;
     rgba color;
     bool hidden;
+    dot_size size;
   };
   // the dot of a note, or null for one that wasn't added
   const dot_info* find_dot(int note) const;
@@ -71,7 +81,8 @@ class voronoiController {
     bool operator==(const cell_colors& other) const = default;
   };
   // recolors a note and its cell for this frame, light is as in gfx_controller::set_light
-  void set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell, float light);
+  void set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell, float light,
+                 const dot_size& size);
 
   // draws the cells, below voro_y
   void render(int voro_y);
@@ -120,7 +131,6 @@ class voronoiController {
   struct recolored_dot {
     int dot;
     rgba original;
-    float level;
     float light;
   };
   vector<recolored_dot> recolored;

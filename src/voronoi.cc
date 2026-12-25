@@ -3,6 +3,8 @@
 #include <cmath>
 
 #include "define.h"
+#include "lerp.h"
+#include "scene.h"
 #include "wrap.h"
 
 using std::max;
@@ -48,7 +50,7 @@ void voronoiController::add_note(int note, float x, float y, int column, float r
   site_note[site] = note;
   const rgba dot_color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
                           static_cast<unsigned char>(col.b), 255};
-  dots.push_back({note, site, {x, y}, radius, dot_color, false});
+  dots.push_back({note, site, {x, y}, radius, dot_color, false, {}});
 }
 
 void voronoiController::finish_view() {
@@ -63,6 +65,7 @@ void voronoiController::begin_frame(double scroll) {
   // the first of several changes to a dot has its own color
   for (auto it = recolored.rbegin(); it != recolored.rend(); ++it) {
     dots[it->dot].color = it->original;
+    dots[it->dot].size = {};
   }
   recolored.clear();
   recolored_sites.clear();
@@ -73,10 +76,25 @@ const voronoiController::dot_info* voronoiController::find_dot(int note) const {
   return it != dots.end() && it->note == note ? &*it : nullptr;
 }
 
+voronoiController::dot_size voronoiController::find_size(const note& n, double offset) {
+  constexpr double open_s = 0.1;
+  constexpr double settle_s = 0.18;
+  constexpr double settled = 0.55;
+  constexpr double wide = 1.5;  // before it settles
+  const double elapsed = std::max(0.0, offset - n.x);
+  const double held = n.isOn ? elapsed : min(elapsed, n.duration);
+  const double held_s = held / UNIT_TPS;
+  const double opened = smooth_step(held_s / open_s);
+  const double closed = smooth_step((elapsed - held) / note_scene::fade_time);
+  const double center = opened * std::lerp(settled, wide, exp(-held_s / settle_s));
+  return {static_cast<float>(1 - opened * (1 - closed)), static_cast<float>(center * (1 - closed))};
+}
+
 void voronoiController::set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell,
-                                  float light) {
+                                  float light, const dot_size& size) {
   const int index = &dot - dots.data();
-  recolored.push_back({index, dot.color, cell.level, light});
+  recolored.push_back({index, dot.color, light});
+  dots[index].size = size;
   dots[index].color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
                        static_cast<unsigned char>(col.b), 255};
   if (site_note[dot.site] == dot.note) {
@@ -330,12 +348,13 @@ void voronoiController::draw_dots() {
   ctr.gfx.use_solid();
   const float width = view.width;
   for (const dot_info& dot : dots) {
-    const float half = dot.radius + 1;
+    const float radius = dot.radius * dot.size.whole;
+    const float half = radius + 1;
     const float x = dot.center.x + shift;
-    if (dot.hidden || x + half <= 0 || x - half >= width) {
+    if (dot.hidden || radius <= 0 || x + half <= 0 || x - half >= width) {
       continue;
     }
-    const float reach = half / dot.radius;
+    const float reach = half / radius;
     const float left = x - half;
     const float right = x + half;
     const float top = dot.center.y - half;
@@ -345,12 +364,12 @@ void voronoiController::draw_dots() {
   }
   ctr.endShaderMode();
 
-  // lit dots open up from the center, to stand out from their cells
   vector<disc> centers;
   for (const recolored_dot& lit : recolored) {
     const dot_info& dot = dots[lit.dot];
     if (!dot.hidden) {
-      centers.push_back({{dot.center.x + shift, dot.center.y}, dot.radius * lit.level, ctr.get_cell_color()});
+      centers.push_back(
+          {{dot.center.x + shift, dot.center.y}, dot.radius * dot.size.center, ctr.get_cell_color()});
     }
   }
   draw_discs(centers);
