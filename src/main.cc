@@ -675,14 +675,14 @@ int main(int argc, char* argv[]) {
 
     vector<pair<int, int>> note_ranges;
     switch (settings.display_mode) {
-      case DISPLAY_LINE:
-      case DISPLAY_PULSE:
       case DISPLAY_BALL:
+      case DISPLAY_STRINGS:
+      case DISPLAY_LINE:
       case DISPLAY_LOOP:
-      case DISPLAY_VORONOI:
+      case DISPLAY_PULSE:
       case DISPLAY_ORBIT:
       case DISPLAY_TONNETZ:
-      case DISPLAY_STRINGS:
+      case DISPLAY_VORONOI:
         // these draw everything in one pass
         note_ranges = {{0, min(1, ctr.getNoteCount())}};
         break;
@@ -765,22 +765,21 @@ int main(int argc, char* argv[]) {
 
             draw_bar(cX, cY, cW, cH, col);
           } break;
-          case DISPLAY_VORONOI:
-            // the dots, hovering and particles were all worked out with the cells, the dots just go over the
-            // measure lines here
-            ctr.voronoi.draw_dots();
+          case DISPLAY_BALL:
+            select_note(draw_balls(scene, view, axis, view_mouse));
+            break;
+          case DISPLAY_STRINGS:
+            select_note(
+                draw_strings(scene, view, axis, view_mouse, ctr.option.get(OPTION::STRING_RESONANCE)));
             break;
           case DISPLAY_LINE:
             select_note(draw_lines(scene, view, axis, view_mouse));
             break;
-          case DISPLAY_PULSE:
-            select_note(draw_pulses(scene, view, axis, view_mouse, pauseOffset));
-            break;
-          case DISPLAY_BALL:
-            select_note(draw_balls(scene, view, axis, view_mouse));
-            break;
           case DISPLAY_LOOP:
             select_note(draw_loops(scene, view, axis, view_mouse));
+            break;
+          case DISPLAY_PULSE:
+            select_note(draw_pulses(scene, view, axis, view_mouse, pauseOffset));
             break;
           case DISPLAY_ORBIT: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
@@ -795,9 +794,10 @@ int main(int argc, char* argv[]) {
             select_note(ctr.tonnetz.render(scene, area, can_hover ? getMousePosition() : no_pointer,
                                            ctr.option.get(OPTION::TONNETZ_PATH)));
           } break;
-          case DISPLAY_STRINGS:
-            select_note(
-                draw_strings(scene, view, axis, view_mouse, ctr.option.get(OPTION::STRING_RESONANCE)));
+          case DISPLAY_VORONOI:
+            // the dots, hovering and particles were all worked out with the cells, the dots just go over the
+            // measure lines here
+            ctr.voronoi.draw_dots();
             break;
         }
       }
@@ -1369,23 +1369,23 @@ int main(int argc, char* argv[]) {
             case DISPLAY_MENU_DEFAULT:
               settings.display_mode = DISPLAY_BAR;
               break;
-            case DISPLAY_MENU_LINE:
-              settings.display_mode = DISPLAY_LINE;
-              break;
-            case DISPLAY_MENU_PULSE:
-              settings.display_mode = DISPLAY_PULSE;
-              break;
             case DISPLAY_MENU_BALL:
               settings.display_mode = DISPLAY_BALL;
               break;
             case DISPLAY_MENU_FFT:
               settings.display_mode = DISPLAY_FFT;
               break;
-            case DISPLAY_MENU_VORONOI:
-              settings.display_mode = DISPLAY_VORONOI;
+            case DISPLAY_MENU_STRINGS:
+              settings.display_mode = DISPLAY_STRINGS;
+              break;
+            case DISPLAY_MENU_LINE:
+              settings.display_mode = DISPLAY_LINE;
               break;
             case DISPLAY_MENU_LOOP:
               settings.display_mode = DISPLAY_LOOP;
+              break;
+            case DISPLAY_MENU_PULSE:
+              settings.display_mode = DISPLAY_PULSE;
               break;
             case DISPLAY_MENU_ORBIT:
               settings.display_mode = DISPLAY_ORBIT;
@@ -1393,8 +1393,8 @@ int main(int argc, char* argv[]) {
             case DISPLAY_MENU_TONNETZ:
               settings.display_mode = DISPLAY_TONNETZ;
               break;
-            case DISPLAY_MENU_STRINGS:
-              settings.display_mode = DISPLAY_STRINGS;
+            case DISPLAY_MENU_VORONOI:
+              settings.display_mode = DISPLAY_VORONOI;
               break;
           }
           break;

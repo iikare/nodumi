@@ -39,15 +39,15 @@
                         {"VIEW_MENU_SHOW_FPS",                  "Show FPS"}, \
                         {"VIEW_MENU_HIDE_FPS",                  "Hide FPS"}, \
                         {"DISPLAY_MENU_DEFAULT",                "Bar"}, \
-                        {"DISPLAY_MENU_LINE",                   "Line"}, \
-                        {"DISPLAY_MENU_PULSE",                  "Pulse"}, \
                         {"DISPLAY_MENU_BALL",                   "Ball"}, \
                         {"DISPLAY_MENU_FFT",                    "FFT"}, \
-                        {"DISPLAY_MENU_VORONOI",                "Voronoi"}, \
+                        {"DISPLAY_MENU_STRINGS",                "Strings"}, \
+                        {"DISPLAY_MENU_LINE",                   "Line"}, \
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
+                        {"DISPLAY_MENU_PULSE",                  "Pulse"}, \
                         {"DISPLAY_MENU_ORBIT",                  "Orbit"}, \
                         {"DISPLAY_MENU_TONNETZ",                "Tonnetz"}, \
-                        {"DISPLAY_MENU_STRINGS",                "Strings"}, \
+                        {"DISPLAY_MENU_VORONOI",                "Voronoi"}, \
                         {"ORIENTATION_MENU_HORIZONTAL",         "Horizontal"}, \
                         {"ORIENTATION_MENU_FALLING",            "Falling"}, \
                         {"SONG_MENU_RELATIVE",                  "Relative"}, \
@@ -121,9 +121,9 @@
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
                         {"PREF_LIMIT_FPS",                      "Limit FPS"}, \
                         {"PREF_GPU_ENCODER",                    "Export Video with GPU"}, \
+                        {"PREF_STRING_RESONANCE",               "Enable Sympathetic Strings"}, \
                         {"PREF_ORBIT_SIDES",                    "Show Nearby Measures"}, \
                         {"PREF_TONNETZ_PATH",                   "Show Chord Path"}, \
-                        {"PREF_STRING_RESONANCE",               "Enable Sympathetic Strings"}, \
                         {"PREF_MODE_EMPTY",                     "No options for this mode"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \

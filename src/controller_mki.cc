@@ -67,6 +67,10 @@ constexpr size_t track_count_pos = 0x3A3;
 constexpr uint8_t image_flag = 1 << 1;
 constexpr int color_size = 3;
 constexpr double zoom_scale = UNIT_TPS / static_cast<double>(ZOOM_TPS);
+// display modes by the number they have in files
+constexpr int saved_modes[] = {DISPLAY_BAR,     DISPLAY_LINE,    DISPLAY_PULSE, DISPLAY_BALL,
+                               DISPLAY_FFT,     DISPLAY_VORONOI, DISPLAY_LOOP,  DISPLAY_ORBIT,
+                               DISPLAY_TONNETZ, DISPLAY_STRINGS};
 
 struct option_flag {
   OPTION option;
@@ -303,13 +307,11 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   reader.move_to(0x0A);
   const uint8_t modes = read_byte();
   settings.color_mode = modes >> 4;
-  settings.display_mode = modes & 0xF;
   if (settings.color_mode > COLOR_TONIC) {
     settings.color_mode = COLOR_PART;
   }
-  if (settings.display_mode >= DISPLAY_NONE) {
-    settings.display_mode = DISPLAY_BAR;
-  }
+  const unsigned int saved_mode = modes & 0xF;
+  settings.display_mode = saved_mode < std::size(saved_modes) ? saved_modes[saved_mode] : DISPLAY_BAR;
   const uint8_t song_time = read_byte();
   settings.song_time_type = std::min<int>(song_time >> 4, SONGTIME_NONE);
   settings.tonic_offset = (song_time & 0xF) % TONIC_COUNT;
@@ -421,7 +423,8 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.write<uint8_t>(settings.show_tempo << 7 | layout << 5 | settings.show_overview << 4);
 
   writer.fill_to(0x0A);
-  writer.write<uint8_t>(settings.color_mode << 4 | settings.display_mode);
+  const int saved_mode = std::ranges::find(saved_modes, settings.display_mode) - std::begin(saved_modes);
+  writer.write<uint8_t>(settings.color_mode << 4 | saved_mode);
   writer.write<uint8_t>(settings.song_time_type << 4 | settings.tonic_offset);
 
   writer.fill_to(0x10);

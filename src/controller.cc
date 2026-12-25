@@ -30,8 +30,8 @@ controller::controller() {
 
   optimizeBGColor();
 
-  getColorScheme(128, setVelocityOn, setVelocityOff);
-  getColorScheme(12, setTonicOn, setTonicOff);
+  getColorScheme(KEY_COUNT, setVelocityOn, setVelocityOff);
+  getColorScheme(TONIC_COUNT, setTonicOn, setTonicOff);
   getColorScheme(1, setTrackOn, setTrackOff);
   getColorScheme(live_track_count, other_track_on, other_track_off);
 }
@@ -928,10 +928,10 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
           "VIEW_MENU_HIDE_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_NUMBER", "VIEW_MENU_HIDE_BACKGROUND",
           "VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_SHOW_PIANO", "VIEW_MENU_HIDE_FPS");
     case CONTENT_DISPLAY:
-      return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_LINE", "DISPLAY_MENU_PULSE",
-                               "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT", "DISPLAY_MENU_VORONOI",
-                               "DISPLAY_MENU_LOOP", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
-                               "DISPLAY_MENU_STRINGS");
+      return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT",
+                               "DISPLAY_MENU_STRINGS", "DISPLAY_MENU_LINE", "DISPLAY_MENU_LOOP",
+                               "DISPLAY_MENU_PULSE", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
+                               "DISPLAY_MENU_VORONOI");
     case CONTENT_ORIENTATION:
       return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING");
     case CONTENT_SONG:
