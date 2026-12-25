@@ -60,6 +60,8 @@ bool isValidExtension(const string& ext, int pathType);
 string getExtension(const string& path);
 // empty for one that can't be read
 string read_file(const string& path);
+// the old file is kept unless all of the new one can be written
+bool replace_file(const string& path, const string& bytes);
 string getDirectory(const string& path);
 
 

@@ -34,6 +34,7 @@
 #include "text.h"
 #include "tonnetz.h"
 #include "video.h"
+#include "view_settings.h"
 #include "voronoi.h"
 #include "warning.h"
 #include "window.h"
@@ -125,26 +126,9 @@ class controller {
   void clear();
   void rebuild_sheet();
   // the type of file loaded, or none if it can't be read, which leaves the open file in place
-  fileType load(string path, bool& nowLine, bool& showFPS, bool& showImage,
-
-                bool& showKey, bool& showTempo, bool& measureLine, bool& measureNumber,
-
-                int& colorMode, int& displayMode,
-
-                int& songTimeType, int& tonicOffset,
-
-                double& note_zoom, double& voronoi_zoom, double& nowLineX, int& orientation, double& fall_now,
-                bool& show_overview, bool& show_piano);
+  fileType load(const string& path, view_settings& settings);
   // the old file is kept if this fails
-  bool save(string path, bool nowLine, bool showFPS, bool showImage, bool showKey, bool showTempo,
-            bool measureLine, bool measureNumber,
-
-            int colorMode, int displayMode,
-
-            int songTimeType, int tonicOffset,
-
-            double note_zoom, double voronoi_zoom, double nowLineX, int orientation, double fall_now,
-            bool show_overview, bool show_piano);
+  bool save(const string& path, const view_settings& settings);
 
   bool getProgramState() const { return programState; }
   bool getLiveState() const { return livePlayState; }
@@ -275,7 +259,6 @@ class controller {
   static constexpr int infoHeight = 254;
 
   // shared across load/save routines
-  static constexpr int imageBlockSize = 20;
 
   bool renderSheet;
   double livePlayOffset;
@@ -293,6 +276,7 @@ class controller {
   void updateResolution();
 
   // adds default colors for tracks that have none
+  void read_mki(const string& bytes, MidiFile& midifile, view_settings& settings);
   void fill_track_colors();
   // makes the open file the current one for a moment, returns whether live play was on
   bool leave_live_view();

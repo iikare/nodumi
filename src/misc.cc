@@ -208,6 +208,33 @@ string read_file(const string& path) {
   return std::move(bytes).str();
 }
 
+bool replace_file(const string& path, const string& bytes) {
+  std::error_code error;
+  // a link keeps pointing at the saved file
+  std::filesystem::path target = std::filesystem::canonical(path, error);
+  if (error) {
+    target = path;
+  }
+  std::filesystem::path temp_path = target;
+  temp_path += ".tmp";
+
+  std::ofstream file(temp_path, std::ios::binary | std::ios::trunc);
+  file.write(bytes.data(), bytes.size());
+  file.close();
+  if (!file.fail()) {
+    const auto old_status = std::filesystem::status(target, error);
+    if (std::filesystem::exists(old_status)) {
+      std::filesystem::permissions(temp_path, old_status.permissions(), error);
+    }
+    std::filesystem::rename(temp_path, target, error);
+  }
+  if (file.fail() || error) {
+    std::filesystem::remove(temp_path, error);
+    return false;
+  }
+  return true;
+}
+
 double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }
 
 colorRGB maximizeDeltaE(const colorRGB& ref) {

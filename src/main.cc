@@ -48,46 +48,23 @@ int main(int argc, char* argv[]) {
 
   // program-wide variables
 
-  // scaling settings, zoom in pixels per time unit
-  // two pixels per frame at 60 FPS, so measure lines move evenly
-  double note_zoom = 0.24 * (ZOOM_TPS / static_cast<double>(UNIT_TPS));
-  // cells are harder to follow than notes
-  double voronoi_zoom = note_zoom / 4;
   // song time passed per second an arrow key is held
   constexpr double nav_speed = 1.8 * UNIT_TPS;
   constexpr double nav_speed_fast = 18 * UNIT_TPS;
   double pauseOffset = 0;
 
-  // view settings
-  bool nowLine = true;
+  view_settings settings;
+  settings.now_line_x = ctr.getWidth() / 2.0;
   bool nowMove = false;
-  bool showFPS = true;
-  bool showImage = true;
   bool colorMove = false;
   bool colorSquare = false;
   bool colorCircle = false;
 
-  bool measureLine = true;
-  bool measureNumber = true;
-
-  bool showKey = false;
-  bool showTempo = false;
-  int songTimeType = SONGTIME_ABSOLUTE;
-  int tonicOffset = 0;
-  int displayMode = DISPLAY_BAR;
   const auto find_zoom = [&]() -> double& {
-    return displayMode == DISPLAY_VORONOI ? voronoi_zoom : note_zoom;
+    return settings.display_mode == DISPLAY_VORONOI ? settings.voronoi_zoom : settings.note_zoom;
   };
 
-  int orientation = ORIENT_HORIZONTAL;
-  bool show_piano = false;
   int shown_layout = 0;
-  double nowLineX = ctr.getWidth() / 2.0f;
-  // place of the now line when notes fall, as a fraction of the way up
-  constexpr double default_fall_now = 0.2;
-  double fall_now = default_fall_now;
-
-  bool show_overview = false;
   bool overview_move = false;
 
   string FPSText = "";
@@ -97,7 +74,6 @@ int main(int argc, char* argv[]) {
 
   // color variables
   int selectType = SELECT_NONE;
-  int colorMode = COLOR_PART;
 
   bool clearFile = false;
   // file the save dialog was opened for
@@ -222,38 +198,39 @@ int main(int argc, char* argv[]) {
     if (ctr.open_file.pending() || clearFile) {
       bool file_changed = clearFile;
       if (ctr.open_file.pending()) {
-        const fileType loaded =
-            ctr.load(ctr.open_file.getPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                     measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom,
-                     voronoi_zoom, nowLineX, orientation, fall_now, show_overview, show_piano);
+        const fileType loaded = ctr.load(ctr.open_file.getPath(), settings);
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
           // update menu labels
-          viewMenu.setContentLabel(nowLine ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
+          viewMenu.setContentLabel(settings.now_line ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
                                    VIEW_MENU_NOW_LINE);
-          viewMenu.setContentLabel(showFPS ? "VIEW_MENU_HIDE_FPS" : "VIEW_MENU_SHOW_FPS", VIEW_MENU_FPS);
-          viewMenu.setContentLabel(showImage ? "VIEW_MENU_HIDE_BACKGROUND" : "VIEW_MENU_SHOW_BACKGROUND",
-                                   VIEW_MENU_BACKGROUND);
-          viewMenu.setContentLabel(showKey ? "VIEW_MENU_HIDE_KEY_SIGNATURE" : "VIEW_MENU_SHOW_KEY_SIGNATURE",
-                                   VIEW_MENU_KEY_SIGNATURE);
-          viewMenu.setContentLabel(showTempo ? "VIEW_MENU_HIDE_TEMPO" : "VIEW_MENU_SHOW_TEMPO",
+          viewMenu.setContentLabel(settings.show_fps ? "VIEW_MENU_HIDE_FPS" : "VIEW_MENU_SHOW_FPS",
+                                   VIEW_MENU_FPS);
+          viewMenu.setContentLabel(
+              settings.show_image ? "VIEW_MENU_HIDE_BACKGROUND" : "VIEW_MENU_SHOW_BACKGROUND",
+              VIEW_MENU_BACKGROUND);
+          viewMenu.setContentLabel(
+              settings.show_key ? "VIEW_MENU_HIDE_KEY_SIGNATURE" : "VIEW_MENU_SHOW_KEY_SIGNATURE",
+              VIEW_MENU_KEY_SIGNATURE);
+          viewMenu.setContentLabel(settings.show_tempo ? "VIEW_MENU_HIDE_TEMPO" : "VIEW_MENU_SHOW_TEMPO",
                                    VIEW_MENU_TEMPO);
           editMenu.setContentLabel(
               ctr.renderSheet ? "EDIT_MENU_DISABLE_SHEET_MUSIC" : "EDIT_MENU_ENABLE_SHEET_MUSIC",
               EDIT_MENU_SHEET_MUSIC);
           viewMenu.setContentLabel(
-              measureLine ? "VIEW_MENU_HIDE_MEASURE_LINE" : "VIEW_MENU_SHOW_MEASURE_LINE",
+              settings.measure_line ? "VIEW_MENU_HIDE_MEASURE_LINE" : "VIEW_MENU_SHOW_MEASURE_LINE",
               VIEW_MENU_MEASURE_LINE);
           viewMenu.setContentLabel(
-              measureNumber ? "VIEW_MENU_HIDE_MEASURE_NUMBER" : "VIEW_MENU_SHOW_MEASURE_NUMBER",
+              settings.measure_number ? "VIEW_MENU_HIDE_MEASURE_NUMBER" : "VIEW_MENU_SHOW_MEASURE_NUMBER",
               VIEW_MENU_MEASURE_NUMBER);
+          viewMenu.setContentLabel(settings.song_time_type != SONGTIME_NONE ? "VIEW_MENU_HIDE_SONG_TIME"
+                                                                            : "VIEW_MENU_SHOW_SONG_TIME",
+                                   VIEW_MENU_SONG_TIME);
           viewMenu.setContentLabel(
-              songTimeType != SONGTIME_NONE ? "VIEW_MENU_HIDE_SONG_TIME" : "VIEW_MENU_SHOW_SONG_TIME",
-              VIEW_MENU_SONG_TIME);
-          viewMenu.setContentLabel(show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
-                                   VIEW_MENU_OVERVIEW);
-          viewMenu.setContentLabel(show_piano ? "VIEW_MENU_HIDE_PIANO" : "VIEW_MENU_SHOW_PIANO",
+              settings.show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
+              VIEW_MENU_OVERVIEW);
+          viewMenu.setContentLabel(settings.show_piano ? "VIEW_MENU_HIDE_PIANO" : "VIEW_MENU_SHOW_PIANO",
                                    VIEW_MENU_PIANO);
         }
         ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
@@ -285,9 +262,7 @@ int main(int argc, char* argv[]) {
           save_path = ctr.add_extension(save_path, "mki");
         }
         if (!save_path.empty()) {
-          ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                   colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
-                   orientation, fall_now, show_overview, show_piano);
+          ctr.save(save_path, settings);
         }
       }
     }
@@ -310,7 +285,7 @@ int main(int argc, char* argv[]) {
     }
     switch (ctr.image.update()) {
       case IMAGE_LOAD::OPENED:
-        showImage = true;
+        settings.show_image = true;
         ctr.undo_image_darken();
         viewMenu.setContentLabel("VIEW_MENU_HIDE_BACKGROUND", VIEW_MENU_BACKGROUND);
         break;
@@ -332,7 +307,7 @@ int main(int argc, char* argv[]) {
     clickTmp = -1;
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
-    const note_scene scene(colorMode, tonicOffset);
+    const note_scene scene(settings.color_mode, settings.tonic_offset);
     const vector<note>& notes = scene.notes;
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
@@ -348,17 +323,17 @@ int main(int argc, char* argv[]) {
     }
 
     // these two have places of their own for the keys and time
-    const bool is_roll = displayMode != DISPLAY_ORBIT && displayMode != DISPLAY_TONNETZ;
-    const bool falling = is_roll && orientation == ORIENT_FALLING;
-    const bool has_piano = is_roll && show_piano;
+    const bool is_roll = settings.display_mode != DISPLAY_ORBIT && settings.display_mode != DISPLAY_TONNETZ;
+    const bool falling = is_roll && settings.orientation == ORIENT_FALLING;
+    const bool has_piano = is_roll && settings.show_piano;
     // modes on the roll share their positions, so particles can stay
-    const int layout = is_roll ? 2 * falling + has_piano : -displayMode;
+    const int layout = is_roll ? 2 * falling + has_piano : -settings.display_mode;
     if (layout != shown_layout) {
       ctr.particle.clear();
       shown_layout = layout;
     }
     const bool has_overview =
-        show_overview && !ctr.getLiveState() && ctr.getNoteCount() > 0 && ctr.getLastTime() > 0;
+        settings.show_overview && !ctr.getLiveState() && ctr.getNoteCount() > 0 && ctr.getLastTime() > 0;
 
     // from the bottom up, the overview, the piano, and the notes
     const int overview_height = has_overview ? overview_strip::height : 0;
@@ -379,9 +354,9 @@ int main(int argc, char* argv[]) {
 
     const auto find_now = [&]() -> double {
       if (!falling) {
-        return !has_piano ? nowLineX : mirrored ? view.get_length() : piano_width;
+        return !has_piano ? settings.now_line_x : mirrored ? view.get_length() : piano_width;
       }
-      const double up = has_piano ? 0 : round(fall_now * view.get_length());
+      const double up = has_piano ? 0 : round(settings.fall_now * view.get_length());
       return rising ? view.get_length() - up : up;
     };
     const double now_x = find_now();
@@ -393,7 +368,7 @@ int main(int argc, char* argv[]) {
     const bool on_view = view.contains(getMousePosition());
     const point roll_mouse = on_view ? view.from_window(getMousePosition()) : no_pointer;
     const auto on_now_line = [&]() {
-      return nowLine && is_roll && !has_piano &&
+      return settings.now_line && is_roll && !has_piano &&
              pointInBox(roll_mouse, {static_cast<int>(now_x - 3), view.get_top(), 6,
                                      view.get_breadth() - view.get_top()});
     };
@@ -422,7 +397,7 @@ int main(int argc, char* argv[]) {
     ctr.beginFrame();
     clearBackground(ctr.bgColor);
 
-    if (showImage) {
+    if (settings.show_image) {
       ctr.image.render();
       if (!hoverType.contains(HOVER_DIALOG) && getMousePosition().y < view_bottom) {
         if (getMousePosition().x > ctr.image.getX() &&
@@ -435,7 +410,7 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    switch (displayMode) {
+    switch (settings.display_mode) {
       case DISPLAY_VORONOI: {
         // notes past either edge keep the edge cells from popping
         constexpr double voronoi_margin = 1.0 + voronoiController::spare_screens;
@@ -448,8 +423,8 @@ int main(int argc, char* argv[]) {
                                  view.get_breadth(),
                                  view.get_top(),
                                  falling,
-                                 colorMode,
-                                 tonicOffset,
+                                 settings.color_mode,
+                                 settings.tonic_offset,
                                  ctr.option.get(OPTION::SCALE_VELOCITY) != 0,
                                  scene.colors_off};
         if (ctr.getLiveState() || !ctr.voronoi.has_view(sites)) {
@@ -523,7 +498,7 @@ int main(int argc, char* argv[]) {
       } break;
     }
 
-    if (displayMode == DISPLAY_VORONOI) {
+    if (settings.display_mode == DISPLAY_VORONOI) {
       ctr.gfx.copy_target(ctr.cells_under);
       ctr.setShaderTexture("SH_CONTRAST", "texture1", ctr.cells_under);
       ctr.beginShaderMode("SH_CONTRAST");
@@ -532,7 +507,7 @@ int main(int argc, char* argv[]) {
     const vec2 number_size = measureTextEx(to_string(stream.measureMap.size() - 1));
     const double measureSpacing = falling ? number_size.y : number_size.x;
 
-    if (is_roll && (measureLine || measureNumber)) {
+    if (is_roll && (settings.measure_line || settings.measure_number)) {
       constexpr int maxMeasureSpacing = 5;
       // the widest number or a hover box can reach the screen from just outside it
       const double measure_left = -measureSpacing - 8;
@@ -558,17 +533,17 @@ int main(int argc, char* argv[]) {
           }
         }
 
-        if (measureLine) {
+        if (settings.measure_line) {
           if (pointInBox(roll_mouse,
                          {int(measureLineX - 3), measureLineY, 6, view.get_breadth() - measureLineY}) &&
               !hoverType.containsLastFrame(HOVER_MENU) && !hoverType.contains(HOVER_DIALOG, HOVER_MEASURE)) {
             measureLineOpacityRatio = 1;
             hoverType.add(HOVER_MEASURE);
           }
-          if (displayMode == DISPLAY_VORONOI) {
+          if (settings.display_mode == DISPLAY_VORONOI) {
             measureLineOpacityRatio = 1;
           }
-          if (!nowLine || fabs(now_x - measureLineX) > 3) {
+          if (!settings.now_line || fabs(now_x - measureLineX) > 3) {
             view.begin();
             drawLineEx(line_column, measureLineY, line_column, view.get_breadth(), 1, ctr.bgMeasure,
                        255 * measureLineOpacityRatio * line_ratio);
@@ -576,11 +551,11 @@ int main(int argc, char* argv[]) {
           }
         }
 
-        if (measureNumber) {
+        if (settings.measure_number) {
           if (std::binary_search(numbered.begin(), numbered.end(), i)) {
             // measure number / song time + key sig collision detection
             vec2 songInfoSize = {0, 0};
-            switch (songTimeType) {
+            switch (settings.song_time_type) {
               case SONGTIME_ABSOLUTE:
                 songInfoSize = measureTextEx(getSongTime(ctr.timeOffset));
                 break;
@@ -588,21 +563,21 @@ int main(int argc, char* argv[]) {
                 songInfoSize = measureTextEx(getSongPercent(ctr.timeOffset));
                 break;
             }
-            if (showKey) {
+            if (settings.show_key) {
               // approximate actual rendered label width, it is usually good
               // enough
               vec2 keySigSize = measureTextEx(ctr.getKeySigLabel(ctr.timeOffset));
               songInfoSize.x += keySigSize.x;
               songInfoSize.y += keySigSize.y;
 
-              if (songTimeType != SONGTIME_NONE) {
+              if (settings.song_time_type != SONGTIME_NONE) {
                 songInfoSize.x += tl_spacing;
               }
             }
-            if (showTempo && !ctr.getLiveState()) {
+            if (settings.show_tempo && !ctr.getLiveState()) {
               songInfoSize.x += measureTextEx(ctr.getTempoLabel(ctr.timeOffset)).x;
               songInfoSize.x += tl_spacing;
-              if (songTimeType != SONGTIME_NONE || showKey) {
+              if (settings.song_time_type != SONGTIME_NONE || settings.show_key) {
                 songInfoSize.x += tl_spacing;
               }
             }
@@ -611,7 +586,7 @@ int main(int argc, char* argv[]) {
               // numbers stand on their line, and fade before they reach the labels
               const double line_y = view.to_window(line_column, 0).y;
               const double text_y = line_y - number_size.y - 3;
-              const bool has_labels = songInfoSize.x > 0 || showKey;
+              const bool has_labels = songInfoSize.x > 0 || settings.show_key;
               const double least_y = ctr.topHeight + (has_labels ? 10 + number_size.y : 0);
               const double alpha = 255 * clampValue((text_y - least_y) / number_size.y, 0.0, 1.0);
               if (alpha > 0 && line_y < view_bottom) {
@@ -629,7 +604,8 @@ int main(int argc, char* argv[]) {
             double fadeWidth = 2.0 * measureSpacing;
             int measureLineTextAlpha = 255 * clampValue(min(fadeWidth, room - place) / fadeWidth, 0.0, 1.0);
 
-            if (((showTempo && !ctr.getLiveState()) || showKey || songTimeType != SONGTIME_NONE) &&
+            if (((settings.show_tempo && !ctr.getLiveState()) || settings.show_key ||
+                 settings.song_time_type != SONGTIME_NONE) &&
                 place + 4 < songInfoSize.x + fadeWidth / 2.0) {
               measureLineTextAlpha =
                   max(0.0, min(255.0, 255.0 * (1 - (songInfoSize.x + fadeWidth / 2.0 - place - 4) / 10)));
@@ -645,11 +621,11 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    if (displayMode == DISPLAY_VORONOI) {
+    if (settings.display_mode == DISPLAY_VORONOI) {
       ctr.endShaderMode();
     }
 
-    if (nowLine && is_roll && !has_piano) {
+    if (settings.now_line && is_roll && !has_piano) {
       if (on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
@@ -686,13 +662,14 @@ int main(int argc, char* argv[]) {
                           : mirrored ? vec2{drift, 0}
                                      : vec2{-drift, 0};
       ctr.particle.update(moving, scroll,
-                          displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
+                          settings.display_mode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor);
       ctr.particle.render();
     }
 
-    const bool shadow = ctr.option.get(OPTION::SHADOW) && displayMode != DISPLAY_VORONOI;
+    const bool shadow = ctr.option.get(OPTION::SHADOW) && settings.display_mode != DISPLAY_VORONOI;
     // voronoi dots smooth their own edges
-    const bool smooth_edges = ctr.option.get(OPTION::SMOOTH_EDGES) && displayMode != DISPLAY_VORONOI;
+    const bool smooth_edges =
+        ctr.option.get(OPTION::SMOOTH_EDGES) && settings.display_mode != DISPLAY_VORONOI;
     ctr.note_layer.smooth = smooth_edges && ctr.note_layer.sample_id != 0;
     const bool use_fxaa = smooth_edges && !ctr.note_layer.smooth;
     const bool use_layer = shadow || smooth_edges || ctr.option.get(OPTION::GLOW);
@@ -702,7 +679,7 @@ int main(int argc, char* argv[]) {
     }
 
     vector<pair<int, int>> note_ranges;
-    switch (displayMode) {
+    switch (settings.display_mode) {
       case DISPLAY_LINE:
       case DISPLAY_PULSE:
       case DISPLAY_LOOP:
@@ -797,7 +774,7 @@ int main(int argc, char* argv[]) {
         float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
         float cH = view.get_row_size();
 
-        switch (displayMode) {
+        switch (settings.display_mode) {
           case DISPLAY_BAR:
           case DISPLAY_BALL:
           case DISPLAY_FFT:
@@ -805,7 +782,7 @@ int main(int argc, char* argv[]) {
             break;
         }
 
-        switch (displayMode) {
+        switch (settings.display_mode) {
           case DISPLAY_BAR: {
             if (cX + cW < 0 || cX > view.get_length()) {
               break;
@@ -1023,8 +1000,9 @@ int main(int argc, char* argv[]) {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
             const int sides =
                 ctr.option.get(OPTION::SET_ORBIT_SIDES) ? ctr.option.get(OPTION::ORBIT_SIDES) : 0;
-            select_note(ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
-                                         {nowLine, measureLine, measureNumber, sides}));
+            select_note(
+                ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
+                                 {settings.now_line, settings.measure_line, settings.measure_number, sides}));
           } break;
           case DISPLAY_TONNETZ: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
@@ -1067,7 +1045,7 @@ int main(int argc, char* argv[]) {
     ctr.gfx.set_light(0);
 
     // render the spectrum after notes
-    if (displayMode == DISPLAY_FFT) {
+    if (settings.display_mode == DISPLAY_FFT) {
       const double frame_s = ctr.window.get_frame_time();
       ctr.fft.update(ctr.timeOffset, ctr.is_playing() || ctr.getLiveState(), frame_s);
 
@@ -1131,7 +1109,8 @@ int main(int argc, char* argv[]) {
         ctr.endShaderMode();
       }
 
-      ctr.glow.render(ctr.find_glow(displayMode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor));
+      ctr.glow.render(
+          ctr.find_glow(settings.display_mode == DISPLAY_VORONOI ? ctr.get_cell_color() : ctr.bgColor));
 
       ctr.gfx.begin_premultiplied_blend();
       if (use_fxaa) {
@@ -1182,7 +1161,7 @@ int main(int argc, char* argv[]) {
     songTimePosition.x = piano_width + 6;
     string songTimeContent = "";
 
-    switch (songTimeType) {
+    switch (settings.song_time_type) {
       case SONGTIME_RELATIVE:
         songTimeContent = getSongPercent(ctr.timeOffset);
         break;
@@ -1192,7 +1171,7 @@ int main(int argc, char* argv[]) {
       case SONGTIME_NONE:
         break;
       default:
-        logW(LL_WARN, "invalid song time option:", songTimeType);
+        logW(LL_WARN, "invalid song time option:", settings.song_time_type);
         break;
     }
 
@@ -1200,8 +1179,8 @@ int main(int argc, char* argv[]) {
     tl_offset = measureTextEx(songTimeContent).x;
 
     // draw key signature label
-    if (showKey) {
-      if (songTimeType != SONGTIME_NONE) {
+    if (settings.show_key) {
+      if (settings.song_time_type != SONGTIME_NONE) {
         tl_offset += tl_spacing;
       }
       // logQ("got label:", ctr.getKeySigLabel(ctr.timeOffset));
@@ -1213,9 +1192,9 @@ int main(int argc, char* argv[]) {
       tl_offset += measureTextEx(ctr.getKeySigLabel(ctr.timeOffset)).x;
     }
 
-    if (showTempo && !ctr.getLiveState()) {
+    if (settings.show_tempo && !ctr.getLiveState()) {
       tl_offset += tl_spacing;
-      if (songTimeType != SONGTIME_NONE || showKey) {
+      if (settings.song_time_type != SONGTIME_NONE || settings.show_key) {
         tl_offset += tl_spacing;
       }
       drawTextEx(ctr.getTempoLabel(ctr.timeOffset), piano_width + tl_offset, songTimePosition.y,
@@ -1245,7 +1224,7 @@ int main(int argc, char* argv[]) {
 
     double rtOffset = ctr.getWidth() - 4 - (fullscreen_shown ? ctr.menuHeight : 0);
 
-    const bool fps_shown = showFPS && !ctr.video.is_recording();
+    const bool fps_shown = settings.show_fps && !ctr.video.is_recording();
     if (fps_shown) {
       if (ctr.window.get_time() - (int)ctr.window.get_time() < ctr.window.get_frame_time()) {
         FPSText = to_string(ctr.window.get_fps());
@@ -1308,7 +1287,7 @@ int main(int argc, char* argv[]) {
       const int set_idx = scene.find_color(clickNote);
       switch (selectType) {
         case SELECT_NOTE:
-          ctr.findColorSet(colorMode, clickOn)[set_idx] = colorSelect.getColor();
+          ctr.findColorSet(settings.color_mode, clickOn)[set_idx] = colorSelect.getColor();
           break;
         case SELECT_BG:
           ctr.bgColor = colorSelect.getColor();
@@ -1361,9 +1340,7 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::SAVE:
         if (ctr.getFileType() == FILE_MKI) {
-          ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
-                   measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
-                   nowLineX, orientation, fall_now, show_overview, show_piano);
+          ctr.save(ctr.getFileFullPath(), settings);
           break;
         }
         [[fallthrough]];
@@ -1396,7 +1373,7 @@ int main(int argc, char* argv[]) {
         ctr.window.set_fullscreen(!ctr.window.is_fullscreen());
         break;
       case ACTION::PREFERENCES:
-        ctr.dialog.show_mode(displayMode);
+        ctr.dialog.show_mode(settings.display_mode);
         ctr.dialog.clear_invert_status(DIALOG::PREFERENCES);
         // earlier digits would mix with keys meant for the dialog
         ctr.buffer.clear();
@@ -1409,12 +1386,12 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::LIVEPLAY:
         if (midiMenu.isContentLabel("MIDI_MENU_ENABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          note_zoom *= 3;
-          voronoi_zoom *= 3;
+          settings.note_zoom *= 3;
+          settings.voronoi_zoom *= 3;
         }
         else if (midiMenu.isContentLabel("MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          note_zoom /= 3;
-          voronoi_zoom /= 3;
+          settings.note_zoom /= 3;
+          settings.voronoi_zoom /= 3;
         }
         midiMenu.swapLabel("MIDI_MENU_ENABLE_LIVE_PLAY", "MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY);
         ctr.toggleLivePlay();
@@ -1427,16 +1404,16 @@ int main(int argc, char* argv[]) {
         // from 1 to 9, then 0
         for (unsigned int mode = 0; mode < min(static_cast<unsigned int>(DISPLAY_NONE), 10u); ++mode) {
           if (isKeyDown(SDL_SCANCODE_1 + mode)) {
-            displayMode = DISPLAY_BAR + mode;
+            settings.display_mode = DISPLAY_BAR + mode;
           }
           else if (ctr.pendingActionValue != -1) {
-            displayMode = DISPLAY_BAR + ctr.pendingActionValue;
+            settings.display_mode = DISPLAY_BAR + ctr.pendingActionValue;
           }
         }
         break;
       case ACTION::FLIP_DIRECTION:
         if (is_roll) {
-          orientation = falling ? ORIENT_HORIZONTAL : ORIENT_FALLING;
+          settings.orientation = falling ? ORIENT_HORIZONTAL : ORIENT_FALLING;
         }
         break;
       case ACTION::SET_COLOR: {
@@ -1458,7 +1435,7 @@ int main(int argc, char* argv[]) {
         ctr.setHeight(ctr.pendingActionValue);
         break;
       case ACTION::NAV_ZOOM_IMAGE:
-        if (ctr.image.exists() && showImage) {
+        if (ctr.image.exists() && settings.show_image) {
           // defaults to ±1, adjusted depending on default image scale value
           float scaleModifier = 0.02f;
           if (isKeyDown(SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT)) {
@@ -1666,34 +1643,34 @@ int main(int argc, char* argv[]) {
           }
           switch (displayMenu.getActiveElement()) {
             case DISPLAY_MENU_DEFAULT:
-              displayMode = DISPLAY_BAR;
+              settings.display_mode = DISPLAY_BAR;
               break;
             case DISPLAY_MENU_LINE:
-              displayMode = DISPLAY_LINE;
+              settings.display_mode = DISPLAY_LINE;
               break;
             case DISPLAY_MENU_PULSE:
-              displayMode = DISPLAY_PULSE;
+              settings.display_mode = DISPLAY_PULSE;
               break;
             case DISPLAY_MENU_BALL:
-              displayMode = DISPLAY_BALL;
+              settings.display_mode = DISPLAY_BALL;
               break;
             case DISPLAY_MENU_FFT:
-              displayMode = DISPLAY_FFT;
+              settings.display_mode = DISPLAY_FFT;
               break;
             case DISPLAY_MENU_VORONOI:
-              displayMode = DISPLAY_VORONOI;
+              settings.display_mode = DISPLAY_VORONOI;
               break;
             case DISPLAY_MENU_LOOP:
-              displayMode = DISPLAY_LOOP;
+              settings.display_mode = DISPLAY_LOOP;
               break;
             case DISPLAY_MENU_ORBIT:
-              displayMode = DISPLAY_ORBIT;
+              settings.display_mode = DISPLAY_ORBIT;
               break;
             case DISPLAY_MENU_TONNETZ:
-              displayMode = DISPLAY_TONNETZ;
+              settings.display_mode = DISPLAY_TONNETZ;
               break;
             case DISPLAY_MENU_STRINGS:
-              displayMode = DISPLAY_STRINGS;
+              settings.display_mode = DISPLAY_STRINGS;
               break;
           }
           break;
@@ -1710,10 +1687,10 @@ int main(int argc, char* argv[]) {
           }
           switch (orientationMenu.getActiveElement()) {
             case ORIENTATION_MENU_HORIZONTAL:
-              orientation = ORIENT_HORIZONTAL;
+              settings.orientation = ORIENT_HORIZONTAL;
               break;
             case ORIENTATION_MENU_FALLING:
-              orientation = ORIENT_FALLING;
+              settings.orientation = ORIENT_FALLING;
               break;
           }
           break;
@@ -1730,11 +1707,11 @@ int main(int argc, char* argv[]) {
           }
           switch (songMenu.getActiveElement()) {
             case SONG_MENU_RELATIVE:
-              songTimeType = SONGTIME_RELATIVE;
+              settings.song_time_type = SONGTIME_RELATIVE;
               viewMenu.setContentLabel("VIEW_MENU_HIDE_SONG_TIME", VIEW_MENU_SONG_TIME);
               break;
             case SONG_MENU_ABSOLUTE:
-              songTimeType = SONGTIME_ABSOLUTE;
+              settings.song_time_type = SONGTIME_ABSOLUTE;
               viewMenu.setContentLabel("VIEW_MENU_HIDE_SONG_TIME", VIEW_MENU_SONG_TIME);
               break;
           }
@@ -1780,7 +1757,7 @@ int main(int argc, char* argv[]) {
               else {
                 if (viewMenu.isContentLabel("VIEW_MENU_HIDE_SONG_TIME", VIEW_MENU_SONG_TIME)) {
                   viewMenu.setContentLabel("VIEW_MENU_SHOW_SONG_TIME", VIEW_MENU_SONG_TIME);
-                  songTimeType = SONGTIME_NONE;
+                  settings.song_time_type = SONGTIME_NONE;
                 }
                 else {
                   songMenu.render = !songMenu.render;
@@ -1790,42 +1767,42 @@ int main(int argc, char* argv[]) {
             case VIEW_MENU_KEY_SIGNATURE:
               viewMenu.swapLabel("VIEW_MENU_SHOW_KEY_SIGNATURE", "VIEW_MENU_HIDE_KEY_SIGNATURE",
                                  VIEW_MENU_KEY_SIGNATURE);
-              showKey = !showKey;
+              settings.show_key = !settings.show_key;
               break;
             case VIEW_MENU_TEMPO:
               viewMenu.swapLabel("VIEW_MENU_SHOW_TEMPO", "VIEW_MENU_HIDE_TEMPO", VIEW_MENU_TEMPO);
-              showTempo = !showTempo;
+              settings.show_tempo = !settings.show_tempo;
               break;
             case VIEW_MENU_NOW_LINE:
               viewMenu.swapLabel("VIEW_MENU_SHOW_NOW_LINE", "VIEW_MENU_HIDE_NOW_LINE", VIEW_MENU_NOW_LINE);
-              nowLine = !nowLine;
+              settings.now_line = !settings.now_line;
               break;
             case VIEW_MENU_MEASURE_LINE:
               viewMenu.swapLabel("VIEW_MENU_SHOW_MEASURE_LINE", "VIEW_MENU_HIDE_MEASURE_LINE",
                                  VIEW_MENU_MEASURE_LINE);
-              measureLine = !measureLine;
+              settings.measure_line = !settings.measure_line;
               break;
             case VIEW_MENU_MEASURE_NUMBER:
               viewMenu.swapLabel("VIEW_MENU_SHOW_MEASURE_NUMBER", "VIEW_MENU_HIDE_MEASURE_NUMBER",
                                  VIEW_MENU_MEASURE_NUMBER);
-              measureNumber = !measureNumber;
+              settings.measure_number = !settings.measure_number;
               break;
             case VIEW_MENU_BACKGROUND:
               viewMenu.swapLabel("VIEW_MENU_SHOW_BACKGROUND", "VIEW_MENU_HIDE_BACKGROUND",
                                  VIEW_MENU_BACKGROUND);
-              showImage = !showImage;
+              settings.show_image = !settings.show_image;
               break;
             case VIEW_MENU_OVERVIEW:
               viewMenu.swapLabel("VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_HIDE_OVERVIEW", VIEW_MENU_OVERVIEW);
-              show_overview = !show_overview;
+              settings.show_overview = !settings.show_overview;
               break;
             case VIEW_MENU_PIANO:
               viewMenu.swapLabel("VIEW_MENU_SHOW_PIANO", "VIEW_MENU_HIDE_PIANO", VIEW_MENU_PIANO);
-              show_piano = !show_piano;
+              settings.show_piano = !settings.show_piano;
               break;
             case VIEW_MENU_FPS:
               viewMenu.swapLabel("VIEW_MENU_SHOW_FPS", "VIEW_MENU_HIDE_FPS", VIEW_MENU_FPS);
-              showFPS = !showFPS;
+              settings.show_fps = !settings.show_fps;
               FPSText = to_string(ctr.window.get_fps());
               break;
           }
@@ -1909,13 +1886,13 @@ int main(int argc, char* argv[]) {
           }
           switch (schemeMenu.getActiveElement()) {
             case SCHEME_MENU_PART:
-              colorMode = COLOR_PART;
+              settings.color_mode = COLOR_PART;
               break;
             case SCHEME_MENU_VELOCITY:
-              colorMode = COLOR_VELOCITY;
+              settings.color_mode = COLOR_VELOCITY;
               break;
             case SCHEME_MENU_TONIC:
-              colorMode = COLOR_TONIC;
+              settings.color_mode = COLOR_TONIC;
               break;
           }
           break;
@@ -1939,11 +1916,11 @@ int main(int argc, char* argv[]) {
               break;
             case PALETTE_MENU_FROM_BACKGROUND:
               if (ctr.image.exists()) {
-                if (displayMode == DISPLAY_VORONOI) {
+                if (settings.display_mode == DISPLAY_VORONOI) {
                   ctr.color_from_image(false, ctr.get_cell_color());
                 }
                 else {
-                  ctr.color_from_image(showImage, ctr.bgColor);
+                  ctr.color_from_image(settings.show_image, ctr.bgColor);
                 }
               }
               else {
@@ -1986,14 +1963,15 @@ int main(int argc, char* argv[]) {
               }
               break;
             case COLOR_MENU_SWAP_COLORS:
-              swap(ctr.findColorSet(colorMode, true), ctr.findColorSet(colorMode, false));
+              swap(ctr.findColorSet(settings.color_mode, true), ctr.findColorSet(settings.color_mode, false));
               break;
             case COLOR_MENU_CYCLE_COLORS:
-              cycleColorScheme(ctr.findColorSet(colorMode, true), ctr.findColorSet(colorMode, false));
+              cycleColorScheme(ctr.findColorSet(settings.color_mode, true),
+                               ctr.findColorSet(settings.color_mode, false));
               break;
             case COLOR_MENU_INVERT_COLOR_SCHEME:
-              invertColorScheme(ctr.bgColor, ctr.bgNow, ctr.findColorSet(colorMode, true),
-                                ctr.findColorSet(colorMode, false));
+              invertColorScheme(ctr.bgColor, ctr.bgNow, ctr.findColorSet(settings.color_mode, true),
+                                ctr.findColorSet(settings.color_mode, false));
               ctr.optimizeBGColor();
               break;
           }
@@ -2097,7 +2075,9 @@ int main(int argc, char* argv[]) {
               else {
                 // the clicked note takes the first color
                 if (clickNote != -1) {
-                  tonicOffset = TONIC_COUNT - 1 - (notes[clickNote].y - MIN_NOTE_IDX + 2 * TONIC_COUNT - 1) % TONIC_COUNT;
+                  settings.tonic_offset =
+                      TONIC_COUNT - 1 -
+                      (notes[clickNote].y - MIN_NOTE_IDX + 2 * TONIC_COUNT - 1) % TONIC_COUNT;
                 }
               }
               break;
@@ -2156,16 +2136,18 @@ int main(int argc, char* argv[]) {
           !ctr.menu.mouseOnMenu() && !ctr.image.movable() && !overview_move) {
         nowMove = true;
       }
-      if (nowMove && nowLine && is_roll && !has_piano) {
+      if (nowMove && settings.now_line && is_roll && !has_piano) {
         // provide reset
         const bool reset = isKeyDown(SDL_SCANCODE_LSHIFT);
         if (falling) {
           const double length = max(3, view.get_length());
           const double up = view_bottom - getMousePosition().y;
-          fall_now = reset ? default_fall_now : clampValue(up / length, 1 / length, 1 - 1 / length);
+          settings.fall_now =
+              reset ? view_settings::default_fall_now : clampValue(up / length, 1 / length, 1 - 1 / length);
         }
         else {
-          nowLineX = reset ? ctr.getWidth() / 2.0 : clampValue(getMousePosition().x, 1, ctr.getWidth() - 1);
+          settings.now_line_x =
+              reset ? ctr.getWidth() / 2.0 : clampValue(getMousePosition().x, 1, ctr.getWidth() - 1);
         }
         nowMove = !reset;
       }
@@ -2194,7 +2176,7 @@ int main(int argc, char* argv[]) {
 
             // set note color for color wheel
             const int set_idx = scene.find_color(clickNote);
-            colorSelect.setColor(ctr.findColorSet(colorMode, clickOn)[set_idx]);
+            colorSelect.setColor(ctr.findColorSet(settings.color_mode, clickOn)[set_idx]);
           }
           else {
             if (ctr.renderSheet &&
@@ -2273,7 +2255,7 @@ int main(int argc, char* argv[]) {
     }
 
     SDL_SystemCursor cursor = SDL_SYSTEM_CURSOR_DEFAULT;
-    if (nowLine &&
+    if (settings.now_line &&
         (nowMove || (hoverType.contains(HOVER_NOW) && !colorSelect.render && !ctr.image.movable()))) {
       cursor = falling ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
     }
@@ -2283,7 +2265,7 @@ int main(int argc, char* argv[]) {
     }
     ctr.window.set_cursor(cursor);
 
-    ctr.update(nowLineX);
+    ctr.update(settings.now_line_x);
   }
 
   ctr.unloadData();
