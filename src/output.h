@@ -38,6 +38,8 @@ class midiOutput {
   void sendMessage(vector<unsigned char>* msgQueue);
 
   vector<string> getPorts();
+  // place of the open port in getPorts(), or -1
+  int find_port();
   const string& get_port_name() const { return port_name; }
 
  private:

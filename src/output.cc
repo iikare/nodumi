@@ -33,6 +33,7 @@ void midiOutput::openPort(int port) {
     }
     midiOut->closePort();
   }
+  curPort = -1;
 
   port_name = midiOut->getPortName(port);
   midiOut->openPort(port, port_name);
@@ -57,6 +58,17 @@ vector<string> midiOutput::getPorts() {
   }
 
   return formatPortName(ports);
+}
+
+int midiOutput::find_port() {
+  lock_guard<mutex> lock(crit);
+  const int count = curPort != -1 ? count_ports() : 0;
+  for (int i = 0; i < count; i++) {
+    if (midiOut->getPortName(i) == port_name) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 void midiOutput::sendMessage(vector<unsigned char>* msgQueue) {

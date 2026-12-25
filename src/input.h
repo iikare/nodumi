@@ -42,6 +42,8 @@ class midiInput {
 
   int getNoteCount() { return noteCount; }
   vector<string> getPorts();
+  // place of the chosen port in getPorts(), or -1
+  int find_port();
 
   static constexpr const char* client_name = "nodumi input";
 

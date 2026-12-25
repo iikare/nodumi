@@ -676,6 +676,36 @@ void controller::reset_track_colors() {
   getColorScheme(count_track_colors(), setTrackOn, setTrackOff, getStream().trackHeightMap);
 }
 
+void controller::reset_colors() {
+  getColorScheme(KEY_COUNT, setVelocityOn, setVelocityOff);
+  getColorScheme(TONIC_COUNT, setTonicOn, setTonicOff);
+  reset_track_colors();
+}
+
+vector<colorRGB> controller::join_color_sets() const {
+  vector<colorRGB> joined;
+  for (const auto* colors :
+       {&setTrackOn, &setTrackOff, &setTonicOn, &setTonicOff, &setVelocityOn, &setVelocityOff}) {
+    joined.insert(joined.end(), colors->begin(), colors->end());
+  }
+  return joined;
+}
+
+int controller::find_palette() {
+  if (image.exists() && join_color_sets() == image_colors) {
+    return PALETTE_MENU_FROM_BACKGROUND;
+  }
+  vector<colorRGB> on;
+  vector<colorRGB> off;
+  getColorScheme(count_track_colors(), on, off, getStream().trackHeightMap);
+  bool is_default = on == setTrackOn && off == setTrackOff;
+  getColorScheme(TONIC_COUNT, on, off);
+  is_default = is_default && on == setTonicOn && off == setTonicOff;
+  getColorScheme(KEY_COUNT, on, off);
+  is_default = is_default && on == setVelocityOn && off == setVelocityOff;
+  return is_default ? PALETTE_MENU_DEFAULT : -1;
+}
+
 void controller::color_from_image(bool image_shown, const colorRGB& paper) {
   if (!image.exists()) {
     return;
@@ -734,6 +764,7 @@ void controller::color_from_image(bool image_shown, const colorRGB& paper) {
   setVelocityOn = velocity_on;
   setVelocityOff = velocity_off;
   criticalSection(false);
+  image_colors = join_color_sets();
 
   if (!can_darken) {
     return;

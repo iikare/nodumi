@@ -964,6 +964,13 @@ int main(int argc, char* argv[]) {
       drawTextEx(fileText, rtOffset, 4, ctr.bgDark);
     }
 
+    displayMenu.set_selected(settings.display_mode);
+    orientationMenu.set_selected(settings.orientation);
+    songMenu.set_selected(settings.song_time_type);
+    schemeMenu.set_selected(settings.color_mode);
+    if (paletteMenu.render) {
+      paletteMenu.set_selected(ctr.find_palette());
+    }
     ctr.menu.render();
     if (!ctr.video.is_recording()) {
       ctr.dialog.render(scene);
@@ -1536,6 +1543,7 @@ int main(int argc, char* argv[]) {
             break;
           }
           ctr.input.openPort(inputMenu.getActiveElement());
+          inputMenu.set_selected(ctr.input.find_port());
           break;
       }
       switch (outputMenu.getActiveElement()) {
@@ -1549,6 +1557,7 @@ int main(int argc, char* argv[]) {
             break;
           }
           ctr.output.openPort(outputMenu.getActiveElement());
+          outputMenu.set_selected(ctr.output.find_port());
           break;
       }
       switch (midiMenu.getActiveElement()) {
@@ -1567,6 +1576,7 @@ int main(int argc, char* argv[]) {
           switch (midiMenu.getActiveElement()) {
             case MIDI_MENU_INPUT:
               inputMenu.update(ctr.input.getPorts());
+              inputMenu.set_selected(ctr.input.find_port());
               if (midiMenu.childOpen() && !inputMenu.render) {
                 midiMenu.hideChildMenu();
                 inputMenu.render = true;
@@ -1577,6 +1587,7 @@ int main(int argc, char* argv[]) {
               break;
             case MIDI_MENU_OUTPUT:
               outputMenu.update(ctr.output.getPorts());
+              outputMenu.set_selected(ctr.output.find_port());
               if (midiMenu.childOpen() && !outputMenu.render) {
                 midiMenu.hideChildMenu();
                 outputMenu.render = true;
@@ -1626,9 +1637,7 @@ int main(int argc, char* argv[]) {
           }
           switch (paletteMenu.getActiveElement()) {
             case PALETTE_MENU_DEFAULT:
-              getColorScheme(KEY_COUNT, ctr.setVelocityOn, ctr.setVelocityOff);
-              getColorScheme(TONIC_COUNT, ctr.setTonicOn, ctr.setTonicOff);
-              ctr.reset_track_colors();
+              ctr.reset_colors();
               ctr.undo_image_darken();
               break;
             case PALETTE_MENU_FROM_BACKGROUND:

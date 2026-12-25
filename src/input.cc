@@ -61,6 +61,7 @@ void midiInput::terminate() { classifier->terminate(); }
 void midiInput::openPort(int port, bool pauseEvent) {
   if (!pauseEvent) {
     resetInput();
+    curPort = -1;
   }
 
   // ports are numbered as listed in the menu, which leaves out this app's own output
@@ -149,16 +150,26 @@ void midiInput::resumeInput() {
   if (curPort == -1 || midiIn->isPortOpen()) {
     return;
   }
+  const int port = find_port();
+  if (port == -1) {
+    logW(LL_WARN, "input port is gone:", port_name);
+    return;
+  }
+  openPort(port, true);
+}
+
+int midiInput::find_port() {
+  if (curPort == -1) {
+    return -1;
+  }
   // devices can change places in the list
-  const string name = port_name;
   getPorts();
   for (int port = 0; port < static_cast<int>(port_map.size()); port++) {
-    if (midiIn->getPortName(port_map[port]) == name) {
-      openPort(port, true);
-      return;
+    if (midiIn->getPortName(port_map[port]) == port_name) {
+      return port;
     }
   }
-  logW(LL_WARN, "input port is gone:", name);
+  return -1;
 }
 
 vector<string> midiInput::getPorts() {

@@ -233,6 +233,7 @@ void menu::findActiveElement(point XY) {
 
 void menu::update(const vector<string>& itemNames) {
   activeElement = -1;
+  selected = -1;
   itemCount = itemNames.size();
   height = ITEM_HEIGHT * itemCount;
   items.clear();
@@ -487,6 +488,11 @@ void menu::draw() {
       if (getActiveElement() != -1) {
         drawRectangle(getItemX(getActiveElement()), getItemY(getActiveElement()), ITEM_WIDTH, ITEM_HEIGHT,
                       ctr.bgMenuShade);
+      }
+      if (selected >= 0 && selected < itemCount) {
+        // the shade of a hovered item shows through
+        constexpr unsigned char alpha = 150;
+        drawRectangle(getItemX(selected), getItemY(selected), ITEM_WIDTH, ITEM_HEIGHT, ctr.bgOpt2, alpha);
       }
 
       bool rightFlag = false;

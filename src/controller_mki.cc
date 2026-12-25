@@ -260,9 +260,7 @@ fileType controller::load(const string& path, view_settings& settings) {
 
     file.load(midifile);
 
-    getColorScheme(KEY_COUNT, setVelocityOn, setVelocityOff);
-    getColorScheme(TONIC_COUNT, setTonicOn, setTonicOff);
-    reset_track_colors();
+    reset_colors();
   }
   return_to_live_view(live);
 

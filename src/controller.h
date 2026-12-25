@@ -94,6 +94,9 @@ class controller {
   // how many tracks the current mode needs colors for
   int count_track_colors();
   void reset_track_colors();
+  void reset_colors();
+  // item of the color scheme menu that made the colors, or -1 once they are changed
+  int find_palette();
   // makes every color set from the image, for notes drawn over it or over paper if it isn't shown
   void color_from_image(bool image_shown, const colorRGB& paper);
   // brings back an image that color_from_image darkened
@@ -275,9 +278,10 @@ class controller {
 
   void updateResolution();
 
-  // adds default colors for tracks that have none
   void read_mki(const string& bytes, MidiFile& midifile, view_settings& settings);
+  // adds default colors for tracks that have none
   void fill_track_colors();
+  vector<colorRGB> join_color_sets() const;
   // makes the open file the current one for a moment, returns whether live play was on
   bool leave_live_view();
   void return_to_live_view(bool live);
@@ -306,6 +310,8 @@ class controller {
   static constexpr int live_track_count = 2;
   // darken level color_from_image chose, or -1
   int image_darken = -1;
+  // every color set as color_from_image made them
+  vector<colorRGB> image_colors;
   vector<colorRGB> other_track_on;
   vector<colorRGB> other_track_off;
 

@@ -76,6 +76,8 @@ class menu {
   void findColorSelectLocation(int& cpX, int& cpY, int rcX, int rcY) const;
 
   void update(const vector<string>& itemNames);
+  // marks the item in use, or none for -1
+  void set_selected(int idx) { selected = idx; }
 
   void addChildMenu(menu* child);
   void hideChildMenu();
@@ -122,6 +124,7 @@ class menu {
   int mainX;
   int mainY;
   int activeElement;
+  int selected = -1;
   int type;
   int pX = 0;
   int pY = 0;
