@@ -4,14 +4,12 @@
 
 #include <algorithm>
 #include <bit>
-#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <iterator>
 #include <limits>
-#include <random>
 
 #include "build_target.h"
 #include "define.h"
@@ -32,7 +30,6 @@ controller::controller() {
   image = imageController();
   menu = menuController();
   programState = true;
-  playState = false;
   livePlayState = false;
   livePlayOffset = 0;
   notes = &file.notes;
@@ -57,10 +54,6 @@ bool controller::init(vector<asset>& assetSet) {
     return false;
   }
   atlas.init();
-
-  srand(time(0));
-
-  std::mt19937 gen(rd());
 
   initData(assetSet);
 
@@ -1018,15 +1011,6 @@ int controller::getTempo(double offset) const {
   }
 }
 
-int controller::getMinTickLen() const {
-  if (livePlayState) {
-    return DEFAULT_TPQ;
-  }
-  else {
-    return file.getMinTickLen();
-  }
-}
-
 int controller::getCurrentMeasure() const { return curMeasure; }
 
 int controller::findCurrentMeasure(double pos) const {
@@ -1219,15 +1203,6 @@ fileType controller::load(string path, bool& nowLine, bool& showFPS, bool& showI
 
       return col;
     };
-    // auto debugByte = [&]() {
-    // #ifndef NODEBUG
-    // std::bitset<8> binRep(byteBuf);
-    // logQ(binRep);
-    // #endif
-    //};
-
-    // #define readByte(); if(!readByte()) { return; }
-
     // 0x00
     readByte();
     int mki_major = static_cast<int>((byteBuf >> 4) & 0b00001111);
@@ -2008,19 +1983,4 @@ bool controller::save(string path, bool nowLine, bool showFPS, bool showImage, b
 void controller::setCloseFlag() {
   programState = false;
   fileOutput.terminate();
-}
-
-int controller::getRandRange(int a, int b) {
-  if (a > b) {
-    std::swap(a, b);
-  }
-  std::uniform_int_distribution<int> dist(a, b);
-  // auto result = std::bind(dist, std::mt19937(gen));
-  return dist(gen);
-}
-
-double controller::getRandClamp() {
-  int sample = getRandRange(0, std::numeric_limits<int>::max());
-
-  return static_cast<double>(sample) / std::numeric_limits<int>::max();
 }

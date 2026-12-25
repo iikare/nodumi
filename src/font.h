@@ -57,8 +57,6 @@ class font_face {
   const glyph& get_glyph(int codepoint);
   vec2 measure(const string& msg);
 
-  int get_size() const { return size; }
-
  private:
   stbtt_fontinfo info = {};
   bool valid = false;

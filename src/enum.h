@@ -134,8 +134,6 @@ enum colorType { COLOR_PART, COLOR_VELOCITY, COLOR_TONIC };
 
 enum imageType { IMAGE_PNG, IMAGE_JPG, IMAGE_NONE };
 
-enum sheetEventType { EVENT_TIME, EVENT_KEY, EVENT_NOTE, EVENT_REST, EVENT_NONE };
-
 // in ratios of TPQ
 enum noteType {
   NOTE_LARGE,        // 0  |  8 (fake)
@@ -178,8 +176,6 @@ enum keySignatureType {
 enum staveType { STAVE_TREBLE, STAVE_BASS, STAVE_NONE };
 
 enum clefType { CLEF_TREBLE, CLEF_BASS };
-
-enum displayDirectionType { DISP_UP, DISP_DOWN, DISP_NONE };
 
 enum flagType { FLAGTYPE_STEM, FLAGTYPE_8, FLAGTYPE_16, FLAGTYPE_32, FLAGTYPE_64, FLAGTYPE_NONE };
 

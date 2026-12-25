@@ -78,25 +78,6 @@ colorHSV::colorHSV() : h(0), s(0), v(0) {}
 
 colorHSV::colorHSV(double hue, double sat, double val) : h(hue), s(sat), v(val) {}
 
-void colorHSV::operator=(const colorHSV& col) {
-  h = col.h;
-  s = col.s;
-  v = col.v;
-}
-
-bool colorHSV::operator==(const colorHSV& col) {
-  if (h == col.h && s == col.s && v == col.v) {
-    return true;
-  }
-  return false;
-}
-
-colorHSV::colorHSV(const colorHSV& col) {
-  h = col.h;
-  s = col.s;
-  v = col.v;
-}
-
 ostream& operator<<(ostream& out, const colorHSV& color) {
   out << "{" << color.h << ", " << color.s << ", " << color.v << "} (HSV)";
   return out;
@@ -301,14 +282,6 @@ colorLAB::colorLAB(const colorRGB& color) {
   b = col.b;
 }
 
-void colorLAB::operator=(const colorLAB& col) {
-  l = col.l;
-  a = col.a;
-  b = col.b;
-}
-
-bool colorLAB::operator==(const colorLAB& col) { return l == col.l && a == col.a && b == col.b; }
-bool colorLAB::operator!=(const colorLAB& col) { return !(l == col.l && a == col.a && b == col.b); }
 
 ostream& operator<<(ostream& out, const colorLAB& color) {
   out << "{" << color.l << ", " << color.a << ", " << color.b << "} (LAB)";

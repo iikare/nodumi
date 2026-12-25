@@ -9,8 +9,6 @@
 
 using std::string;
 
-#define NAME(v) #v
-
 class asset {
  public:
   asset(ASSET a, const char* b, unsigned char* data, unsigned int dataLen) {
@@ -35,7 +33,7 @@ class asset {
   const char* dataVS = "";
   const char* dataFS = "";
   const char* dataCS = "";
-  unsigned char* data;
-  unsigned int dataLen;
+  unsigned char* data = nullptr;
+  unsigned int dataLen = 0;
   vector<uniform> shaderUniforms = {};
 };

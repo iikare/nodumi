@@ -48,12 +48,6 @@ class textController {
     str_set.push_back(getString(str_id));
   }
 
-  // vector<string> getStringSet(const string& str_ids...);
-
-  void setLanguage(langType lang);
-
-  langType getLanguage() const { return lang; }
-
  private:
   map<langType, unordered_map<string, string>> labelMap;
 

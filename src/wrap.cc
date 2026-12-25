@@ -95,10 +95,6 @@ void emit_smooth_quad_strip(const vec2* points, int count, const rgba& color) {
 
 }  // namespace
 
-void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha) {
-  emit_rect(static_cast<int>(x), static_cast<int>(y), 1, 1, to_rgba(col, alpha));
-}
-
 void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha) {
   const rgba color = to_rgba(col, alpha);
 

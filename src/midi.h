@@ -33,10 +33,6 @@ struct tickCmp {
   bool operator()(const pair<int, int>& a, const pair<int, int>& b) const { return a.first < b.first; }
 };
 
-struct itemStartCmp {
-  bool operator()(const pair<int, int>& a, const pair<int, int>& b) const { return a.first < b.first; }
-};
-
 // false for anything but a readable midi file
 bool read_midi(const string& bytes, MidiFile& result);
 
@@ -53,7 +49,6 @@ class midi {
     timeSignatureMap = {};
     keySignatureMap = {};
     tickSet = {};
-    itemStartSet = {};
 
     tracks.resize(2);
 
@@ -87,14 +82,12 @@ class midi {
   // first line that reaches past an offset, lines before it are all to its left
   unsigned int find_first_line(double left) const;
 
-  int getMinTickLen() const { return tickNoteTransform[tickNoteTransformLen - 1] * tpq; }
   int getTrackCount() const { return trackCount; }
   int getNoteCount() const { return noteCount; }
   // whether division between hands applies to the file
   bool has_single_track() const { return single_track; }
   // whether measures follow the notes instead of the file
   bool is_recording() const { return !marks.empty(); }
-  int getLastTick() const { return lastTick; }
   double getLastTime() const { return lastTime; }
   int getTPQ() const { return tpq; }
   int getTempo(double offset) const;
@@ -124,12 +117,10 @@ class midi {
  private:
   vector<pair<double, int>> tempoMap;
   vector<trackController> tracks;
-  vector<int> tickMap;
   vector<pair<double, timeSig>> timeSignatureMap;
   vector<pair<double, keySig>> keySignatureMap;
 
   set<pair<int, int>, tickCmp> tickSet;
-  set<pair<int, int>, itemStartCmp> itemStartSet;
 
   void addTimeSignature(double position, const timeSig& timeSignature);
 

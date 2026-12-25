@@ -79,7 +79,6 @@ inline constexpr note_value note_values[] = {
     {2, NOTE_32, 0},       {1, NOTE_64, 0},
 };
 
-inline int value_units(int type, int dots) { return note_units[type] * 2 - (note_units[type] >> dots); }
 inline int note_len(const sheetNote* n) { return n->units; }
 
 // the value of exactly this length, with a NOTE_NONE type if there is none
@@ -162,7 +161,6 @@ struct sheetChordData {
   int grace_x = 0;     // distance left of the anchor to the grace notes before it, 0 for none
 
   // the anchor is the left edge of the main notehead column
-  int getStemPosition() const { return leftWidth; }
   int getSize() const { return leftWidth + rightWidth; }
 };
 

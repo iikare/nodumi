@@ -16,15 +16,11 @@ class colorHSV {
  public:
   colorHSV();
   colorHSV(double hue, double sat, double val);
-  colorHSV(const colorHSV& col);
 
   void setHSV(double hue, double sat, double val);
   colorRGB getRGB() const;
 
   void invert();
-
-  void operator=(const colorHSV& col);
-  bool operator==(const colorHSV& col);
 
   friend ostream& operator<<(ostream& out, const colorHSV& color);
 
@@ -67,15 +63,6 @@ class colorLAB {
     this->a = a;
     this->b = b;
   }
-  colorLAB(const colorLAB& other) {
-    l = other.l;
-    a = other.a;
-    b = other.b;
-  }
-
-  void operator=(const colorLAB& col);
-  bool operator==(const colorLAB& col);
-  bool operator!=(const colorLAB& col);
 
   friend ostream& operator<<(ostream& out, const colorLAB& color);
 

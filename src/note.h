@@ -35,7 +35,6 @@ class note {
   }
 
   void findSize(const set<pair<int, int>, tickCmp>& tickSet);
-  bool hasDot() const;
 
   int number;
   int size;

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <functional>
-#include <random>
 #include <sstream>
 #include <stack>
 #include <unordered_map>
@@ -148,7 +147,6 @@ class controller {
             bool show_overview, bool show_piano);
 
   bool getProgramState() const { return programState; }
-  bool getPlayState() const { return playState; }
   bool getLiveState() const { return livePlayState; }
   bool is_dialog_open() const {
     return open_file.is_open() || open_image.is_open() || save_file.is_open() || save_video.is_open();
@@ -160,11 +158,7 @@ class controller {
   string getFileFullPath() const;
   // bytes of midi data in the file
   size_t get_midi_size() const { return midiData.size(); }
-  double getRunTime() const { return runTime; }
   double getPauseTime() const { return pauseTime; }
-  int getRandRange(int a, int b);
-  double getRandClamp();
-  unsigned int getFrameCounter() const { return frameCounter; }
 
   midi& getStream();
   vector<note>& getNotes();
@@ -172,7 +166,6 @@ class controller {
   int getNoteCount();
   double getLastTime();
   int getTempo(double offset) const;
-  int getMinTickLen() const;
   int getCurrentMeasure() const;
   int getMeasureCount() const;
   string getKeySigLabel(double offset) const;
@@ -185,8 +178,6 @@ class controller {
   point getSize() const { return {getWidth(), getHeight()}; }
   int getMouseX() const { return getMousePosition().x; };
   int getMouseY() const { return getMousePosition().y; };
-
-  int getSheetSize() const { return getWidth() - SHEET_LMARGIN - SHEET_RMARGIN; }
 
   void setWidth(int w) { window.set_size(w, getHeight()); }
   void setHeight(int h) { window.set_size(getWidth(), h); }
@@ -261,7 +252,6 @@ class controller {
   colorRGB bgIcon = colorRGB(34, 115, 150);
   colorRGB bgOpt = colorRGB(215, 38, 61);
   colorRGB bgOpt2 = colorRGB(56, 145, 166);
-  colorRGB bgWhite = colorRGB(255, 255, 255);
 
   static constexpr int menuHeight = 20;
   static constexpr int sheetHeight = 250;
@@ -336,7 +326,6 @@ class controller {
   vector<colorRGB> other_track_off;
 
   bool programState = true;
-  bool playState;
   bool livePlayState;
   bool sheet_stale = false;  // the file's sheet missed a layout change made while playing live
   fileType fType = FILE_NONE;
@@ -345,9 +334,6 @@ class controller {
   unsigned int frameCounter = 0;
   double runTime;
   double pauseTime;
-
-  std::random_device rd;
-  std::mt19937 gen;
 
   vector<note>* notes;
 

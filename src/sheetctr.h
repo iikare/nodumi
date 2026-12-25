@@ -385,10 +385,6 @@ class sheetController {
   static constexpr pair<int, int> getStaveRenderLimit() {
     return make_pair(staveFlagLimitMap[0][0], staveFlagLimitMap[1][0]);
   }
-  static constexpr int getFlagLimit(int flagType, int stave) {
-    return staveFlagLimitMap[stave][flagType == FLAGTYPE_NONE ? 0 : (flagType + 1) % 6];
-  }
-
   static constexpr int key_glyph_rise = 80;  // from the top line of a stave to the top of a sign on it
   static constexpr int sharpHash[7] = {1, 4, 0, 3, 6, 2, 5};
   static constexpr int sharpSpacing[7] = {0, 1, 0, 2, 4, 4, 5};
@@ -409,8 +405,6 @@ class sheetController {
   static constexpr int accConstSpacing = 10;
   static constexpr int accMax = 7;
 
-  static constexpr int borderSpacing = 15;
-
   static constexpr int oobWidth = 16;
 
   static constexpr int stemWidth = 2;
@@ -419,8 +413,6 @@ class sheetController {
   static constexpr int accSpacing = 4;
   static constexpr int sigSpacing = 4;
   static constexpr int endSpacing = 4;
-
-  static constexpr int placeholderWidth = 24;
 
   // engraving metrics, measured from leland at fSize (one staff space is ~9.75px)
   static constexpr int glyph_baseline = 78;  // font ascent, so glyph origins land on y

@@ -13,7 +13,6 @@ using std::string;
 void clearBackground();
 void clearBackground(const colorRGB& col);
 
-void drawPixel(float x, float y, const colorRGB& col, unsigned char alpha = 255);
 
 void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha = 255);
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col);

@@ -174,14 +174,6 @@ void menu::setXY(int nX, int nY) {
   }
 }
 
-void menu::setActiveElement(int idx) {
-  if (idx >= itemCount || idx < 0) {
-    logW(LL_WARN, "attempted to set menu item at nonexistent menu index", idx);
-    return;
-  }
-  activeElement = idx;
-}
-
 void menu::swapLabel(const string& str_id1, const string& str_id2, int idx) {
   // requires str_id1/str_id2 to be the current label,
   // and str_id2/str_id1 to be the switched-to label
@@ -254,24 +246,6 @@ void menu::update(const vector<string>& itemNames) {
     items[i].setWidth(ITEM_WIDTH);
     items[i].setHeight(ITEM_HEIGHT);
   }
-}
-
-rect menu::getBox(int idx) const {
-  rect result = {0, 0, 0, 0};
-  if (idx == -1) {
-    return result;
-  }
-  if (idx > itemCount || idx < 0) {
-    logW(LL_WARN, "invalid call to getBox() with index", idx);
-    return result;
-  }
-
-  result.x = getItemX(idx);
-  result.y = getItemY(idx);
-  result.width = getWidth();
-  result.height = ITEM_HEIGHT;
-
-  return result;
 }
 
 void menu::addChildMenu(menu* child) { childMenu.push_back(child); }

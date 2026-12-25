@@ -327,7 +327,6 @@ void midi::clear() {
   keySignatureMap.clear();
 
   tickSet.clear();
-  itemStartSet.clear();
 
   sheetData.reset();
 
@@ -897,15 +896,6 @@ void midi::load(MidiFile& midifile) {
     }
   }
 
-  // auto itemStartCmp = [] (pair<int, int> a, pair<int, int> b) { return
-  // a.first <= b.first; }; set<pair<int, int>, decltype(itemStartCmp)>
-  // itemStartSet = {};
-  for (int m = 0; auto& measure : measureMap) {
-    // logQ(measure.getTick());
-    itemStartSet.insert(make_pair(measure.getTick(), m++));
-    // measure.clear();
-  }
-
   if (keySignatureMap.empty()) {
     add_found_keys();
     logW(LL_INFO, "no key signatures detected, adding closest match -", keySignatureMap[0].second.getLabel());
@@ -913,9 +903,10 @@ void midi::load(MidiFile& midifile) {
 
   // a key starts with the barline nearest to it
   for (auto& ks : keySignatureMap) {
-    auto mIt = itemStartSet.upper_bound(make_pair(ks.second.getTick(), 0));
+    const auto next =
+        std::ranges::upper_bound(measureMap, ks.second.getTick(), {}, &measureController::getTick);
     // measures have 0-based index, but 1-based for rendering
-    int ksMeasure = (mIt != itemStartSet.begin() ? (--mIt)->second : 0);
+    int ksMeasure = next != measureMap.begin() ? std::distance(measureMap.begin(), next) - 1 : 0;
     const measureController& measure = measureMap[ksMeasure];
     if (ksMeasure + 1 < static_cast<int>(measureMap.size()) &&
         2 * (ks.second.getTick() - measure.getTick()) > measure.getTickLen()) {

@@ -44,7 +44,7 @@ void dialogController::init() {
   for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
     dia_opts.insert(make_pair(static_cast<PREF>(n), vector<dialogOption>{}));
   }
-  dialog_status.resize(static_cast<int>(PREF::NONE), false);
+  dialog_status.resize(static_cast<int>(DIALOG::INFO) + 1, false);
 
   dia_opts.find(PREF::P1)->second.push_back(dialogOption(DIA_OPT::CHECK_ONLY, OPTION::SCALE_VELOCITY,
                                                          ctr.text.getStringSet("PREF_SCALE_VELOCITY")));
@@ -423,15 +423,9 @@ bool dialogController::get_status(DIALOG d) const {
 void dialogController::set_status(DIALOG d, bool value) {
   if (d == DIALOG::NONE) {
     logW(LL_WARN, "invalid dialog option:", static_cast<int>(d));
+    return;
   }
   dialog_status[static_cast<int>(d)] = value;
-}
-
-void dialogController::invert_status(DIALOG d) {
-  if (d == DIALOG::NONE) {
-    logW(LL_WARN, "invalid dialog option:", static_cast<int>(d));
-  }
-  dialog_status[static_cast<int>(d)] = !dialog_status[static_cast<int>(d)];
 }
 
 void dialogController::clear_status() { fill(dialog_status.begin(), dialog_status.end(), false); }

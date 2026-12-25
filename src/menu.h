@@ -54,7 +54,6 @@ class menu {
   int getItemY(int idx) const;
   int getActiveElement() const;
   string getContent(int idx) const;
-  rect getBox(int idx) const;
   rect getSquare() const;
   colorRGB getColor() const;
 
@@ -64,7 +63,6 @@ class menu {
   void setXY(int nX, int nY);
   void setContent(const string& nContent, int idx);
   void setContentLabel(const string& label, int idx);
-  void setActiveElement(int idx);
   void setSquare();
   void setAngle();
   void setColor(const colorRGB& col);

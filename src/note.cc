@@ -1,6 +1,5 @@
 #include "note.h"
 
-#include <bitset>
 #include <cmath>
 
 #include "data.h"
@@ -13,17 +12,4 @@ void note::findSize(const set<pair<int, int>, tickCmp>& tickSet) {
   // logQ(tickDuration, "map to notevalue", it->second, "- eighth:", NOTE_8);
   // anything longer than the largest value clamps to it
   type = it != tickSet.end() ? it->second : NOTE_LARGE;
-}
-
-bool note::hasDot() const {
-  switch (type) {
-    case NOTE_WHOLE_DOT:
-    case NOTE_HALF_DOT:
-    case NOTE_QUARTER_DOT:
-    case NOTE_8_DOT:
-    case NOTE_16_DOT:
-      return true;
-    default:
-      return false;
-  }
 }

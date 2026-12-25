@@ -50,7 +50,6 @@ class timeSig {
   int getTop() const { return top; }
   int getBottom() const { return bottom; }
   int getTick() const { return tick; }
-  int getMeasure() const { return measure; }
   double getQPM() const { return qpm; }
 
  private:
@@ -125,7 +124,6 @@ class keySig {
   int getSize() const;
   int getTick() const { return tick; }
   int getAcc() const { return accidentals; }
-  int getIndex() const { return startingIndex; }
 
   string getLabel() const;
 

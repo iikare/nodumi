@@ -13,7 +13,6 @@
 #include "log.h"
 #include "wrap.h"
 
-using std::hex;
 using std::min;
 using std::stringstream;
 using std::to_string;
@@ -144,17 +143,6 @@ string colorToHex(const colorRGB& col) {
   return s;
 }
 
-rect pointToRect(const point& a, const point& b) {
-  rect result = {0, 0, 0, 0};
-
-  result.x = a.x - 2;
-  result.y = min(a.y, b.y) - 4;
-  result.width = b.x - a.x + 4;
-  result.height = abs(b.y - a.y) + 8;
-
-  return result;
-}
-
 point getMousePosition() { return ctr.window.get_mouse(); }
 
 vector<string>& formatPortName(vector<string>& ports) {
@@ -218,12 +206,6 @@ string read_file(const string& path) {
   std::ostringstream bytes;
   bytes << file.rdbuf();
   return std::move(bytes).str();
-}
-
-string toHex(int dec) {
-  stringstream stream;
-  stream << hex << dec;
-  return stream.str();
 }
 
 double get_brightness(const colorRGB& col) { return (0.299 * col.r + 0.587 * col.g + 0.114 * col.b) / 255; }

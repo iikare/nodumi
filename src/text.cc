@@ -19,14 +19,6 @@ string textController::getString(const string& str_id) const {
   return {};
 }
 
-void textController::setLanguage(langType lang) {
-  switch (lang) {
-    using enum langType;
-    default:
-      logW(LL_WARN, "invalid language option -", static_cast<int>(lang));
-  }
-}
-
 void textController::init() {
   lang = langType::LANG_EN;
   labelMap.insert(make_pair(lang, LABEL_LANG_EN));

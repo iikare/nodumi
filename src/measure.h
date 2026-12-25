@@ -38,14 +38,11 @@ class measureController {
     currentKey = cKey;
   }
 
-  void clear();
 
   double getLocation() const { return location; }
   int getNumber() const { return number; }
   int getTick() const { return tick; }
   int getTickLen() const { return tickLength; }
-
-  void addNote(note& note);
 
   // persistent qualities to render
   vector<int> notes;

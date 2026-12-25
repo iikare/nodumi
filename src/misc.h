@@ -43,7 +43,6 @@ bool pointInBox(const T& pt, const rect& box) {
   // logW(LL_WARN, "call to", __func__, "using invalid type", typeid(T).name());
   return false;
 }
-rect pointToRect(const point& a, const point& b);
 point getMousePosition();
 
 string colorToHex(const colorRGB& col);
@@ -63,7 +62,6 @@ string getExtension(const string& path);
 string read_file(const string& path);
 string getDirectory(const string& path);
 
-string toHex(int dec);
 
 colorRGB maximizeDeltaE(const colorRGB& ref);
 // from 0 to 1

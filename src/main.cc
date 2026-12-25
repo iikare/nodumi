@@ -1360,9 +1360,6 @@ int main(int argc, char* argv[]) {
         ctr.image.unloadData();
         break;
       case ACTION::SAVE:
-        if (ctr.getPlayState()) {
-          break;
-        }
         if (ctr.getFileType() == FILE_MKI) {
           ctr.save(ctr.getFileFullPath(), nowLine, showFPS, showImage, showKey, showTempo, measureLine,
                    measureNumber, colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom,
@@ -1371,7 +1368,7 @@ int main(int argc, char* argv[]) {
         }
         [[fallthrough]];
       case ACTION::SAVE_AS:
-        if (!ctr.getPlayState() && ctr.getFileType() != FILE_NONE) {
+        if (ctr.getFileType() != FILE_NONE) {
           save_source = ctr.getFileFullPath();
           ctr.save_file.dialog();
         }

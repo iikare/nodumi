@@ -35,7 +35,6 @@ class dialogController {
   bool get_status(DIALOG d) const;
   bool is_shown() const;
   void set_status(DIALOG d, bool value);
-  void invert_status(DIALOG d);
   void clear_status();
   // closes any dialog, and lets go of a slider being dragged
   void close();
