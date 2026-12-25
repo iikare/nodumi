@@ -2,7 +2,8 @@
 
 in vec2 fragTexCoord;
 
-// site positions, sorted by grid cell, and their colors with how lit they are as alpha, both laid out row by row
+// site positions, sorted by grid cell, and the packed border color, packed fill color, and fill level of their
+// cells, both laid out row by row
 uniform sampler2D site_data;
 uniform sampler2D site_color;
 // each grid cell's first site, its site count and how many rings out the nearest occupied cell is
@@ -29,6 +30,11 @@ int min_index;
 int next_index;
 vec2 min_site;
 vec2 next_site;
+
+vec3 unpack(float color) {
+    int bits = int(color);
+    return vec3(bits >> 16, (bits >> 8) & 255, bits & 255) / 255.0f;
+}
 
 ivec2 site_texel(int index) {
     return ivec2(index % site_tex_width, index / site_tex_width);
@@ -135,10 +141,11 @@ void main() {
     // kept finite on the site itself, so the smoothing below stays defined around it
     float ratio = min(min_dist_next / max(min_dist, 1e-6f), 1000.0f);
 
-    vec4 site_col = min_index < 0 ? vec4(bg_color, 0.0f) : texelFetch(site_color, site_texel(min_index), 0);
-    vec4 next_col = next_index < 0 ? site_col : texelFetch(site_color, site_texel(next_index), 0);
-    vec3 color = site_col.rgb;
-    float level = site_col.a;
+    // color by track of nearest note
+    vec3 site = min_index < 0 ? vec3(0.0f) : texelFetch(site_color, site_texel(min_index), 0).rgb;
+    vec3 next = next_index < 0 ? site : texelFetch(site_color, site_texel(next_index), 0).rgb;
+    vec3 color = min_index < 0 ? bg_color : unpack(site.x);
+    vec3 next_color = next_index < 0 ? color : unpack(next.x);
 
     float sepRatio = 1.03;
 
@@ -160,26 +167,20 @@ void main() {
     float gap_px = length((next_site - min_site) / screen_size);
     float border_px = next_index < 0 ? 1e6f : (next_d2 - min_d2) / max(2.0f * gap_px, 1e-12f);
 
-    // both sites are equally near on the cell border, so the two colors meet halfway there
-    float shared = 0.5f * (1.0f - smoothstep(0.0f, 1.0f, border_px));
-    color = mix(color, next_col.rgb, shared);
-    level = mix(level, next_col.a, shared);
-
-    // cells are tinted around their note, and lit ones all over
+    // lit cells are filled with their note's colors, brightest around it
+    float level = site.z;
     float site_px = length((st - min_site) * screen_size);
-    float tint = 0.05f + 0.22f * exp(-site_px / 70.0f);
-    tint += level * (0.14f + 0.4f * exp(-site_px / 160.0f));
+    vec3 fill = mix(color, unpack(site.y), 0.2f + 0.5f * exp(-site_px / 90.0f));
+    vec3 inside = mix(bg_color, fill, level);
 
-    // the separator is like colored glass, clearer away from the border
-    float inside = clamp((sepRatio - ratio) / (sepRatio - 1.0f), 0.0f, 1.0f);
-    float glass = mix(mix(0.3f, 0.6f, level), mix(0.66f, 0.95f, level), inside * inside);
-    tint = max(tint, glass * smoothstep(-0.5f, 0.5f, -band_px));
+    // both sites are equally near on the cell border, so the two colors meet halfway there
+    color = mix(color, next_color, 0.5f * (1.0f - smoothstep(0.0f, 1.0f, border_px)));
 
-    // never thinner than a pixel, so narrow borders stay solid lines instead of fading out
-    float line = 1.0f - smoothstep(0.35f, 1.1f, border_px);
-    tint = max(tint, mix(0.75f, 1.0f, level) * line);
+    // cell separator, never thinner than a pixel, so narrow borders stay solid lines instead of fading out
+    float outside = smoothstep(-0.5f, 0.5f, band_px);
+    outside = min(outside, smoothstep(0.25f, 0.75f, border_px));
+    color = mix(color, inside, outside);
 
-    // far from any note, cells fade into the background
-    tint *= 1.0f - 0.85f * smoothstep(0.0f, 0.65f, min_dist);
-    finalColor = vec4(mix(bg_color, color, tint), 1.0f);
+    color = clamp(color - clamp(min_dist, 0.0f, 1.0f), vec3(0.0f), vec3(1.0f));
+    finalColor = vec4(color, 1.0f);
 }

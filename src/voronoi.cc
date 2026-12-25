@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "define.h"
-#include "draw.h"
 #include "wrap.h"
 
 using std::max;
@@ -74,13 +73,14 @@ const voronoiController::dot_info* voronoiController::find_dot(int note) const {
   return it != dots.end() && it->note == note ? &*it : nullptr;
 }
 
-void voronoiController::set_color(const dot_info& dot, const colorRGB& col, float level, float light) {
+void voronoiController::set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell,
+                                  float light) {
   const int index = &dot - dots.data();
-  recolored.push_back({index, dot.color, level, light});
+  recolored.push_back({index, dot.color, light});
   dots[index].color = {static_cast<unsigned char>(col.r), static_cast<unsigned char>(col.g),
                        static_cast<unsigned char>(col.b), 255};
   if (site_note[dot.site] == dot.note) {
-    recolored_sites.push_back({dot.site, col, level});
+    recolored_sites.push_back({dot.site, cell});
   }
 }
 
@@ -217,7 +217,7 @@ void voronoiController::upload_sites() {
     site_slot[i] = slot;
     site_buffer[4 * slot] = vertex[i].x;
     site_buffer[4 * slot + 1] = vertex[i].y;
-    write_color(i, color[i]);
+    write_color(i, {color[i], color[i], 0});
   }
   uploaded_sites.clear();
   texture_rows = rows;
@@ -244,12 +244,15 @@ void voronoiController::unloadData() {
   }
 }
 
-void voronoiController::write_color(int site, const colorRGB& col, float level) {
+void voronoiController::write_color(int site, const cell_colors& cell) {
+  // floats hold up to 24 bits exactly
+  const auto pack = [](const colorRGB& c) {
+    return static_cast<float>(std::lround(c.r) << 16 | std::lround(c.g) << 8 | std::lround(c.b));
+  };
   float* texel = &color_buffer[4 * site_slot[site]];
-  texel[0] = col.r / 255.0f;
-  texel[1] = col.g / 255.0f;
-  texel[2] = col.b / 255.0f;
-  texel[3] = level;
+  texel[0] = pack(cell.border);
+  texel[1] = pack(cell.fill);
+  texel[2] = cell.level;
 }
 
 void voronoiController::upload_colors() {
@@ -258,11 +261,11 @@ void voronoiController::upload_colors() {
   }
   changed_rows.clear();
   for (const recolored_site& old : uploaded_sites) {
-    write_color(old.site, color[old.site]);
+    write_color(old.site, {color[old.site], color[old.site], 0});
     changed_rows.push_back(site_slot[old.site] / site_tex_width);
   }
-  for (const auto& [site, col, level] : recolored_sites) {
-    write_color(site, col, level);
+  for (const auto& [site, cell] : recolored_sites) {
+    write_color(site, cell);
     changed_rows.push_back(site_slot[site] / site_tex_width);
   }
   std::ranges::sort(changed_rows);
@@ -311,10 +314,15 @@ void voronoiController::hide_dots() {
 }
 
 void voronoiController::draw_dots() {
+  // only seen as light, under the dots
   for (const recolored_dot& lit : recolored) {
-    const dot_info& dot = dots[lit.dot];
-    draw_halo({dot.center.x + shift, dot.center.y}, dot.radius, dot.color, lit.level, lit.light);
+    if (lit.light > 0) {
+      const dot_info& dot = dots[lit.dot];
+      ctr.gfx.set_light(lit.light);
+      drawRing({dot.center.x + shift, dot.center.y}, 0, max(1.0f, dot.radius - 1), dot.color);
+    }
   }
+  ctr.gfx.set_light(0);
 
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.setShaderValue("SH_DISC", "outline", 0.0f);

@@ -63,8 +63,15 @@ class voronoiController {
   const dot_info* find_dot(int note) const;
   // how far the dots have moved since they were laid out
   float get_shift() const { return shift; }
-  // recolors a note for this frame, and lights its cell from 0 to 1; light is as in gfx_controller::set_light
-  void set_color(const dot_info& dot, const colorRGB& col, float level, float light);
+  struct cell_colors {
+    colorRGB border;
+    colorRGB fill;
+    float level;  // of the fill, from 0 to 1
+
+    bool operator==(const cell_colors& other) const = default;
+  };
+  // recolors a note and its cell for this frame, light is as in gfx_controller::set_light
+  void set_color(const dot_info& dot, const colorRGB& col, const cell_colors& cell, float light);
 
   // draws the cells, below voro_y
   void render(int voro_y);
@@ -78,7 +85,7 @@ class voronoiController {
   // sorts the sites into a grid and uploads them, so each pixel only searches the cells near it
   void upload_sites();
   void upload_colors();
-  void write_color(int site, const colorRGB& col, float level = 0);
+  void write_color(int site, const cell_colors& cell);
   void fit_texture(texture& data_tex, int width, int height);
 
   site_view view;
@@ -113,14 +120,12 @@ class voronoiController {
   struct recolored_dot {
     int dot;
     rgba original;
-    float level;
     float light;
   };
   vector<recolored_dot> recolored;
   struct recolored_site {
     int site;
-    colorRGB col;
-    float level;
+    cell_colors cell;
 
     bool operator==(const recolored_site& other) const = default;
   };

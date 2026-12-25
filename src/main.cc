@@ -456,7 +456,8 @@ int main(int argc, char* argv[]) {
                 clickTmp = i;
                 hoverType.add(HOVER_NOTE);
                 if (!clickOnTmp) {
-                  ctr.voronoi.set_color(*dot, scene.get_color(i, true), 0.5, 0);
+                  const colorRGB& col = scene.get_color(i, true);
+                  ctr.voronoi.set_color(*dot, col, {col, col, 0}, 0);
                 }
               }
             }
@@ -472,9 +473,11 @@ int main(int argc, char* argv[]) {
               continue;
             }
             const bool on = std::ranges::find(hovered, i) == hovered.end();
-            const colorRGB col =
-                colorLERP(scene.get_color(i, !on), scene.get_color(i, on), smooth_step(2.5 * level));
-            ctr.voronoi.set_color(*dot, col, level, scene.find_light(i));
+            const colorRGB& own = scene.get_color(i, !on);
+            const colorRGB& lit = scene.get_color(i, on);
+            const float shown = smooth_step(2.5 * level);
+            const colorRGB col = colorLERP(own, lit, shown);
+            ctr.voronoi.set_color(*dot, col, {own, lit, shown}, scene.find_light(i));
 
             // particles only come from notes that start near the screen
             const float x = dot->center.x + shift;
