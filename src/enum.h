@@ -22,22 +22,26 @@ class enumChecker {
     }
   }
 
-  void remove(T item) { items.remove(item); }
-
   void clear() {
     itemsLastFrame = items;
     items.clear();
   }
 
-  bool contains(T item) { return find(items.begin(), items.end(), item) != items.end(); }
+  bool contains(T item) const { return find(items.begin(), items.end(), item) != items.end(); }
 
-  bool contains(T item1, T item2...) { return contains(item1) || contains(item2); }
+  template <class... U>
+  bool contains(T item, T next, U... rest) const {
+    return contains(item) || contains(next, rest...);
+  }
 
-  bool containsLastFrame(T item) {
+  bool containsLastFrame(T item) const {
     return find(itemsLastFrame.begin(), itemsLastFrame.end(), item) != itemsLastFrame.end();
   }
 
-  bool containsLastFrame(T item1, T item2...) { return containsLastFrame(item1) || containsLastFrame(item2); }
+  template <class... U>
+  bool containsLastFrame(T item, T next, U... rest) const {
+    return containsLastFrame(item) || containsLastFrame(next, rest...);
+  }
 
  private:
   vector<T> items;

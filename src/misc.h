@@ -56,9 +56,8 @@ string toMinutes(double seconds);
 
 vector<string>& formatPortName(vector<string>& ports);
 
-bool isValidPath(const string& path, int pathTypes...);
+bool isValidPath(const string& path, int pathType);
 bool isValidExtension(const string& ext, int pathType);
-bool isValidExtension(const string& ext, int pathType, int pathTypes...);
 string getExtension(const string& path);
 // empty for one that can't be read
 string read_file(const string& path);

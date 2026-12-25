@@ -191,15 +191,13 @@ string getDirectory(const string& path) {
   return dir.substr(0, pos);
 }
 
-bool isValidPath(const string& path, int pathTypes...) {
+bool isValidPath(const string& path, int pathType) {
   std::error_code error;
   if (!std::filesystem::exists(path, error)) {
     return false;
   }
 
-  string ext = getExtension(path);
-
-  return isValidExtension(ext, pathTypes);
+  return isValidExtension(getExtension(path), pathType);
 }
 
 bool isValidExtension(const string& ext, int pathType) {
@@ -213,10 +211,6 @@ bool isValidExtension(const string& ext, int pathType) {
     default:
       return false;
   }
-}
-
-bool isValidExtension(const string& ext, int pathType, int pathTypes...) {
-  return isValidExtension(ext, pathType) || isValidExtension(ext, pathTypes);
 }
 
 string read_file(const string& path) {
