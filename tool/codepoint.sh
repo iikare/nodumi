@@ -78,29 +78,19 @@ echo
 
 echo "codepoints generated:"
 
-spacelim=20
-
-for i in $points; 
+name_width=0
+for i in $points;
 do
-  for j in $(echo $i | tr "," "\n"):
-  do
+  name=${i%%,*}
+  if [ ${#name} -gt $name_width ]
+  then
+    name_width=${#name}
+  fi
+done
 
-    line=$(echo $j | sed 's/://')
-    if [ ${line:0:3} = "SYM" ]
-    then
-      echo -n $line
-      #echo "size is: $(($spacelim-${#line}))"
-      for k in $(seq 1 $(($spacelim-${#line})))
-      do
-        echo -n " "
-      done
-      echo -n "@ "
-      #echo ${#line}
-    else
-      
-      echo $line
-    fi
-  done
+for i in $points;
+do
+  printf "%-${name_width}s @ %s\n" ${i%%,*} ${i##* }
 done
 
 echo
