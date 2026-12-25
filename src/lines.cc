@@ -67,9 +67,11 @@ int find_hovered(const vector<shown_line>& lines, const point& mouse, bool curve
   return hovered;
 }
 
-// even silent notes keep some of their color
+// silent notes keep most of their own color, so that sounding ones stand out
 colorRGB find_shade(const note_scene& scene, int note, double lit, bool swapped) {
-  return colorLERP(scene.get_color(note, swapped), scene.get_color(note, !swapped), 0.5 + 0.5 * lit);
+  constexpr double least = 0.25;
+  return colorLERP(scene.get_color(note, swapped), scene.get_color(note, !swapped),
+                   least + (1 - least) * lit);
 }
 
 // colors along a line, between the notes at both ends and between silent and sounding
@@ -102,8 +104,6 @@ class line_colors {
   colorRGB next_lit;
 };
 
-float find_radius(const note& n, double zoom) { return 2.2 + 0.55 * std::log2(1 + n.duration * zoom); }
-
 void emit(const note_scene& scene, const roll_view& view, int note, const vec2& at) {
   if (scene.is_sounding(note)) {
     const vec2 place = view.to_window(at.x, at.y);
@@ -126,6 +126,37 @@ void for_each_note(const note_scene& scene, const roll_view& view, const time_ax
   }
 }
 
+// a plain dot for every note, a little larger while it sounds
+void draw_dots(const note_scene& scene, const roll_view& view, const time_axis& axis, int hovered) {
+  constexpr float radius = 3;
+  static vector<disc> silent;
+  static vector<disc> lit;
+  silent.clear();
+  lit.clear();
+  for_each_note(scene, view, axis, [&](int i, const vec2& at) {
+    const float level = scene.find_level(i);
+    const bool swapped = i == hovered;
+    const colorRGB col = find_shade(scene, i, smooth_step(2.5 * level), swapped);
+    (level > 0 || swapped ? lit : silent)
+        .push_back(
+            {at, radius + 1.2f * level + swapped, col, 255 * axis.find_focus(at.x, view.get_length())});
+  });
+  draw_discs(silent);
+  draw_discs(lit);
+}
+
+// a dot that moves with the now line
+void draw_head(const note_scene& scene, const roll_view& view, int note, const vec2& at,
+               const colorRGB& col) {
+  constexpr float radius = 3;
+  const float level = scene.find_level(note);
+  draw_soft_disc(at, 9, col, 110 * level);
+  ctr.gfx.set_light(scene.find_light(note));
+  drawRing(at, 0, radius, col);
+  ctr.gfx.set_light(0);
+  emit(scene, view, note, at);
+}
+
 }  // namespace
 
 int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& axis, const point& mouse) {
@@ -134,19 +165,12 @@ int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& 
   const double length = view.get_length();
 
   // the played part stays lit for a while
-  constexpr double lit_s = 1.8;
-  const double lit_length = lit_s * UNIT_TPS * axis.zoom;
-  // notes that a line leads to
-  vector<int> led_to;
-  for (const shown_line& line : lines) {
-    led_to.push_back(line.next);
-  }
-  std::ranges::sort(led_to);
+  constexpr double lit_s = 1;
+  const double lit_start = axis.now - lit_s * UNIT_TPS * axis.zoom;
 
-  vector<strip_point> core;
-  vector<strip_point> band;
+  vector<strip_point> points;
   const auto draw_part = [&](const shown_line& line, const line_colors& colors, double start, double end,
-                             bool played) {
+                             bool is_lit) {
     if (end < start) {
       return;
     }
@@ -154,66 +178,55 @@ int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& 
     const double height = std::abs(line.to.y - line.from.y);
     const double span = std::max(1.0f, line.to.x - line.from.x);
     const double bend = std::sqrt(std::min(1.5 * height, 0.61 * std::sqrt(span * height)) / 0.2);
-    const double lit_part = played ? std::max(0.0, end - std::max(start, axis.now - lit_length)) : 0;
-    const int count =
-        1 + std::min(24.0, bend * (end - start) / span + (lit_part > 0 ? 2 + lit_part / 24 : 0));
-    const bool opens = lit_part > 0 && !std::ranges::binary_search(led_to, line.note);
+    const int count = 1 + std::min(24.0, bend * (end - start) / span + (is_lit ? (end - start) / 24 : 0));
     const float start_focus = axis.find_focus(start, length);
     const float end_focus = axis.find_focus(end, length);
-    core.clear();
-    band.clear();
+    points.clear();
     for (int i = 0; i <= count; i++) {
       const float part = static_cast<float>(i) / count;
       const double place = std::lerp(start, end, part);
       const double ratio = line.find_ratio(place);
-      const float lit = lit_part > 0 ? 1 - smooth_step(axis.find_age(place) / lit_s) : 0;
-      const float focus = std::lerp(start_focus, end_focus, part);
-      const vec2 at = {static_cast<float>(place),
-                       static_cast<float>(std::lerp(line.from.y, line.to.y, ease_cubic(ratio)))};
-      const colorRGB col = colors.find(ratio, lit);
-      core.push_back({at, 1.8f + 0.9f * lit, col, 255 * focus});
-      if (lit_part <= 0) {
-        // the glow is too faint to show fewer points
-        if (i % 2 == 0 || i == count) {
-          band.push_back({at, 11, col, 60 * focus});
-        }
-        continue;
-      }
-      // glows less at the ends of a phrase
-      constexpr double taper = 16;
-      const double from_start = opens ? (place - line.from.x) / taper : 1;
-      const double from_end = line.next == -1 ? (line.to.x - place) / taper : 1;
-      const float shown = std::clamp(std::min(from_start, from_end), 0.25, 1.0);
-      band.push_back({at, 11 + 11 * lit * shown, col, (60 + 90 * lit) * focus * shown});
+      const float lit = is_lit ? 1 - smooth_step(axis.find_age(place) / lit_s) : 0;
+      points.push_back({{static_cast<float>(place),
+                         static_cast<float>(std::lerp(line.from.y, line.to.y, ease_cubic(ratio)))},
+                        1.6f + 1.2f * lit,
+                        colors.find(ratio, lit),
+                        255 * std::lerp(start_focus, end_focus, part)});
     }
-    draw_gradient_strip(band, true);
-    ctr.gfx.set_light(played ? scene.find_light(line.note) : 0);
-    draw_gradient_strip(core);
-    ctr.gfx.set_light(0);
+    draw_gradient_strip(points);
   };
 
-  vector<node> heads;
-  for (const shown_line& line : lines) {
-    const line_colors colors(scene, line, line.note == hovered);
-    const double middle = std::clamp<double>(axis.now, line.from.x, std::max(line.from.x, line.to.x));
-    if (middle > line.from.x || !line.on) {
-      const bool played = line.from.x <= axis.now;
-      draw_part(line, colors, line.from.x, played ? middle : line.to.x, played);
+  for (const bool is_lit : {false, true}) {
+    for (const shown_line& line : lines) {
+      const double from = line.from.x;
+      const double to = std::max(line.from.x, line.to.x);
+      const bool has_light = from <= axis.now && to > lit_start;
+      const line_colors colors(scene, line, line.note == hovered);
+      if (!is_lit) {
+        if (!has_light) {
+          draw_part(line, colors, from, to, false);
+          continue;
+        }
+        draw_part(line, colors, from, lit_start, false);
+        if (line.on) {
+          draw_part(line, colors, axis.now, to, false);
+        }
+      }
+      else if (has_light) {
+        ctr.gfx.set_light(scene.find_light(line.note));
+        draw_part(line, colors, std::max(from, lit_start), std::min<double>(to, axis.now), true);
+        ctr.gfx.set_light(0);
+      }
     }
+  }
+  for (const shown_line& line : lines) {
     if (line.on) {
-      draw_part(line, colors, middle, line.to.x, false);
       const double ratio = line.find_ratio(axis.now);
       const vec2 at = {static_cast<float>(axis.now),
                        static_cast<float>(std::lerp(line.from.y, line.to.y, ease_cubic(ratio)))};
-      const float level = scene.find_level(line.note);
-      const colorRGB col = colors.find(ratio, 1);
-      const float radius = 2.4f + 2.6f * level;
-      draw_halo(at, radius, col, level, scene.find_light(line.note));
-      heads.push_back({at, radius, col, 1});
-      emit(scene, view, line.note, at);
+      draw_head(scene, view, line.note, at, line_colors(scene, line, line.note == hovered).find(ratio, 1));
     }
   }
-  draw_nodes(heads);
   return hovered;
 }
 
@@ -221,26 +234,41 @@ int draw_pulses(const note_scene& scene, const roll_view& view, const time_axis&
                 double pause_offset) {
   const vector<shown_line> lines = find_shown(view, axis);
   const int hovered = find_hovered(lines, mouse, false);
-  const double length = view.get_length();
   // leaps are wider than keys are high, so pulses are as long as they would be sideways
   const double sideways = view.get_side_step() / view.get_step();
 
-  vector<strip_point> points;
-  for (const shown_line& line : lines) {
-    const bool swapped = line.note == hovered;
-    const line_colors colors(scene, line, swapped);
-    points.clear();
-    for (const vec2& end : {line.from, line.to}) {
-      const double ratio = points.size();
-      points.push_back({end, swapped ? 2.4f : 1.2f, colors.find(ratio, 0),
-                        (swapped ? 255 : 130) * axis.find_focus(end.x, length)});
+  // grow from a note as it starts, less for short ones, which often follow each other closely
+  vector<disc> rings;
+  for (const auto& [first, last] : scene.find_notes(scene.offset - UNIT_TPS, scene.offset)) {
+    for (int i = first; i < last; i++) {
+      const note& n = scene.notes[i];
+      const double width = n.duration * axis.zoom;
+      const double ring_s = std::clamp(0.35 + 0.8 * n.duration / UNIT_TPS, 0.35, 0.9);
+      double ratio = (scene.offset - n.x) / UNIT_TPS / ring_s;
+      if (n.x < pause_offset && scene.offset >= pause_offset) {
+        // rings run on for a second after a pause
+        const bool stopped = !ctr.run && scene.offset == pause_offset && ctr.getPauseTime() < 1;
+        ratio = stopped && ratio < 1 ? ratio + ctr.getPauseTime() : 1;
+      }
+      if (ratio <= 0 || ratio >= 1) {
+        continue;
+      }
+      const float left = (1 - ratio) * (1 - ratio);
+      const float widest = 6 + 3 * std::log2(1 + width);
+      rings.push_back({{static_cast<float>(axis.find_place(n.x)), static_cast<float>(view.find_line(n.y))},
+                       std::lerp(widest, 3.0f, left),
+                       scene.get_color(i, true),
+                       255 * (1 - static_cast<float>(ratio))});
     }
-    draw_gradient_strip(points);
   }
 
-  vector<node> nodes;
-  vector<node> heads;
+  draw_dots(scene, view, axis, hovered);
+  draw_discs(rings, 1.6f);
   for (const shown_line& line : lines) {
+    const line_colors colors(scene, line, line.note == hovered);
+    if (line.note == hovered) {
+      draw_gradient_strip({{line.from, 2.4f, colors.find(0, 0)}, {line.to, 2.4f, colors.find(1, 0)}});
+    }
     if (!line.on) {
       continue;
     }
@@ -257,124 +285,97 @@ int draw_pulses(const note_scene& scene, const roll_view& view, const time_axis&
     };
     const vec2 back = find_end(line.from, INT_SINE);
     const vec2 front = find_end(line.to, INT_ISINE);
-    const colorRGB col = line_colors(scene, line, line.note == hovered).find(ratio, 1);
-    const float level = scene.find_level(line.note);
+    const colorRGB col = colors.find(ratio, 1);
     ctr.gfx.set_light(scene.find_light(line.note));
-    draw_gradient_strip({{back, 1, col, 0}, {at, 2.4f, col, 190}, {front, 3.6f, col, 255}});
+    draw_gradient_strip({{back, 1.6f, col, 60}, {at, 2.6f, col, 220}, {front, 3, col}});
     ctr.gfx.set_light(0);
-    draw_halo(front, 3.4f, col, 0.35f + 0.65f * level, scene.find_light(line.note));
-    heads.push_back({front, 2.4f + 1.2f * level, col, 1});
-    emit(scene, view, line.note, front);
+    draw_head(scene, view, line.note, front, col);
   }
-
-  constexpr double ring_s = 0.9;
-  for_each_note(scene, view, axis, [&](int i, const vec2& at) {
-    const note& n = scene.notes[i];
-    const bool swapped = i == hovered;
-    const float level = scene.find_level(i);
-    const float focus = axis.find_focus(at.x, length);
-    const float lit = smooth_step(2.5 * level);
-    const float radius = find_radius(n, axis.zoom) * (1 + 0.25f * level);
-    const colorRGB col = find_shade(scene, i, lit, swapped);
-    const bool played = at.x <= axis.now;
-    nodes.push_back({at, radius, col, std::max(lit, played ? 0.45f : 0.0f), 255 * focus});
-    draw_halo(at, radius, col, 0.8f * level, scene.find_light(i));
-
-    double ratio = (scene.offset - n.x) / UNIT_TPS / ring_s;
-    if (n.x < pause_offset && scene.offset >= pause_offset) {
-      // rings run on for a second after a pause
-      const bool stopped = !ctr.run && scene.offset == pause_offset && ctr.getPauseTime() < 1;
-      ratio = stopped && ratio < 1 ? ratio + ctr.getPauseTime() : 1;
-    }
-    if (ratio <= 0 || ratio >= 1) {
-      return;
-    }
-    const float grown = 1 - (1 - ratio) * (1 - ratio);
-    const float left = 1 - ratio;
-    const float widest = 14 + 5 * std::log2(1 + n.duration * axis.zoom);
-    const float ring = std::lerp(radius, widest, grown);
-    const colorRGB& on = scene.get_color(i, true);
-    draw_soft_disc(at, ring, on, 70 * left);
-    draw_gradient_arc(at, ring, 0.8f + 2.2f * left, 0, 1, on, 230 * left, on, 230 * left);
-  });
-  draw_nodes(nodes);
-  draw_nodes(heads);
   return hovered;
 }
 
 int draw_loops(const note_scene& scene, const roll_view& view, const time_axis& axis, const point& mouse) {
   const vector<shown_line> lines = find_shown(view, axis);
   const int hovered = find_hovered(lines, mouse, false);
-  const double length = view.get_length();
-  constexpr double lit_s = 1.8;
-  const auto find_lit = [&](double place) {
-    return place > axis.now ? 0 : 1 - smooth_step(axis.find_age(place) / lit_s);
-  };
 
+  // the path taken fades out behind the now line
+  constexpr double lit_s = 1.8;
+  const double lit_start = axis.now - lit_s * UNIT_TPS * axis.zoom;
   vector<strip_point> points;
-  vector<node> heads;
-  const auto find_ring = [&](int i) { return 4.5f + 1.6f * find_radius(scene.notes[i], axis.zoom); };
   for (const shown_line& line : lines) {
-    const bool swapped = line.note == hovered;
-    const line_colors colors(scene, line, swapped);
-    // what is still to come is only hinted at
-    const auto draw_part = [&](double start, double end, float thick, float alpha) {
-      points.clear();
-      const bool is_lit =
-          line.from.x <= axis.now && find_lit(line.to.x < axis.now ? line.to.x : axis.now) > 0;
-      const int steps = is_lit ? 6 : 1;
-      for (int i = 0; i <= steps; i++) {
-        const double ratio = std::lerp(start, end, static_cast<double>(i) / steps);
-        const vec2 at = line.find_point(ratio);
-        const double lit = find_lit(at.x);
-        points.push_back({at, thick + static_cast<float>(lit), colors.find(ratio, lit),
-                          alpha * axis.find_focus(at.x, length)});
-      }
-      draw_gradient_strip(points);
-    };
-    const float ratio = line.on ? line.find_ratio(axis.now) : line.from.x <= axis.now ? 1 : 0;
-    if (ratio < 1) {
-      draw_part(ratio, 1, 1.2f, swapped ? 255 : 115);
+    const line_colors colors(scene, line, line.note == hovered);
+    if (line.note == hovered) {
+      draw_gradient_strip({{line.from, 2.4f, colors.find(0, 0)}, {line.to, 2.4f, colors.find(1, 0)}});
     }
-    if (ratio > 0) {
-      ctr.gfx.set_light(scene.find_light(line.note));
-      draw_part(0, ratio, 1.8f, 230);
-      ctr.gfx.set_light(0);
-    }
-    if (!line.on) {
+    if (line.from.x > axis.now || line.to.x < lit_start) {
       continue;
     }
-    const vec2 at = line.find_point(ratio);
-    const colorRGB col = colors.find(ratio, 1);
-    const float level = scene.find_level(line.note);
-    draw_halo(at, 3.4f, col, 0.35f + 0.65f * level, scene.find_light(line.note));
-    heads.push_back({at, 2.4f + 1.2f * level, col, 1});
-    emit(scene, view, line.note, at);
-    if (line.next != -1) {
-      // closes as the now line gets there
-      const colorRGB& next = scene.get_color(line.next, true);
-      draw_gradient_arc(line.to, find_ring(line.next), 2, 0, ratio, next, 40, next, 255);
+    const double start = line.find_ratio(lit_start);
+    const double end = line.on ? line.find_ratio(axis.now) : 1;
+    const int steps = 1 + std::min(6.0, (line.to.x - line.from.x) * (end - start) / 24);
+    points.clear();
+    for (int i = 0; i <= steps; i++) {
+      const double ratio = std::lerp(start, end, static_cast<double>(i) / steps);
+      const vec2 at = line.find_point(ratio);
+      const float left = 1 - std::clamp(axis.find_age(at.x) / lit_s, 0.0, 1.0);
+      points.push_back({at, 1.4f + 1.2f * left, colors.find(ratio, left), 230 * left});
     }
+    ctr.gfx.set_light(scene.find_light(line.note));
+    draw_gradient_strip(points);
+    ctr.gfx.set_light(0);
   }
 
-  vector<node> nodes;
+  draw_dots(scene, view, axis, hovered);
+
+  // a ring closes around the next note as the now line gets there, and opens again once it starts
+  constexpr float ring_radius = 6.5f;
+  constexpr float ring_thick = 1.5f;
+  constexpr double open_s = 0.35;
   vector<disc> rings;
-  for_each_note(scene, view, axis, [&](int i, const vec2& at) {
-    const bool swapped = i == hovered;
-    const float level = scene.find_level(i);
-    const float focus = axis.find_focus(at.x, length);
-    const float lit = std::max<float>(smooth_step(2.5 * level), find_lit(at.x));
-    const float radius = find_radius(scene.notes[i], axis.zoom) * (1 + 0.25f * level);
-    const colorRGB col = find_shade(scene, i, lit, swapped);
-    const bool played = at.x <= axis.now;
-    nodes.push_back({at, radius, col, std::max(lit, played ? 0.45f : 0.0f), 255 * focus});
-    draw_halo(at, radius, col, level, scene.find_light(i));
-    if (played) {
-      rings.push_back({at, find_ring(i) + 1, col, (110 + 145 * lit) * focus});
+  for (const auto& [first, last] : scene.find_notes(scene.offset - open_s * UNIT_TPS, scene.offset)) {
+    for (int i = first; i < last; i++) {
+      const note& n = scene.notes[i];
+      const double ratio = (scene.offset - n.x) / UNIT_TPS / open_s;
+      if (ratio >= 0 && ratio < 1) {
+        const float left = (1 - ratio) * (1 - ratio);
+        rings.push_back({{static_cast<float>(axis.find_place(n.x)), static_cast<float>(view.find_line(n.y))},
+                         ring_radius + 5 * (1 - left),
+                         scene.get_color(i, true),
+                         255 * left});
+      }
     }
+  }
+  draw_discs(rings, ring_thick);
+
+  // several lines can lead to the same note
+  vector<pair<int, const shown_line*>> closing;
+  for (const shown_line& line : lines) {
+    if (line.on && line.next != -1) {
+      closing.push_back({line.next, &line});
+    }
+  }
+  std::ranges::sort(closing, [](const auto& a, const auto& b) {
+    return a.first != b.first ? a.first < b.first : a.second->from.x < b.second->from.x;
   });
-  draw_discs(rings, 1.5f);
-  draw_nodes(nodes);
-  draw_nodes(heads);
+  for (unsigned int i = 0; i < closing.size(); i++) {
+    if (i > 0 && closing[i].first == closing[i - 1].first) {
+      continue;
+    }
+    const auto& [note, line] = closing[i];
+    // short lines would only flash
+    const double span_s = (line->to.x - line->from.x) / axis.zoom / UNIT_TPS;
+    const float alpha = 255 * std::clamp(span_s / 0.25, 0.2, 1.0);
+    const colorRGB& col = scene.get_color(note, true);
+    draw_gradient_arc(line->to, ring_radius, ring_thick, 0, line->find_ratio(axis.now), col, 0.3f * alpha,
+                      col, alpha);
+  }
+
+  for (const shown_line& line : lines) {
+    if (line.on) {
+      const float ratio = line.find_ratio(axis.now);
+      draw_head(scene, view, line.note, line.find_point(ratio),
+                line_colors(scene, line, line.note == hovered).find(ratio, 1));
+    }
+  }
   return hovered;
 }
