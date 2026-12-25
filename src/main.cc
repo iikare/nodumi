@@ -896,6 +896,10 @@ int main(int argc, char* argv[]) {
         break;
     }
 
+    if (settings.display_mode == DISPLAY_VORONOI) {
+      ctr.setShaderTexture("SH_CONTRAST", "texture1", ctr.cells_under);
+      ctr.beginShaderMode("SH_CONTRAST");
+    }
     drawTextEx(songTimeContent, songTimePosition, ctr.bgColor2);
     tl_offset = measureTextEx(songTimeContent).x;
 
@@ -919,6 +923,9 @@ int main(int argc, char* argv[]) {
       }
       drawTextEx(ctr.getTempoLabel(ctr.timeOffset), piano_width + tl_offset, songTimePosition.y,
                  ctr.bgColor2);
+    }
+    if (settings.display_mode == DISPLAY_VORONOI) {
+      ctr.endShaderMode();
     }
 
     if (!ctr.buffer.empty() && !ctr.video.is_recording()) {
