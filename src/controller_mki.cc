@@ -3,6 +3,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -448,8 +449,10 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.write<float>(settings.note_zoom * zoom_scale);
 
   if (image.exists()) {
-    writer.write<int16_t>(image.position.x);
-    writer.write<int16_t>(image.position.y);
+    // an image can reach further than what is saved
+    for (const float place : {image.position.x, image.position.y}) {
+      writer.write<int16_t>(std::clamp<float>(place, INT16_MIN, INT16_MAX));
+    }
     writer.write<float>(image.scale);
     writer.write<float>(image.defaultScale);
     writer.write<float>(image.meanV);

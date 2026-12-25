@@ -122,7 +122,12 @@ void imageController::show(load_job& job) {
   image.pixels.reset();
   isLoaded = true;
 
-  if (!job.from_path) {
+  // a damaged file can have any size
+  constexpr double max_size = 1 << 24;
+  const auto is_valid = [&](double value) {
+    return value > 0 && value * max(image.width, image.height) < max_size;
+  };
+  if (!job.from_path && is_valid(job.placement.scale) && is_valid(job.placement.default_scale)) {
     position = job.placement.position;
     scale = job.placement.scale;
     defaultScale = job.placement.default_scale;
