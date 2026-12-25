@@ -108,7 +108,8 @@ void fftController::index_notes() {
 
 double fftController::release_time(int idx) const {
   const note& n = ctr.getNotes()[idx];
-  constexpr double never = std::numeric_limits<double>::infinity();
+  // release builds assume there are no infinities
+  constexpr double never = std::numeric_limits<double>::max();
   if (n.isOn || n.y >= undamped_key) {
     return never;
   }

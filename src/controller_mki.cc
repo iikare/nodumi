@@ -135,6 +135,12 @@ class mki_reader {
     pos += sizeof(T);
     return value;
   }
+  // 0 for infinities and nan, which release builds assume there are none of
+  float read_float() {
+    constexpr uint32_t exponent = 0xFFu << 23;
+    const auto bits = read<uint32_t>();
+    return (bits & exponent) == exponent ? 0 : std::bit_cast<float>(bits);
+  }
   colorRGB read_color() {
     const auto [red, green, blue] = read<std::array<uint8_t, color_size>>();
     return {static_cast<double>(red), static_cast<double>(green), static_cast<double>(blue)};
@@ -335,7 +341,7 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
     bgNow = reader.read_color();
     bgMeasure = reader.read_color();
     bgSheet = reader.read_color();
-    const auto ratio = reader.read<float>();
+    const auto ratio = reader.read_float();
     if (ratio > 0 && ratio < 1) {
       settings.now_line_x = clampValue<double>(ratio * getWidth(), 1, getWidth() - 1);
     }
@@ -352,7 +358,7 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
 
   const auto read_zoom = [&](double& zoom) {
     constexpr float max_zoom = 1000;
-    const auto saved = reader.read<float>();
+    const auto saved = reader.read_float();
     if (saved > 0 && saved < max_zoom) {
       zoom = saved / zoom_scale;
       return true;
@@ -361,7 +367,7 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   };
   reader.move_to(0x30);
   const bool has_voronoi_zoom = read_zoom(settings.voronoi_zoom);
-  const auto fall_now = reader.read<float>();
+  const auto fall_now = reader.read_float();
   if (fall_now > 0 && fall_now < 1) {
     settings.fall_now = fall_now;
   }
@@ -373,8 +379,8 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   image_placement placement = {};
   placement.position.x = reader.read<int16_t>();
   placement.position.y = reader.read<int16_t>();
-  placement.scale = reader.read<float>();
-  placement.default_scale = reader.read<float>();
+  placement.scale = reader.read_float();
+  placement.default_scale = reader.read_float();
 
   reader.move_to(0x58);
   for (auto* colors : {&setTonicOn, &setTonicOff, &setVelocityOn, &setVelocityOff}) {
