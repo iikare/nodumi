@@ -324,18 +324,6 @@ void voronoiController::draw_dots() {
   }
   ctr.gfx.set_light(0);
 
-  // keeps lit dots apart from their cells
-  constexpr float rim = 2;
-  vector<disc> rims;
-  for (const recolored_dot& lit : recolored) {
-    const dot_info& dot = dots[lit.dot];
-    if (!dot.hidden) {
-      rims.push_back(
-          {{dot.center.x + shift, dot.center.y}, dot.radius + rim, ctr.get_cell_color(), 255 * lit.level});
-    }
-  }
-  draw_discs(rims);
-
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
   ctr.setShaderValue("SH_DISC", "outline", 0.0f);
   ctr.beginShaderMode("SH_DISC");
@@ -356,4 +344,14 @@ void voronoiController::draw_dots() {
                  {right, bottom, reach, reach, dot.color}, {right, top, reach, -reach, dot.color});
   }
   ctr.endShaderMode();
+
+  // lit dots open up from the center, to stand out from their cells
+  vector<disc> centers;
+  for (const recolored_dot& lit : recolored) {
+    const dot_info& dot = dots[lit.dot];
+    if (!dot.hidden) {
+      centers.push_back({{dot.center.x + shift, dot.center.y}, dot.radius * lit.level, ctr.get_cell_color()});
+    }
+  }
+  draw_discs(centers);
 }
