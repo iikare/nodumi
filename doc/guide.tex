@@ -307,7 +307,7 @@ On a touchpad, pinching zooms similar to the scroll wheel.
 
 Image zoom only applies while a background image is loaded and shown.
 The display modes are numbered in the order of the \mi{View} $\rightarrow$ \mi{Display Mode:} menu
-(Bar, Line, Pulse, Ball, FFT, Voronoi, Loop, Orbit, Tonnetz, Strings).
+(Bar, Ball, FFT, Strings, Line, Loop, Pulse, Orbit, Tonnetz, Voronoi).
 Menus are numbered from the left, and menu items show the key that selects them; \mi{Alt} can stay held.
 While a menu is open, \mi{vim}-like shortcuts are off.
 
@@ -357,7 +357,7 @@ valid command is input to the buffer, it will either be (a) executed immediately
 \vspace{1em}
 
 Note that the color change command expects a 6-digit hex color string as input, and applies to the color selector that is open.
-For \mi{:d}, values past the last display mode select the last one (Strings). Window sizes set with \mi{:rw} and \mi{:rh} cannot go below
+For \mi{:d}, values past the last display mode select the last one (Voronoi). Window sizes set with \mi{:rw} and \mi{:rh} cannot go below
 the default window size.
 
 \newpage
@@ -399,24 +399,6 @@ The simplest display mode \textendash{} this simply draws a bar at the $x$ posit
 determined by its duration.
 This is a \textsc{Bar-based} display mode.
 
-\subsubsection{Line}
-
-\rcgnc{0.86}{image/line.png}
-
-This mode draws a continuous bezier curve between notes. For line segments shorter than a given threshold,
-a single straight line segment is drawn to optimize performance.
-This is a \textsc{Line-based} display mode.
-
-\newpage
-\subsubsection{Pulse}
-
-\rcgnc{0.86}{image/pulse.png}
-
-A portion of the straight line between points is drawn instead. The length of this
-line segment is dependent on the relative position and duration of the note in respect to the \textit{now}-line.
-Additionally, a pulse appears at a note-on event and fades out over time.
-This is a \textsc{Line-based} display mode.
-
 \subsubsection{Ball}
 
 \rcgnc{0.86}{image/ball.png}
@@ -446,19 +428,26 @@ In practice, not all of the spectrum is used equally (note that C8, the highest 
 This is a \textsc{Bar-based} display mode.
 
 \newpage
-\subsubsection{Voronoi}
+\subsubsection{Strings}
 
-\rcgnc{0.8}{image/voronoi.png}
+\rcgnc{0.78}{image/strings.png}
 
-Spatial distance is encoded in a Voronoi-based diagram, calculated in real-time via GPU. Each note's start position is the
-origin of a Voronoi cell, colored after its note, and marked with a smooth dot sized by the note's duration. Every note
-within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
-Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
-shown, and zooming far out remains smooth. Measure lines and numbers are black on light cells and white on dark ones.
-Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
-display modes, and slower by default.
-This is an \textsc{Other} display mode.
+Each key is a string, which swings from the moment its note is struck and settles as the note decays. Louder notes swing
+wider, lower strings have longer waves, and bass strings ring longer. Strings stop shortly after the key and the sustain
+pedal (CC64) are released. Upcoming notes are shown as dots with a line as long as the note.
 
+Strings an octave, a twelfth, and two octaves above a struck string swing along faintly.
+This is a \textsc{Bar-based} display mode.
+
+\subsubsection{Line}
+
+\rcgnc{0.86}{image/line.png}
+
+This mode draws a continuous bezier curve between notes. For line segments shorter than a given threshold,
+a single straight line segment is drawn to optimize performance.
+This is a \textsc{Line-based} display mode.
+
+\newpage
 \subsubsection{Loop}
 
 \rcgnc{0.8}{image/loop.png}
@@ -466,6 +455,15 @@ This is an \textsc{Other} display mode.
 Notes on the same track are joined by straight lines, which are drawn in as the music reaches them. Each note is marked
 by a dot sized by its duration. As the \textit{now}-line moves from one note to the next, the line between them grows and a
 ring closes around the next note's dot, and the ring stays once that note has been reached.
+This is a \textsc{Line-based} display mode.
+
+\subsubsection{Pulse}
+
+\rcgnc{0.86}{image/pulse.png}
+
+A portion of the straight line between points is drawn instead. The length of this
+line segment is dependent on the relative position and duration of the note in respect to the \textit{now}-line.
+Additionally, a pulse appears at a note-on event and fades out over time.
 This is a \textsc{Line-based} display mode.
 
 \newpage
@@ -499,16 +497,18 @@ their note-off to their note-on color. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
 \newpage
-\subsubsection{Strings}
+\subsubsection{Voronoi}
 
-\rcgnc{0.78}{image/strings.png}
+\rcgnc{0.8}{image/voronoi.png}
 
-Each key is a string, which swings from the moment its note is struck and settles as the note decays. Louder notes swing
-wider, lower strings have longer waves, and bass strings ring longer. Strings stop shortly after the key and the sustain
-pedal (CC64) are released. Upcoming notes are shown as dots with a line as long as the note.
-
-Strings an octave, a twelfth, and two octaves above a struck string swing along faintly.
-This is a \textsc{Bar-based} display mode.
+Spatial distance is encoded in a Voronoi-based diagram, calculated in real-time via GPU. Each note's start position is the
+origin of a Voronoi cell, colored after its note, and marked with a smooth dot sized by the note's duration. Every note
+within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
+Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
+shown, and zooming far out remains smooth. Measure lines and numbers are black on light cells and white on dark ones.
+Image backgrounds cannot be seen when using this visualization. Zoom is separate from the other
+display modes, and slower by default.
+This is an \textsc{Other} display mode.
 
 \subsection{Orientation}
 \label{subsec:orientation}
@@ -910,7 +910,8 @@ The MKI format is defined as follows:
   \mi{0x02[4:4]}                  & Display Overview (since version \mi{1f}) \\
   \mi{0x02[3:0]-0x09}             & \mi{[reserved]} \\
   \mi{0x0A[7:4]}                  & Color Scheme \\
-  \mi{0x0A[3:0]}                  & Display Mode \\
+  \mi{0x0A[3:0]}                  & Display Mode, from \mi{0}: Bar, Line, Pulse, Ball, FFT, \\
+                                  & Voronoi, Loop, Orbit, Tonnetz, Strings \\
   \mi{0x0B[7:4]}                  & Song Time Mode \\
   \mi{0x0B[3:0]}                  & Tonic Offset \\
   \mi{0x0C-0x0F}			            & \mi{[reserved]} \\
@@ -1151,9 +1152,9 @@ The \textit{Modes} page has a smaller box for each display mode, in menu order. 
   \hline
   \textbf{Display Mode}   & \textbf{Option}             & \textbf{Effect} \\
   \hline
+  Strings                 & Enable Sympathetic Strings  & Swings strings related to the ones struck \\
   Orbit                   & Show Nearby Measures        & Shows 1 to 4 measures on each side (default: 3) \\
   Tonnetz                 & Show Chord Path             & Shows the path through the last few chords \\
-  Strings                 & Enable Sympathetic Strings  & Swings strings related to the ones struck \\
   \hline
 \end{tabular}
 \rcend
