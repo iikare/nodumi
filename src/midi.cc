@@ -755,7 +755,8 @@ void midi::load(MidiFile& midifile) {
 
   for (int i = 0; i < midifile.getEventCount(0); i++) {
     if (midifile[0][i].isTempo() && midifile[0][i].getTempoMicroseconds() > 0 && marks.empty()) {
-      tempoMap.push_back(make_pair(midifile[0][i].seconds * UNIT_TPS, midifile[0][i].getTempoBPM()));
+      tempoMap.push_back(
+          make_pair(midifile[0][i].seconds * UNIT_TPS, std::lround(midifile[0][i].getTempoBPM())));
     }
     if (midifile[0][i].isTimeSignature() && marks.empty()) {
       const int top = midifile[0][i][3];
