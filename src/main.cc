@@ -27,6 +27,7 @@
 #include "misc.h"
 #include "piano.h"
 #include "scene.h"
+#include "spectrum.h"
 #include "strings.h"
 #include "view.h"
 #include "wrap.h"
@@ -804,50 +805,14 @@ int main(int argc, char* argv[]) {
       const double frame_s = ctr.window.get_frame_time();
       ctr.fft.update(ctr.timeOffset, ctr.is_playing() || ctr.getLiveState(), frame_s);
 
-      const auto& heights = ctr.fft.get_heights();
-      const auto& peaks = ctr.fft.get_peaks();
-      const auto& parts = ctr.fft.get_parts();
-      // scaled so the bars average about the height the old spectrum's did
-      const double max_h = 0.135 * (view_bottom - ctr.topHeight);
-      const int base = view_bottom;
-
-      bool foundNote = false;
-      for (int bin = 0; bin < ctr.fft.get_bin_count(); ++bin) {
-        // one pixel lines, with a wider box for hovering
-        const int x = piano_width + fftController::bin_spacing * (bin + 1);
-        const double bar_h = heights[bin] * max_h;
-
-        // each note's share stacks from the bottom, highest track first
-        double below = 0;
-        const int top_note = parts[bin].empty() ? -1 : parts[bin].back().note;
-        for (const auto& part : parts[bin]) {
-          const int y_bottom = round(base - below * bar_h);
-          below += part.share;
-          const int y_top = round(base - below * bar_h);
-          if (part.note >= ctr.getNoteCount() || y_bottom - y_top < 1) {
-            continue;
-          }
-
-          const rect segment = {x, y_top, 1, y_bottom - y_top};
-          bool hover = false;
-          if (clickTmp == part.note ||
-              (!foundNote && !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu() &&
-               pointInBox(getMousePosition(), {x - 3, segment.y, 7, segment.height}))) {
-            hover = true;
-            foundNote = true;
-            hoverType.add(HOVER_NOTE);
-            clickOnTmp = true;
-            clickTmp = part.note;
-          }
-          drawRectangle(segment.x, segment.y, segment.width, segment.height,
-                        scene.get_color(part.note, !hover));
-        }
-
-        // the peak marker takes the color of the bar's top note
-        const int peak_y = round(base - peaks[bin] * max_h);
-        if (top_note != -1 && top_note < ctr.getNoteCount() && peak_y <= round(base - bar_h) - 3) {
-          drawRectangle(x, peak_y, 1, 2, scene.get_color(top_note, true));
-        }
+      const rect area = {piano_width, ctr.topHeight, ctr.getWidth() - piano_width,
+                         view_bottom - ctr.topHeight};
+      const int hovered =
+          draw_spectrum(ctr.fft, scene, area, can_hover ? getMousePosition() : no_pointer, clickTmp);
+      if (hovered != -1) {
+        clickOnTmp = true;
+        clickTmp = hovered;
+        hoverType.add(HOVER_NOTE);
       }
     }
 
