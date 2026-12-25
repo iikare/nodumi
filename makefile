@@ -100,7 +100,7 @@ OBJS=$(filter-out $(OBJSTORCH), $(OBJS2))
 SRCSMF=$(wildcard $(MFDIR)/*.cpp)
 OBJSMF=$(patsubst $(MFDIR)/%.cpp, $(BUILDDIR)/%.o, $(SRCSMF))
 
-SRCSRTM=$(RTMDIR)/RtMidi.cpp
+SRCSRTM=$(RTMDIR)/RtMidi.cpp $(RTMDIR)/rtmidi_c.cpp
 OBJSRTM=$(patsubst $(RTMDIR)/%.cpp, $(BUILDDIR)/%.o, $(SRCSRTM))
 
 all:

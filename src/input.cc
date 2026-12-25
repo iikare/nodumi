@@ -26,11 +26,7 @@ constexpr double min_duration = 0.002 * UNIT_TPS;
 
 }  // namespace
 
-midiInput::midiInput() : midiIn(nullptr), msgQueue(0), numPort(0), curPort(-1), noteCount(0), numOn(0) {
-  midiIn = make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, client_name);
-  if (midiIn == nullptr) {
-    logW(LL_WARN, "unable to initialize MIDI input");
-  }
+midiInput::midiInput() : midiIn(make_midi_in(client_name)), msgQueue(0), curPort(-1), noteCount(0), numOn(0) {
   classifier = make_unique<inputClassifier>();
 
   for (auto& t : noteStream.getTracks()) {
@@ -76,6 +72,9 @@ void midiInput::openPort(int port, bool pauseEvent) {
 
   port_name = midiIn->getPortName(port_map[port]);
   midiIn->openPort(port_map[port], port_name);
+  if (!midiIn->isPortOpen()) {
+    return;
+  }
   midiIn->ignoreTypes(false, false, false);
 
   curPort = port;
@@ -88,7 +87,7 @@ void midiInput::openPort(int port, bool pauseEvent) {
 
 void midiInput::resetInput(bool keepPort) {
   ctr.livePlayOffset = 0;
-  if (!keepPort) {
+  if (!keepPort && midiIn != nullptr) {
     midiIn->closePort();
   }
   msgQueue.clear();
@@ -139,13 +138,15 @@ void midiInput::resetStream() {
 }
 
 void midiInput::pauseInput() {
-  midiIn->closePort();
+  if (midiIn != nullptr) {
+    midiIn->closePort();
+  }
   release_all();
   set_pedal(false);
 }
 
 void midiInput::resumeInput() {
-  if (midiIn->isPortOpen() || curPort == -1) {
+  if (curPort == -1 || midiIn->isPortOpen()) {
     return;
   }
   // devices can change places in the list
@@ -163,8 +164,8 @@ void midiInput::resumeInput() {
 vector<string> midiInput::getPorts() {
   vector<string> ports;
   port_map.clear();
-  numPort = midiIn->getPortCount();
-  for (int i = 0; i < numPort; i++) {
+  const int count = midiIn != nullptr ? midiIn->getPortCount() : 0;
+  for (int i = 0; i < count; i++) {
     // reading this app's own output would loop every message straight back in
     const string name = midiIn->getPortName(i);
     if (name.starts_with(midiOutput::client_name)) {
@@ -653,15 +654,17 @@ int midiInput::findNoteIndex(int key) const {
 void midiInput::update() {
   if (!ctr.getLiveState()) {
     // empty midi queue
-    do {
-      midiIn->getMessage(&msgQueue);
-    } while (!msgQueue.empty());
+    if (midiIn != nullptr) {
+      do {
+        midiIn->getMessage(&msgQueue);
+      } while (!msgQueue.empty());
+    }
     return;
   }
 
   frame_begin = ctr.livePlayOffset;
   ctr.livePlayOffset += ctr.window.get_frame_time() * UNIT_TPS;
-  if (midiIn->isPortOpen()) {
+  if (midiIn != nullptr && midiIn->isPortOpen()) {
     // a flood of input (or a loop back from the output) is spread over frames instead of stalling one
     constexpr int max_events_per_frame = 1024;
     for (int read = 0; read < max_events_per_frame && read_message(); ++read) {

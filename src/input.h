@@ -5,13 +5,13 @@
 #include <string>
 #include <vector>
 
-#include "../dpd/rtmidi/RtMidi.h"
 #include "beat.h"
 #include "classifier.h"
 #include "keys.h"
 #include "log.h"
 #include "meter.h"
 #include "midi.h"
+#include "midi_client.h"
 #include "note.h"
 #include "track_split.h"
 
@@ -84,7 +84,6 @@ class midiInput {
 
   unique_ptr<RtMidiIn> midiIn;
   vector<unsigned char> msgQueue;
-  int numPort;
   int curPort;
   int noteCount;
   int numOn;

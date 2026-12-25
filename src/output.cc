@@ -4,12 +4,7 @@
 
 #include "misc.h"
 
-midiOutput::midiOutput() : midiOut(nullptr), msgQueue(0), numPort(0), curPort(-1) {
-  midiOut = make_unique<RtMidiOut>(RtMidi::UNSPECIFIED, client_name);
-  if (midiOut == nullptr) {
-    logW(LL_WARN, "unable to initialize MIDI output");
-  }
-}
+midiOutput::midiOutput() : midiOut(make_midi_out(client_name)), curPort(-1) {}
 
 vector<vector<unsigned char>> midiOutput::get_silence(unsigned char channel) {
   constexpr unsigned char sustain = 64;
@@ -24,8 +19,7 @@ vector<vector<unsigned char>> midiOutput::get_silence(unsigned char channel) {
 
 void midiOutput::openPort(int port) {
   lock_guard<mutex> lock(crit);
-  numPort = midiOut->getPortCount();
-  if (port < 0 || port >= numPort) {
+  if (port < 0 || port >= count_ports()) {
     logW(LL_WARN, "unable to open port number", port);
     return;
   }
@@ -42,6 +36,9 @@ void midiOutput::openPort(int port) {
 
   port_name = midiOut->getPortName(port);
   midiOut->openPort(port, port_name);
+  if (!midiOut->isPortOpen()) {
+    return;
+  }
 
   curPort = port;
   open_count++;
@@ -49,13 +46,14 @@ void midiOutput::openPort(int port) {
   logW(LL_INFO, "[OUT] opened port", port);
 }
 
+int midiOutput::count_ports() const { return midiOut != nullptr ? midiOut->getPortCount() : 0; }
+
 vector<string> midiOutput::getPorts() {
   lock_guard<mutex> lock(crit);
   vector<string> ports;
-  numPort = midiOut->getPortCount();
-  ports.resize(numPort);
-  for (int i = 0; i < numPort; i++) {
-    ports[i] = midiOut->getPortName(i);
+  const int count = count_ports();
+  for (int i = 0; i < count; i++) {
+    ports.push_back(midiOut->getPortName(i));
   }
 
   return formatPortName(ports);
