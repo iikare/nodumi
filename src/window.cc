@@ -69,8 +69,7 @@ void window_controller::set_size(int w, int h) {
   if (is_fullscreen()) {
     return;
   }
-  width = w;
-  height = h;
+  // the new size arrives as an event, as it can be refused
   SDL_SetWindowSize(window, w, h);
 }
 

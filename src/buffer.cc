@@ -178,9 +178,8 @@ ACTION bufferController::pending_action(bool apply_enter) {
           return ACTION::RESIZE_WINDOW_WIDTH;
         }
         if (sbuf[2] == 'h') {
-          if (result < W_HEIGHT - ctr.menuHeight) {
-            logW(LL_WARN, "invalid window height -", result,
-                 "(min:", to_string(W_HEIGHT - ctr.menuHeight) + ")");
+          if (result < W_HEIGHT) {
+            logW(LL_WARN, "invalid window height -", result, "(min:", to_string(W_HEIGHT) + ")");
           }
           ctr.pendingActionValue = max(result, W_HEIGHT);
           return ACTION::RESIZE_WINDOW_HEIGHT;
