@@ -276,17 +276,19 @@ int main(int argc, char* argv[]) {
     if (ctr.save_file.pending()) {
       ctr.save_file.resetPending();
       string save_path = ctr.save_file.getPath();
-      if (getExtension(save_path) != "mki") {
-        save_path += ".mki";
-      }
       // the file could have been closed or replaced while the dialog was open
       if (ctr.getFileType() == FILE_NONE || ctr.getFileFullPath() != save_source) {
         logW(LL_WARN, "file changed since the save dialog was opened, not saved:", save_path);
       }
       else {
-        ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
-                 colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
-                 orientation, fall_now, show_overview, show_piano);
+        if (getExtension(save_path) != "mki") {
+          save_path = ctr.add_extension(save_path, "mki");
+        }
+        if (!save_path.empty()) {
+          ctr.save(save_path, nowLine, showFPS, showImage, showKey, showTempo, measureLine, measureNumber,
+                   colorMode, displayMode, songTimeType, tonicOffset, note_zoom, voronoi_zoom, nowLineX,
+                   orientation, fall_now, show_overview, show_piano);
+        }
       }
     }
 
@@ -295,9 +297,9 @@ int main(int argc, char* argv[]) {
       string video_path = ctr.save_video.getPath();
       ctr.save_video.reset();
       if (!any_of(getExtension(video_path), "mp4", "mkv")) {
-        video_path += ".mp4";
+        video_path = ctr.add_extension(video_path, "mp4");
       }
-      if (ctr.start_video(video_path)) {
+      if (!video_path.empty() && ctr.start_video(video_path)) {
         pauseOffset = ctr.timeOffset;
       }
     }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "log.h"
 
@@ -131,6 +132,31 @@ void window_controller::show_error(const string& message) {
     logW(LL_WARN, "unable to show message box:", SDL_GetError());
   }
   restore_fullscreen();
+}
+
+bool window_controller::ask(const string& question, const string& action) {
+  constexpr int cancel_id = 0;
+  constexpr int action_id = 1;
+  const SDL_MessageBoxButtonData buttons[] = {
+      {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, cancel_id,
+       "Cancel"},
+      {0, action_id, action.c_str()}};
+  SDL_MessageBoxData box = {};
+  box.flags = SDL_MESSAGEBOX_WARNING;
+  box.window = window;
+  box.title = SDL_GetWindowTitle(window);
+  box.message = question.c_str();
+  box.numbuttons = std::size(buttons);
+  box.buttons = buttons;
+
+  hold_fullscreen();
+  int chosen = cancel_id;
+  if (!SDL_ShowMessageBox(&box, &chosen)) {
+    logW(LL_WARN, "unable to show message box:", SDL_GetError());
+    chosen = cancel_id;
+  }
+  restore_fullscreen();
+  return chosen == action_id;
 }
 
 void window_controller::set_cursor(SDL_SystemCursor shape) {

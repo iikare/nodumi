@@ -104,6 +104,8 @@ class controller {
 
   // shown in a message box, which stops playback
   void show_error(const string& message);
+  // adds an extension to a path from a save dialog, empty if that names a file which should be kept
+  string add_extension(const string& path, const string& extension);
 
   void update(double& nowLineX);
   void updateFiles(const string& path);

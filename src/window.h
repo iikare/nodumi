@@ -35,6 +35,8 @@ class window_controller {
   void set_title(const string& title);
   // waits until it is dismissed
   void show_error(const string& message);
+  // whether the button named by action was chosen over cancelling
+  bool ask(const string& question, const string& action);
   void limit_fps(bool state);
   // waits for input between frames, up to half a second
   void set_idle(bool state) { idle = state; }

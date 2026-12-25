@@ -835,6 +835,22 @@ void controller::show_error(const string& message) {
   window.show_error(message);
 }
 
+string controller::add_extension(const string& path, const string& extension) {
+  const string full_path = path + "." + extension;
+  std::error_code error;
+  if (!std::filesystem::exists(full_path, error)) {
+    return full_path;
+  }
+  // the dialog only asked about the path without the extension
+  run = false;
+  fileOutput.disallow();
+  if (window.ask(full_path + " already exists.", "Replace")) {
+    return full_path;
+  }
+  logW(LL_INFO, "kept", full_path);
+  return "";
+}
+
 void controller::criticalSection(bool enter) {
   // if something blocks main thread for too long
   // this function notifies other threads that
