@@ -73,7 +73,7 @@ LFLAGS+=$(LD) $(LFLAGSSDL) -lasound -lpthread -ljack
 CFLAGSRTM+=-D__LINUX_ALSA__ -D__UNIX_JACK__
 else ifeq ($(strip $(arch)),win)
 LFLAGS+=-static -static-libgcc -static-libstdc++ $(LFLAGSSDL) -lpthread data/misc/i.res
-CFLAGSRTM=-D__WINDOWS_MM__
+CFLAGSRTM+=-D__WINDOWS_MM__
 endif
 
 PREREQ_DIR=@mkdir -p $(@D)
@@ -104,7 +104,7 @@ SRCSRTM=$(RTMDIR)/RtMidi.cpp $(RTMDIR)/rtmidi_c.cpp
 OBJSRTM=$(patsubst $(RTMDIR)/%.cpp, $(BUILDDIR)/%.o, $(SRCSRTM))
 
 all:
-	@mkdir -p ./src/agh
+	@mkdir -p ./src/agh ./build
 
 ifeq ($(strip $(arch)),win)
 	@./tool/cross.sh
@@ -166,11 +166,7 @@ $(OBJSTORCH): $(BUILDDIR)/%.o: $(SRCDIR)/%.cc
 ifeq ($(strip $(torch)),)
 	$(CXX) $(CFLAGSSTD) -o $@ -c $<
 else
-ifeq ($(strip $(win)),)
 	$(CXX) $(CFLAGSSTD) -w -o $@ $(LIBTORCH_DEFS) $(LIBTORCH_INCLUDES) -c $<
-else
-	$(CXX) $(CFLAGSSTD) -o $@ -c $<
-endif
 endif
 
 $(OBJSMF): $(BUILDDIR)/%.o: $(MFDIR)/%.cpp
@@ -198,5 +194,5 @@ cleanbuild:
 cleanexec:
 	rm -f $(NAME) $(NAME).exe
 
-.PHONY: all clean doc
+.PHONY: all re f pre doc clean cleanbuild cleanexec
 
