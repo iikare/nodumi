@@ -144,11 +144,9 @@ colorLAB colorRGB::getLAB() const {
     return (float)pow((value + 0.055) / 1.055, 2.4);
   };
 
-  // logQ(convR, convG, convB);
   convR = linearizeGamma(convR);
   convG = linearizeGamma(convG);
   convB = linearizeGamma(convB);
-  // logQ(convR, convG, convB);
 
   // multiply by defined 3x3 sRGB->CIEXYZ matrix
   //
@@ -264,10 +262,6 @@ colorRGB::colorRGB(const colorLAB& col) {
     return 1.055f * (float)pow(value, 1.0f / 2.4f) - 0.055f;
   };
 
-  // const float r = delinearizeGamma(rLin);
-  // const float g = delinearizeGamma(gLin);
-  // const float b = delinearizeGamma(bLin);
-
   // convert to [0,255] range
   r = 255 * delinearizeGamma(rLin);
   g = 255 * delinearizeGamma(gLin);
@@ -281,7 +275,6 @@ colorLAB::colorLAB(const colorRGB& color) {
   a = col.a;
   b = col.b;
 }
-
 
 ostream& operator<<(ostream& out, const colorLAB& color) {
   out << "{" << color.l << ", " << color.a << ", " << color.b << "} (LAB)";

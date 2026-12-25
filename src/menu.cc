@@ -20,7 +20,6 @@ using std::min;
 using std::string;
 
 namespace {
-
 // fully bright color of a hue in degrees, in the whole steps a pixel has
 colorRGB hue_color(float hue, float saturation) {
   const auto channel = [&](float offset) {
@@ -278,7 +277,6 @@ vector<int> menu::findOpenChildMenu() const {
   for (unsigned int i = 0; i < childMenu.size(); i++) {
     if (childMenu[i]->render) {
       result.push_back(childMenu[i]->parentIndex);
-      // logQ("child index is", childMenu[i]->parentIndex);
     }
   }
 
@@ -323,9 +321,6 @@ void menu::setAngle() {
 }
 
 bool menu::clickCircle(int circleType) const {
-  const float circleRatio = 0.425;
-  const float circleWidth = 0.075;
-  const float squareDim = (circleRatio - circleWidth - 0.05) * COLOR_WIDTH * sqrt(2);
   const float circleX = x + COLOR_WIDTH / 2.0f;
   const float circleY = y + COLOR_HEIGHT / 2.0f;
 

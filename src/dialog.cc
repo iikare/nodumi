@@ -242,12 +242,9 @@ void dialogController::renderPreference() {
              ctr.bgDark, 255, pref_fsize);
 
   string menu_label = ctr.text.getString(dia_menu_label.find(c_pref_t)->second);
-  // vec2 menu_label_size = measureTextEx(menu_label);
 
   int in_x = prefSideMargin / 2.0f + 12 + measureTextEx(ctr.text.getString("PREF_LABEL"), pref_fsize).x + 8;
   int in_y = prefTopMargin / 2.0f + 9;
-  // int in_l_x = (ctr.getWidth() + ctr.prefWidth)/2.0f - menu_label_size.x -
-  // 12;
   int in_l_y = in_y + 6;
 
   for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
@@ -290,8 +287,6 @@ void dialogController::renderInfo() {
   double iconTextHeight = iconTextVec.y;
   double iconBoxWidth =
       iconTextVec.x + ctr.getImage("ICON").width * iconScale + borderMargin * 2 - iconTextAdjust;
-  // double iconBoxHeight = ctr.getImage("ICON").height*iconScale +
-  // borderMargin;
   double iconTextX = infoSideMargin / 2.0f + (ctr.infoWidth - iconBoxWidth) / 2.0f +
                      ctr.getImage("ICON").width * iconScale + borderMargin - iconTextAdjust;
   double iconTextY = infoTopMargin / 2.0f + ctr.getImage("ICON").height * iconScale / 2.0f + borderMargin -

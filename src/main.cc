@@ -183,11 +183,6 @@ int main(int argc, char* argv[]) {
   }
   ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
 
-  // DEBUG ONLY
-  // ctr.toggleLivePlay();
-  // ctr.input.openPort(1);
-  // ctr.output.openPort(3);
-
   // main program logic
   while (ctr.getProgramState()) {
     ctr.open_file.update();
@@ -1149,11 +1144,6 @@ int main(int argc, char* argv[]) {
       }
 
       stream.sheetData.drawSheet();
-
-      // stream.sheetData.findSheetPages();
-      // logQ("cloc", ctr.getCurrentMeasure(ctr.timeOffset));
-      // logQ("cloc",
-      // formatPair(stream.sheetData.findSheetPageLimit(ctr.getCurrentMeasure(ctr.timeOffset))));
     }
 
     // option actions
@@ -1183,7 +1173,6 @@ int main(int argc, char* argv[]) {
       if (settings.song_time_type != SONGTIME_NONE) {
         tl_offset += tl_spacing;
       }
-      // logQ("got label:", ctr.getKeySigLabel(ctr.timeOffset));
       string ksl = ctr.getKeySigLabel(ctr.timeOffset);
       int cKSOffset = songTimePosition.x + tl_offset;
 
@@ -1323,10 +1312,8 @@ int main(int argc, char* argv[]) {
 
     switch (action) {
       case ACTION::OPEN:
-        // logQ("offset before:", ctr.timeOffset);
         ctr.open_file.dialog();
         ctr.menu.hide();
-        // logQ("offset after:", ctr.timeOffset);
         break;
       case ACTION::OPEN_IMAGE:
         ctr.open_image.dialog();
@@ -2040,7 +2027,6 @@ int main(int argc, char* argv[]) {
           switch (rightMenu.getActiveElement()) {
             case 0:
               if (rightMenu.isContentLabel("RIGHT_MENU_REMOVE_IMAGE", 0)) {
-                // logQ("attempted to remove image: size:");
                 ctr.image.unloadData();
                 rightMenu.render = false;
               }
@@ -2107,10 +2093,6 @@ int main(int argc, char* argv[]) {
         ctr.dialog.process();
       }
     }
-    // logQ("can image move?:", !hoverType.contains(HOVER_NOW, HOVER_NOTE,
-    // HOVER_MEASURE, HOVER_MENU, HOVER_SHEET) &&
-    //! hoverType.containsLastFrame(HOVER_MENU, HOVER_MEASURE));
-    // logQ("label", rightMenuContents[1], "v.", rightMenu.getContent(0));
     if (ctr.window.is_button_released(SDL_BUTTON_LEFT)) {
       colorMove = false;
       colorSquare = false;
@@ -2224,7 +2206,6 @@ int main(int argc, char* argv[]) {
                 rightMenuContents =
                     ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_REMOVE_IMAGE",
                                           "RIGHT_MENU_FIT_IMAGE_WIDTH", "RIGHT_MENU_FIT_IMAGE_HEIGHT");
-                // logQ("rightclicked on image");
               }
               else if (!hoverType.contains(HOVER_DIALOG)) {
                 selectType = SELECT_BG;

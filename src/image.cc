@@ -17,7 +17,6 @@ using std::max;
 using std::min;
 
 namespace {
-
 // position of a color sample in the image, from 0 to 1
 pair<double, double> find_sample(int index) {
   // steps of the R2 sequence, which spreads any number of points evenly
@@ -191,10 +190,6 @@ void imageController::updatePosition() {
 
     offset.x = xBounds - base.x;
     offset.y = yBounds - base.y;
-
-    // offset.x = min(max(0, (int)getMousePosition().x - base.x),
-    // ctr.getWidth()); offset.y = min(max(ctr.barHeight,
-    // (int)getMousePosition().y - base.y), ctr.getHeight());
   }
 }
 
@@ -248,13 +243,8 @@ void imageController::changeScale(double scaleOffset) {
   double ratioX = (ctr.getMouseX() - position.x) / oldWidth;
   double ratioY = (ctr.getMouseY() - position.y) / oldHeight;
 
-  // logQ("xy", ratioX, ratioY, expX, expY);
-
-  // if (isKeyDown(SDL_SCANCODE_F)) {scale = oldScale; }
-  // else {
   position.x -= ratioX * expX;
   position.y -= ratioY * expY;
-  //}
 }
 
 vector<palette_background> imageController::find_background(const colorRGB& paper,

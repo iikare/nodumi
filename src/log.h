@@ -14,27 +14,22 @@
 
 using std::cerr;
 using std::endl;
-using std::false_type;
 using std::fixed;
 using std::is_enum;
 using std::ostringstream;
 using std::pair;
 using std::setprecision;
 using std::string;
-using std::true_type;
 using std::vector;
 
 #define logW(a, ...) logOutput(a, __FILE__, __LINE__, __VA_ARGS__)
 
 #ifndef NO_DEBUG
   #define logQ(...) logOutput(LL_DEBUG, __FILE__, __LINE__, __VA_ARGS__)
-  #define logC(a, b) logOutput(LL_CRIT, __FILE__, __LINE__, a, "v.", b)
-  #define logE() cerr << endl
 #else
   #define logQ(...) ;
-  #define logC(a, b) ;
-  #define logE() cerr << endl
 #endif
+
 enum logLevel { LL_INFO, LL_WARN, LL_CRIT, LL_DEBUG };
 
 inline void logProcess(const logLevel& level, string& lvmsg, string& file) {
@@ -54,11 +49,7 @@ inline void logProcess(const logLevel& level, string& lvmsg, string& file) {
     lvmsg = "undefined error level: ";
   }
 
-  for (unsigned int i = 0; i < file.length(); i++) {
-    if (file[file.length() - i] == '/') {
-      file = file.substr(file.length() - i + 1, file.length());
-    }
-  }
+  file = file.substr(file.rfind('/') + 1);
 }
 
 #ifdef __WIN32
@@ -177,42 +168,24 @@ string formatVector(const vector<pair<U, V>>& vec) {
   return s;
 }
 
-template <typename U, typename V>
-U& logRecursive(U& stream, const V& arg1) {
-  stream << " ";
-  if constexpr (is_vector<V>::value) {
-    return (stream << formatVector(arg1));
+template <typename T>
+void logValue(ostringstream& out, const T& value) {
+  if constexpr (is_vector<T>::value) {
+    out << formatVector(value);
   }
-  else if constexpr (is_pair<V>::value) {
-    return (stream << formatPair(arg1));
+  else if constexpr (is_pair<T>::value) {
+    out << formatPair(value);
   }
-  else if constexpr (is_enum<V>::value) {
-    return (stream << static_cast<int>(arg1));
+  else if constexpr (is_enum<T>::value) {
+    out << static_cast<int>(value);
   }
   else {
-    return (stream << arg1);
+    out << value;
   }
 }
 
-template <typename U, typename V, typename... W>
-U& logRecursive(U& stream, const V& arg1, const W&... args) {
-  stream << " ";
-  if constexpr (is_vector<V>::value) {
-    return logRecursive((stream << formatVector(arg1)), args...);
-  }
-  else if constexpr (is_pair<V>::value) {
-    return logRecursive((stream << formatPair(arg1)), args...);
-  }
-  else if constexpr (is_enum<V>::value) {
-    return logRecursive((stream << static_cast<int>(arg1)), args...);
-  }
-  else {
-    return logRecursive((stream << arg1), args...);
-  }
-}
-
-template <typename V, typename... W>
-void logOutput(logLevel level, string file, int line, const V& arg1, const W&... args) {
+template <typename T, typename... U>
+void logOutput(logLevel level, string file, int line, const T& first, const U&... rest) {
 #ifdef NO_DEBUG
   if (level == LL_DEBUG) {
     return;
@@ -229,54 +202,8 @@ void logOutput(logLevel level, string file, int line, const V& arg1, const W&...
   writeColor(level, lvmsg, out);
 #endif
 
-  if constexpr (is_vector<V>::value) {
-    logRecursive((out << formatVector(arg1)), args...);
-  }
-  else if constexpr (is_pair<V>::value) {
-    logRecursive((out << formatPair(arg1)), args...);
-  }
-  else if constexpr (is_enum<V>::value) {
-    logRecursive((out << static_cast<int>(arg1)), args...);
-  }
-  else {
-    logRecursive((out << arg1), args...);
-  }
-
-  out << LOGQ_SEP << file << ":" << line << endl;
-
-  cerr << out.str();
-}
-
-template <typename V>
-void logOutput(logLevel level, string file, int line, const V& arg1) {
-#ifdef NO_DEBUG
-  if (level == LL_DEBUG) {
-    return;
-  }
-#endif
-
-  ostringstream out;
-  string lvmsg = "";
-
-  logProcess(level, lvmsg, file);
-#ifdef __WIN32
-  writeColor(lvmsg, out);
-#else
-  writeColor(level, lvmsg, out);
-#endif
-
-  if constexpr (is_vector<V>::value) {
-    out << formatVector(arg1);
-  }
-  else if constexpr (is_pair<V>::value) {
-    out << formatPair(arg1);
-  }
-  else if constexpr (is_enum<V>::value) {
-    out << static_cast<int>(arg1);
-  }
-  else {
-    out << arg1;
-  }
+  logValue(out, first);
+  ((out << " ", logValue(out, rest)), ...);
 
   out << LOGQ_SEP << file << ":" << line << endl;
 

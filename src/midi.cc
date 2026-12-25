@@ -114,10 +114,7 @@ void midi::buildTickSet() {
     return;
   }
 
-  // logQ("real TPQ:", tpq);
-
   for (int pos = 0; pos < tickNoteTransformLen; ++pos) {
-    // logQ(pos, "maps to TICK VALUE", tpq*tickNoteTransform[pos]);
     tickSet.insert(make_pair(tpq * tickNoteTransform[pos], pos));
   }
 }
@@ -144,7 +141,6 @@ void midi::buildMessageMap(const MidiFile& mf) {
 int midi::findMeasure(double offset) const {
   // nothing is loaded, as after a file that failed to load
   if (offset <= 0 || measureMap.empty()) {
-    // logQ("bad offset", offset);
     return 0;
   }
   const auto next =
@@ -194,7 +190,6 @@ void midi::addKeySignature(double position, const keySig& keySignature) {
   }
   for (const auto& k : keySignatureMap) {
     if (k.first == position) {
-      // logQ("skipped duplicate keysig at position", position, "v.", keySignature.getTick());
       return;
     }
   }
@@ -665,7 +660,6 @@ void midi::load(MidiFile& midifile) {
   single_track = trackCount == 1;
   tracks.resize(trackCount);
 
-  // sort(trackInfo.begin(), trackInfo.end());
   notes.resize(noteCount);
   vector<int> channels(noteCount);
   int idx = 0;
@@ -731,8 +725,6 @@ void midi::load(MidiFile& midifile) {
     }
     for (int idx = 0; auto& n : notes) {
       n.track = hands[idx];
-      // logQ(n.track);
-      // logQ(tracks.at(n.track).getNoteCount());
       tracks.at(n.track).insert(idx);
       idx++;
     }
@@ -750,7 +742,6 @@ void midi::load(MidiFile& midifile) {
   midifile.sortTracks();
 
   thread message_thread = thread(&midi::buildMessageMap, this, std::ref(midifile));
-  // buildMessageMap(midifile);
 
   for (int i = 0; i < midifile.getEventCount(0); i++) {
     if (midifile[0][i].isTempo() && midifile[0][i].getTempoMicroseconds() > 0 && marks.empty()) {
@@ -769,7 +760,6 @@ void midi::load(MidiFile& midifile) {
       }
     }
     if (midifile[0][i].isKeySignature()) {
-      // logQ(LL_INFO, "key sig at event", i);
       keySig tmpKS =
           eventToKeySignature((int)midifile[0][i][3], (bool)midifile[0][i][4], find_tick(midifile[0][i]));
       if (tmpKS.getKey() == KEYSIG_NONE) {
@@ -796,14 +786,10 @@ void midi::load(MidiFile& midifile) {
     // build track chord map (and implicitly, line map as well)
     if (tracks[i].getNoteCount() > 1000) {
       track_thread.emplace_back([&](trackController& f) { f.build_lines(); }, std::ref(tracks[i]));
-      // logQ("#, S: {", i, tracks[i].getNoteCount(), "}");
     }
     else {
-      // tracks[i].build_lines();
       st_track_idx.push_back(i);
     }
-    // logQ("THREAD ID:", track_thread[i].get_id());
-    // tracks[i].build_lines();
   }
 
   for (auto& i : st_track_idx) {
@@ -861,7 +847,6 @@ void midi::load(MidiFile& midifile) {
     return left > near_ticks && left < full - near_ticks ? left : full;
   };
 
-  // measureMap.reserve(4 * lastTick / (cTimeSig.getQPM() * tpq));
   measureMap.push_back(measureController(measureNum++, 0, 0, find_length(), cTimeSig, cKeySig));
   timeSignatureMap[0].second.setMeasure(0);
   measureMap[0].timeSignatures.push_back(timeSignatureMap[0].second);
@@ -929,19 +914,10 @@ void midi::load(MidiFile& midifile) {
 
   // the sheet itself is laid out over the next frames
   sheetData.findSheetPages();
-  // for (int m = 0; auto& measure : measureMap) {
-  // logQ(measure.notes.size(), "notes in measure", 1+m++);
-  //}
 
   // build line vertex map
   buildLineMap();
   build_time_index();
-
-  // lastTime = notes[getNoteCount() - 1].x + notes[getNoteCount() -
-  // 1].duration; logII(LL_CRIT, (midifile.getFileDurationInTicks()) / (tpq * 4)
-  // + 1); logII(LL_CRIT, measureMap.size());
-
-  // logQ("total ks", keySignatureMap.size());
 
   message_thread.join();
 }

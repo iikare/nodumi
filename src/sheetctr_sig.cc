@@ -98,7 +98,6 @@ void sheetController::drawKeySignature(const keySig& key, int x, const std::arra
         }
         break;
     }
-    // logQ(getGlyphWidth(symbol) + index*accConstSpacing+accSpacing[index]);
 
     const int key_x = x + index * accConstSpacing + accSpacing[index];
     // everything sits a line lower in bass clef

@@ -37,7 +37,6 @@ controller::controller() {
 }
 
 namespace {
-
 const string window_title = string(W_NAME) + " " + string(W_VER);
 
 }  // namespace
@@ -143,7 +142,6 @@ font_face& controller::getFont(const string& id, int size) {
   auto fit = fontMap.find(id);
   if (fit == fontMap.end()) {
     logW(LL_CRIT, "invalid font id -", id);
-    // return nullptr;
     fit = fontMap.begin();
   }
 
@@ -163,7 +161,6 @@ texture& controller::getImage(const string& imageIdentifier) {
   auto it = imageMap.find(imageIdentifier);
   if (it == imageMap.end()) {
     logW(LL_CRIT, "attempt to load unloaded image w/ identifier: " + imageIdentifier);
-    // exit(1);
   }
   return it->second;
 }
@@ -197,7 +194,6 @@ shaderData& controller::getShaderData(const string& shaderIdentifier) {
   auto it = shaderMap.find(shaderIdentifier);
   if (it == shaderMap.end()) {
     logW(LL_CRIT, "attempt to load unloaded shader w/ identifier: " + shaderIdentifier);
-    // exit(1);
   }
   return it->second;
 }
@@ -428,8 +424,6 @@ void controller::pushTextureMode(string rtex_id, render_target* rtex_ptr) {
   // stores the current render texture, ends the current mode, and then begins the next render texture mode
   // only ends the current mode if the stack size is NOT zero
 
-  // logQ("call to pushTextureMode() at frame: " + to_string(getFrame()));
-
   if (!renderStack.empty()) {
     if (rtex_id == renderStack.top().first) {
       (renderStack.top().second.second)++;
@@ -445,10 +439,7 @@ void controller::pushTextureMode(string rtex_id, render_target* rtex_ptr) {
 void controller::popTextureMode() {
   // restores the previous render texture, only if stack size is non-zero
 
-  // logQ("call to popTextureMode() at frame: " + to_string(getFrame()));
-
   if (renderStack.empty()) {
-    // logW(LL_WARN, "attempt to pop render texture with empty render stack");
     return;
   }
 
