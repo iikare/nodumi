@@ -456,27 +456,29 @@ int main(int argc, char* argv[]) {
                 clickTmp = i;
                 hoverType.add(HOVER_NOTE);
                 if (!clickOnTmp) {
-                  ctr.voronoi.set_color(*dot, scene.get_color(i, true), 0);
+                  ctr.voronoi.set_color(*dot, scene.get_color(i, true), 0.5, 0);
                 }
               }
             }
           }
         }
 
-        // paused, the scroll is rounded to a pixel
-        for (const auto& [first, last] : find_notes_between(now_x - 1, now_x + 1)) {
+        for (const auto& [first, last] :
+             scene.find_notes(scene.offset - note_scene::fade_time, scene.offset)) {
           for (int i = first; i < last; i++) {
-            const auto* dot = scene.is_sounding(i) ? ctr.voronoi.find_dot(i) : nullptr;
+            const float level = scene.find_level(i);
+            const auto* dot = level > 0 ? ctr.voronoi.find_dot(i) : nullptr;
             if (dot == nullptr) {
               continue;
             }
             const bool on = std::ranges::find(hovered, i) == hovered.end();
-            const auto& col = scene.get_color(i, on);
-            ctr.voronoi.set_color(*dot, col, scene.find_light(i));
+            const colorRGB col =
+                colorLERP(scene.get_color(i, !on), scene.get_color(i, on), smooth_step(2.5 * level));
+            ctr.voronoi.set_color(*dot, col, level, scene.find_light(i));
 
             // particles only come from notes that start near the screen
             const float x = dot->center.x + shift;
-            if (x > -0.2 * view.get_length() && x < 1.2 * view.get_length()) {
+            if (scene.is_sounding(i) && x > -0.2 * view.get_length() && x < 1.2 * view.get_length()) {
               add_emitter(i, x, dot->center.y - dot->radius / 2.0, 0, dot->radius, col,
                           scene.get_color(i, !on));
             }

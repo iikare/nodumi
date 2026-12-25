@@ -115,11 +115,12 @@ void gfx_controller::update_alpha_texture(const texture& tex, int x, int y, int 
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, GL_RED, GL_UNSIGNED_BYTE, pixels);
 }
 
-void gfx_controller::update_data_texture(const texture& tex, int width, int height, const float* data) {
+void gfx_controller::update_data_texture(const texture& tex, int width, int height, const float* data,
+                                         int first_row) {
   flush();
   glActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex.id);
-  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_FLOAT, data);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first_row, width, height, GL_RGBA, GL_FLOAT, data);
 }
 
 void gfx_controller::unload_texture(texture& tex) {

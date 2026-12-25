@@ -63,8 +63,8 @@ class voronoiController {
   const dot_info* find_dot(int note) const;
   // how far the dots have moved since they were laid out
   float get_shift() const { return shift; }
-  // recolors a note for this frame, light as in gfx_controller::set_light
-  void set_color(const dot_info& dot, const colorRGB& col, float light);
+  // recolors a note for this frame, and lights its cell from 0 to 1; light is as in gfx_controller::set_light
+  void set_color(const dot_info& dot, const colorRGB& col, float level, float light);
 
   // draws the cells, below voro_y
   void render(int voro_y);
@@ -78,7 +78,7 @@ class voronoiController {
   // sorts the sites into a grid and uploads them, so each pixel only searches the cells near it
   void upload_sites();
   void upload_colors();
-  void write_color(int site, const colorRGB& col);
+  void write_color(int site, const colorRGB& col, float level = 0);
   void fit_texture(texture& data_tex, int width, int height);
 
   site_view view;
@@ -113,12 +113,21 @@ class voronoiController {
   struct recolored_dot {
     int dot;
     rgba original;
+    float level;
     float light;
   };
   vector<recolored_dot> recolored;
-  vector<pair<int, colorRGB>> recolored_sites;
+  struct recolored_site {
+    int site;
+    colorRGB col;
+    float level;
+
+    bool operator==(const recolored_site& other) const = default;
+  };
+  vector<recolored_site> recolored_sites;
   // what the color texture has
-  vector<pair<int, colorRGB>> uploaded_sites;
+  vector<recolored_site> uploaded_sites;
+  vector<int> changed_rows;
 
   // for each site, a disc around its last note's dot that the dots of later notes already hide completely
   struct dot_cover {

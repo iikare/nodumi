@@ -71,7 +71,7 @@ class gfx_controller {
   texture load_data_texture(int width, int height);
   void update_alpha_texture(const texture& tex, int x, int y, int width, int height,
                             const unsigned char* pixels);
-  void update_data_texture(const texture& tex, int width, int height, const float* data);
+  void update_data_texture(const texture& tex, int width, int height, const float* data, int first_row = 0);
   void unload_texture(texture& tex);
 
   render_target load_target(int width, int height);
