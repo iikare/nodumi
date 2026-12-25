@@ -1018,6 +1018,7 @@ int main(int argc, char* argv[]) {
           break;
         case SELECT_BG:
           ctr.bgColor = colorSelect.getColor();
+          ctr.bg_picked = true;
           ctr.optimizeBGColor();
           break;
         case SELECT_LINE:
@@ -1950,7 +1951,8 @@ int main(int argc, char* argv[]) {
               else if (!hoverType.contains(HOVER_DIALOG)) {
                 selectType = SELECT_BG;
                 rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_COLOR");
-                colorSelect.setColor(ctr.bgColor);
+                colorSelect.setColor(settings.display_mode == DISPLAY_VORONOI ? ctr.get_cell_color()
+                                                                              : ctr.bgColor);
               }
               else {
                 selectType = SELECT_NONE;

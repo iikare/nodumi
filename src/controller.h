@@ -118,7 +118,7 @@ class controller {
   bool start_video(const string& path);
 
   void optimizeBGColor();
-  // background of voronoi cells, light on the default background
+  // background of voronoi cells, light unless a black background is picked
   colorRGB get_cell_color() const;
   // how much effects should add light rather than cover the background, from 0 to 1
   double find_glow(const colorRGB& background) const;
@@ -230,6 +230,7 @@ class controller {
   colorRGB bgNow = colorRGB(255, 0, 0);
   colorRGB bgColor = bgDark;
   colorRGB bgColor2 = bgLight;
+  bool bg_picked = false;
   colorRGB bgMenu = colorRGB(222, 222, 222);
   colorRGB bgMenuShade = colorRGB(155, 155, 155);
   colorRGB bgMenuLine = colorRGB(22, 22, 22);

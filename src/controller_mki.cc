@@ -45,6 +45,7 @@
 // 0x28        options, see option_flag
 // 0x29        options, see option_flag
 // 0x29:[6:5]  DISPLAY_ORBIT measures on each side, less one (v1f)
+// 0x29:[2:2]  whether the background color was picked (v1f)
 // 0x2A-0x2C   sheet note color (v1f)
 // 0x30-0x33   DISPLAY_VORONOI zoom, float in pixels per 1 / ZOOM_TPS seconds, 0 in older files
 // 0x34-0x37   now line position of falling notes, float as a fraction of the way up (v1f)
@@ -351,6 +352,7 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   load_flags(flags_28, read_byte(), minor);
   const uint8_t mode_options = read_byte();
   load_flags(flags_29, mode_options, minor);
+  bg_picked = minor >= 'f' && is_set(mode_options, 2);
   if (minor >= 'f') {
     option.load(OPTION::ORBIT_SIDES, 1 + ((mode_options >> 5) & 0b11));
     bgSheetNote = reader.read_color();
@@ -446,7 +448,8 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.write_color(bgSheet);
   writer.write<float>(settings.now_line_x / getWidth());
   writer.write(pack_flags(flags_28));
-  writer.write<uint8_t>(pack_flags(flags_29) | ((option.get(OPTION::ORBIT_SIDES) - 1) & 0b11) << 5);
+  writer.write<uint8_t>(pack_flags(flags_29) | ((option.get(OPTION::ORBIT_SIDES) - 1) & 0b11) << 5 |
+                        bg_picked << 2);
   writer.write_color(bgSheetNote);
 
   writer.fill_to(0x30);

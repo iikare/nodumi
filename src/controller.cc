@@ -894,7 +894,7 @@ double controller::find_glow(const colorRGB& background) const {
   return std::clamp(1 - 1.6 * get_brightness(background), 0.0, image.exists() ? 0.6 : 1.0);
 }
 
-colorRGB controller::get_cell_color() const { return bgColor == bgDark ? bgColor2 : bgColor; }
+colorRGB controller::get_cell_color() const { return bgColor == bgDark && !bg_picked ? bgColor2 : bgColor; }
 
 vector<colorRGB>& controller::findColorSet(int colorMode, bool on) {
   switch (colorMode) {
@@ -1103,6 +1103,7 @@ void controller::clear() {
   runTime = 0;
   pauseTime = 0;
   bgColor = colorRGB(0, 0, 0);
+  bg_picked = false;
   optimizeBGColor();
   fType = FILE_NONE;
   fPath = "";
