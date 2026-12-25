@@ -137,8 +137,9 @@ class menu {
 
   void setRingColor();
   // the key that picks an item
-  void draw_key(int idx) const;
+  void draw_key(int idx, const colorRGB& col, unsigned char alpha) const;
 
+  static constexpr unsigned char key_alpha = 110;
   static constexpr float circleRatio = 0.425;
   static constexpr float circleWidth = 0.075;
   static constexpr float squareDim = (circleRatio - circleWidth - 0.05) * COLOR_WIDTH * 1.414;

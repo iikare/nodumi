@@ -387,20 +387,19 @@ void menu::setRingColor() {
   }
 }
 
-void menu::draw_key(int idx) const {
+void menu::draw_key(int idx, const colorRGB& col, unsigned char alpha) const {
   // the first item of a main menu is its title
   const int place = type == TYPE_MAIN ? idx - 1 : idx;
   if (place >= key_count) {
     return;
   }
-  // in the middle of a square at the end of the item
-  constexpr unsigned char alpha = 110;
   // digits need shift on some keyboard layouts
   const string label = place < digit_count
                            ? std::to_string((place + 1) % digit_count)
                            : SDL_GetKeyName(SDL_GetKeyFromScancode(item_keys[place], SDL_KMOD_NONE, false));
+  // in the middle of a square at the end of the item
   const int margin = (ITEM_HEIGHT - static_cast<int>(measureTextEx(label).x)) / 2;
-  drawTextEx(label, getItemX(idx) + width - ITEM_HEIGHT + margin, getItemY(idx) + 5, ctr.bgDark, alpha);
+  drawTextEx(label, getItemX(idx) + width - ITEM_HEIGHT + margin, getItemY(idx) + 5, col, alpha);
 }
 
 void menu::draw() {
@@ -436,7 +435,7 @@ void menu::draw() {
         }
         else {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
-          draw_key(i);
+          draw_key(i, ctr.bgDark, key_alpha);
         }
       }
     }
@@ -491,8 +490,8 @@ void menu::draw() {
       }
       if (selected >= 0 && selected < itemCount) {
         // the shade of a hovered item shows through
-        constexpr unsigned char alpha = 150;
-        drawRectangle(getItemX(selected), getItemY(selected), ITEM_WIDTH, ITEM_HEIGHT, ctr.bgOpt2, alpha);
+        const unsigned char alpha = selected == getActiveElement() ? 190 : 255;
+        drawRectangle(getItemX(selected), getItemY(selected), ITEM_WIDTH, ITEM_HEIGHT, ctr.bgOpt, alpha);
       }
 
       bool rightFlag = false;
@@ -524,9 +523,10 @@ void menu::draw() {
           drawNoteLabel(getContent(i), getItemX(i) + 4, getItemY(i) + 5, 14, 74, ctr.bgDark);
         }
         else {
-          drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
+          const colorRGB& col = i == selected ? ctr.bgLight : ctr.bgDark;
+          drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, col);
           if (type == TYPE_SUB) {
-            draw_key(i);
+            draw_key(i, col, i == selected ? 200 : key_alpha);
           }
         }
       }
