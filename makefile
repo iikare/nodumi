@@ -34,7 +34,7 @@ CXX=x86_64-w64-mingw32-g++
 INCSSDL=-I$(SDLWIN)/include
 LFLAGSSDL=-L$(SDLWIN)/lib -lSDL3 -lm -lkernel32 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
 					-lversion -luuid -ladvapi32 -lsetupapi -lshell32 -ldinput8
-DEPDEF=-DTARGET_WIN
+DEPDEF=-DTARGET_WIN -D_USE_MATH_DEFINES
 
 endif
 

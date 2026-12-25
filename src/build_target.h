@@ -4,8 +4,4 @@
   #define NO_DEBUG
 #endif
 
-#if defined(TARGET_WIN)
-  #define _USE_MATH_DEFINES
-#endif
-
 #include "gfx_types.h"
