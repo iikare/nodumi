@@ -2,6 +2,41 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
+
+#include "define.h"
+#include "lerp.h"
+
+void draw_nodes(const vector<node>& nodes) {
+  constexpr float rim = 1.5f;
+  static vector<disc> papers;
+  static vector<disc> discs;
+  static vector<disc> rims;
+  papers.clear();
+  discs.clear();
+  rims.clear();
+  for (const auto& [at, radius, col, fill, alpha] : nodes) {
+    // images show through
+    papers.push_back({at, radius, ctr.bgColor, ctr.image.exists() ? alpha / 2 : 255});
+    discs.push_back({at, radius, col, alpha * (0.2f + 0.8f * fill)});
+    rims.push_back({at, radius, col, alpha * (0.8f + 0.2f * fill)});
+  }
+  draw_discs(papers);
+  draw_discs(discs);
+  draw_discs(rims, rim);
+}
+
+void draw_halo(const vec2& center, float radius, const colorRGB& col, float level, float light) {
+  if (level <= 0.01f) {
+    return;
+  }
+  draw_soft_disc(center, radius * (2.2f + 0.8f * level), col, 170 * level);
+  if (light > 0) {
+    ctr.gfx.set_light(light);
+    drawRing(center, 0, radius, col);
+    ctr.gfx.set_light(0);
+  }
+}
 
 // valid label format:
 //   | label[0]    | key
@@ -63,11 +98,7 @@ bool is_near_line(const point& at, const vec2& from, const vec2& to, bool curved
   const double span_x = std::max(1.0f, to.x - from.x);
   const double span_y = to.y - from.y;
   const auto find_y = [&](double ratio) {
-    ratio = std::clamp(ratio, 0.0, 1.0);
-    if (curved) {
-      ratio = ratio < 0.5 ? 4 * std::pow(ratio, 3) : 1 - std::pow(2 - 2 * ratio, 3) / 2;
-    }
-    return from.y + span_y * ratio;
+    return from.y + span_y * (curved ? ease_cubic(ratio) : std::clamp(ratio, 0.0, 1.0));
   };
   // a steep line passes many rows between two columns
   const double before = find_y((at.x - 1 - from.x) / span_x);

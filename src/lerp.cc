@@ -8,6 +8,12 @@ double smooth_step(double ratio) {
   return ratio * ratio * (3 - 2 * ratio);
 }
 
+double ease_cubic(double ratio) {
+  ratio = std::clamp(ratio, 0.0, 1.0);
+  const double left = 1 - ratio;
+  return ratio < 0.5 ? 4 * ratio * ratio * ratio : 1 - 4 * left * left * left;
+}
+
 double scaleInterpolationRatio(double ratio, int type) {
   switch (type) {
     case INT_CIRCULAR:

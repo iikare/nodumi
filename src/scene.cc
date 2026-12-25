@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "define.h"
+#include "lerp.h"
 
 note_scene::note_scene(int color_mode, int tonic_offset)
     : notes(ctr.getNotes()),
@@ -33,6 +34,20 @@ float note_scene::find_light(int i) const {
   const double elapsed = std::max(0.0, (offset - notes[i].x) / UNIT_TPS);
   const double velocity = std::clamp(notes[i].velocity / 127.0, 0.0, 1.0);
   return (0.4 + 0.6 * velocity) * (0.55 + 0.45 * exp(-elapsed / settle_s));
+}
+
+float note_scene::find_level(int i) const {
+  constexpr double attack_s = 0.05;
+  constexpr double settle_s = 0.4;
+  const note& n = notes[i];
+  const double elapsed = (offset - n.x) / UNIT_TPS;
+  if (elapsed < 0) {
+    return 0;
+  }
+  const double length = n.duration / UNIT_TPS;
+  const double held = n.isOn ? elapsed : std::min(elapsed, length);
+  const double level = std::min(1.0, held / attack_s) * (0.65 + 0.35 * exp(-held / settle_s));
+  return level * (1 - smooth_step((elapsed - held) * UNIT_TPS / fade_time));
 }
 
 int note_scene::find_color(int i) const {

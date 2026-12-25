@@ -91,45 +91,6 @@ class string_trace {
   vector<double> strongest;
 };
 
-struct trace_point {
-  vec2 at;
-  colorRGB col;
-  float alpha;
-};
-
-void draw_trace(const vector<trace_point>& points, float thick) {
-  const int count = points.size();
-  if (count < 2) {
-    return;
-  }
-  const auto find_side = [&](int i) {
-    const vec2& before = points[std::max(0, i - 1)].at;
-    const vec2& after = points[std::min(count - 1, i + 1)].at;
-    const float x = after.x - before.x;
-    const float y = after.y - before.y;
-    const float scale = thick / 2 / std::max(1e-3f, std::hypot(x, y));
-    return vec2{y * scale, -x * scale};
-  };
-  const auto find_col = [&](int i) {
-    const trace_point& p = points[i];
-    return rgba{static_cast<unsigned char>(p.col.r), static_cast<unsigned char>(p.col.g),
-                static_cast<unsigned char>(p.col.b), static_cast<unsigned char>(p.alpha)};
-  };
-  vec2 last_side = find_side(0);
-  rgba last_col = find_col(0);
-  for (int i = 1; i < count; i++) {
-    const vec2 side = find_side(i);
-    const rgba col = find_col(i);
-    const vec2& from = points[i - 1].at;
-    const vec2& to = points[i].at;
-    ctr.gfx.solid_quad({from.x + last_side.x, from.y + last_side.y},
-                       {from.x - last_side.x, from.y - last_side.y}, {to.x - side.x, to.y - side.y},
-                       {to.x + side.x, to.y + side.y}, last_col, last_col, col, col);
-    last_side = side;
-    last_col = col;
-  }
-}
-
 }  // namespace
 
 int draw_strings(const note_scene& scene, const roll_view& view, const time_axis& axis, const point& mouse,
@@ -178,7 +139,7 @@ int draw_strings(const note_scene& scene, const roll_view& view, const time_axis
   const double loudest = ctr.getLiveState() ? 127 : std::max(1, ctr.getStream().velocityBounds.second);
   std::array<float, KEY_COUNT> now_swing = {};
   string_trace trace;
-  vector<trace_point> points;
+  vector<strip_point> points;
   for (int key = MIN_NOTE_IDX; key <= MAX_NOTE_IDX; key++) {
     if (struck[key].empty()) {
       continue;
@@ -197,9 +158,9 @@ int draw_strings(const note_scene& scene, const roll_view& view, const time_axis
     const double most = 1.9 * row;
     const auto find_swing = [&](double swing) { return most * std::tanh(0.75 * swing); };
     const auto find_offset = [&](double place) { return std::sin(2 * M_PI * (place - axis.left) / wave); };
-    const bool own = std::ranges::any_of(struck[key], &struck_note::own);
+    const float thick = std::ranges::any_of(struck[key], &struck_note::own) ? 1.7f : 1.1f;
     const auto flush = [&]() {
-      draw_trace(points, own ? 1.7f : 1.1f);
+      draw_gradient_strip(points);
       points.clear();
     };
     const auto add_point = [&](double place, double swing, int leader) {
@@ -209,6 +170,7 @@ int draw_strings(const note_scene& scene, const roll_view& view, const time_axis
       const float alpha = (is_related ? 110 : 255) * std::min(1.0, swing / 0.8);
       points.push_back(
           {{static_cast<float>(place), static_cast<float>(rest + swing * find_offset(place))},
+           thick,
            colorLERP(scene.get_color(leader, !swapped), scene.get_color(leader, swapped), 0.85 * settled),
            alpha});
     };

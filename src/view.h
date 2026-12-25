@@ -3,6 +3,20 @@
 #include "box.h"
 #include "gfx_types.h"
 
+// maps song time to places in a view
+struct time_axis {
+  double left;  // of time 0
+  double zoom;
+  double now;
+
+  double find_place(double time) const { return left + time * zoom; }
+  double find_time(double place) const { return (place - left) / zoom; }
+  // seconds since the now line passed a place
+  double find_age(double place) const;
+  // from 1 around the now line to less further away
+  float find_focus(double place, double length) const;
+};
+
 // where notes move to
 enum class roll_direction { LEFT, RIGHT, DOWN, UP };
 

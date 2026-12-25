@@ -312,6 +312,7 @@ void voronoiController::draw_dots() {
   ctr.gfx.set_light(0);
 
   // one quad per dot, a pixel wider than it all round, which the shader cuts into a smooth circle
+  ctr.setShaderValue("SH_DISC", "outline", 0.0f);
   ctr.beginShaderMode("SH_DISC");
   ctr.gfx.use_solid();
   const float width = view.width;

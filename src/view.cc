@@ -5,6 +5,7 @@
 
 #include "data.h"
 #include "define.h"
+#include "lerp.h"
 
 namespace {
 
@@ -15,6 +16,12 @@ constexpr int first_c = 24;
 constexpr int first_c_place = 2;
 
 }  // namespace
+
+double time_axis::find_age(double place) const { return (now - place) / zoom / UNIT_TPS; }
+
+float time_axis::find_focus(double place, double length) const {
+  return 1 - 0.35 * smooth_step((std::abs(place - now) / length - 0.1) / 0.8);
+}
 
 roll_view::roll_view(int width, int top, int bottom, int left, int menu_height, roll_direction direction)
     : width(width), top(top), bottom(bottom), left(left), menu_height(menu_height), direction(direction) {}

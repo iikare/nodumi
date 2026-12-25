@@ -12,6 +12,8 @@ using std::vector;
 // state and colors of the notes in a frame, shared by the display modes
 class note_scene {
  public:
+  static constexpr double fade_time = 0.5 * UNIT_TPS;
+
   note_scene(int color_mode, int tonic_offset);
 
   // index ranges of the notes near a span of time, up to the newest in live play
@@ -20,6 +22,8 @@ class note_scene {
   bool is_sounding(int i) const;
   // light around a note, brightest as it starts
   float find_light(int i) const;
+  // how lit a note is, from its start until fade_time after its end
+  float find_level(int i) const;
   // place of a note in the color sets
   int find_color(int i) const;
   int find_tonic(int key) const;

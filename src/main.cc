@@ -1,7 +1,6 @@
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
-#include <bit>
 #include <filesystem>
 #include <limits>
 #include <string>
@@ -9,6 +8,7 @@
 #include <vector>
 
 #include "aghfile.h"
+#include "ball.h"
 #include "box.h"
 #include "build_target.h"
 #include "color.h"
@@ -20,6 +20,7 @@
 #include "fft.h"
 #include "image.h"
 #include "lerp.h"
+#include "lines.h"
 #include "log.h"
 #include "menu.h"
 #include "menuctr.h"
@@ -30,7 +31,6 @@
 #include "view.h"
 #include "wrap.h"
 
-using std::countl_zero;
 using std::max;
 using std::min;
 using std::pair;
@@ -114,12 +114,6 @@ int main(int argc, char* argv[]) {
     }
     return ctr.getStream().find_notes(inverse_ssx(left), inverse_ssx(right));
   };
-  // wider than the rings at the ends of lines
-  constexpr double line_margin = 72;
-  const auto find_first_line = [&]() {
-    return ctr.getLiveState() ? 0 : ctr.getStream().find_first_line(inverse_ssx(-line_margin));
-  };
-
   // menu variables
   constexpr int tl_spacing = 4;
   vec2 songTimePosition = {6.0f, 26.0f};
@@ -677,6 +671,7 @@ int main(int argc, char* argv[]) {
     switch (settings.display_mode) {
       case DISPLAY_LINE:
       case DISPLAY_PULSE:
+      case DISPLAY_BALL:
       case DISPLAY_LOOP:
       case DISPLAY_VORONOI:
       case DISPLAY_ORBIT:
@@ -686,9 +681,7 @@ int main(int argc, char* argv[]) {
         note_ranges = {{0, min(1, ctr.getNoteCount())}};
         break;
       default: {
-        // wider than the rings of DISPLAY_BALL
-        constexpr double note_margin = 72;
-        note_ranges = find_near_notes(note_margin);
+        note_ranges = find_near_notes(1);
       }
     }
 
@@ -713,6 +706,8 @@ int main(int argc, char* argv[]) {
     };
     const bool can_hover = on_view && getMousePosition().y >= ctr.topHeight &&
                            !hoverType.contains(HOVER_DIALOG) && !ctr.menu.mouseOnMenu();
+    const time_axis axis = {frame_left, frame_zoom, now_x};
+    const point view_mouse = can_hover ? roll_mouse : no_pointer;
 
     // note rendering
     view.begin();
@@ -729,41 +724,6 @@ int main(int argc, char* argv[]) {
           }
         };
 
-        struct shown_line {
-          const lineData& data;
-          vec2 from;
-          vec2 to;
-          bool on;
-          bool selected;
-          const colorRGB& col;
-          const colorRGB& col_inv;
-        };
-        const auto for_each_line = [&](bool curved, const auto& draw) {
-          const vector<lineData>& lines = stream.getLines();
-          for (unsigned int j = find_first_line(); j < lines.size(); ++j) {
-            const lineData& line = lines[j];
-            if (!line.in_progress && convertSSX(line.x_r) < -line_margin) {
-              continue;
-            }
-            if (convertSSX(line.x_l) > view.get_length() + line_margin) {
-              break;
-            }
-            const vec2 from = {static_cast<float>(convertSSX(line.x_l)),
-                               static_cast<float>(view.find_line(line.y_l))};
-            const vec2 to = {static_cast<float>(line.in_progress ? now_x : convertSSX(line.x_r)),
-                             static_cast<float>(view.find_line(line.y_r))};
-            noteOn = from.x <= now_x && to.x > now_x;
-            if (is_near_line(roll_mouse, from, to, curved)) {
-              updateClickIndex(line.idx);
-            }
-            const int color = scene.find_color(line.idx);
-            ctr.gfx.set_light(scene.find_light(line.idx));
-            draw(shown_line{line, from, to, noteOn, clickTmp == static_cast<int>(line.idx),
-                            (noteOn ? scene.colors_on : scene.colors_off)[color],
-                            (noteOn ? scene.colors_off : scene.colors_on)[color]});
-          }
-        };
-
         float cX = convertSSX(notes[i].x);
         float cY = view.find_row(notes[i].y);
         float cW = notes[i].duration * find_zoom() < 1 ? 1 : notes[i].duration * find_zoom();
@@ -771,14 +731,8 @@ int main(int argc, char* argv[]) {
 
         switch (settings.display_mode) {
           case DISPLAY_BAR:
-          case DISPLAY_BALL:
-          case DISPLAY_FFT:
+          case DISPLAY_FFT: {
             ctr.gfx.set_light(scene.find_light(i));
-            break;
-        }
-
-        switch (settings.display_mode) {
-          case DISPLAY_BAR: {
             if (cX + cW < 0 || cX > view.get_length()) {
               break;
             }
@@ -810,186 +764,17 @@ int main(int argc, char* argv[]) {
             // measure lines here
             ctr.voronoi.draw_dots();
             break;
-          case DISPLAY_BALL: {
-            int colorID = scene.find_color(i);
-            const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
-            const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
-            const auto& col = cSet[colorID];
-            const auto& col_inv = cSetInv[colorID];
-            float radius = -1 + 2 * (32 - countl_zero(static_cast<unsigned int>(cW)));
-            float maxRad = radius;
-            float ballY = falling ? view.find_line(notes[i].y) : cY + 2;
-            if (cX + cW + radius > 0 && cX - radius < view.get_length()) {
-              if (cX < now_x - cW) {
-                radius *= 0.3;
-              }
-              if (notes[i].isOn ||
-                  (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration)) {
-                noteOn = true;
-                radius *= (0.3f + 0.7f * (1.0f - float(ctr.timeOffset - notes[i].x) / notes[i].duration));
-              }
-              if (!ctr.menu.mouseOnMenu()) {
-                int realX = 0;
-                if (cX > now_x) {
-                  realX = cX;
-                }
-                else if (cX + cW < now_x) {
-                  realX = cX + cW;
-                }
-                else {
-                  realX = now_x;
-                }
-                if (getDistance(roll_mouse.x, roll_mouse.y, realX, ballY) < radius) {
-                  updateClickIndex();
-                }
-                else if (realX == now_x && (getDistance(roll_mouse.x, roll_mouse.y, cX, ballY) < radius ||
-                                            pointInBox(roll_mouse, (rect){int(cX), int(ballY) - 2,
-                                                                          max(int(now_x - cX), 0), 4}))) {
-                  updateClickIndex();
-                }
-              }
-
-              if (scene.is_sounding(i)) {
-                add_emitter(i, now_x, ballY, 0, 0, col, col_inv);
-              }
-
-              if (noteOn) {
-                if (cX >= now_x) {
-                  drawRing({cX, ballY}, radius - 2, radius, col);
-                }
-                else if (cX + cW < now_x) {
-                  drawRing({cX + cW, ballY}, radius - 2, radius, col);
-                }
-                else if (cX < now_x) {
-                  drawRing({cX, ballY}, radius - 2, radius, col, 255 * radius / maxRad);
-                  drawRing({static_cast<float>(now_x), ballY}, radius - 2, radius, col);
-                  if (now_x - cX > 2 * radius) {
-                    drawGradientLineH({cX + radius, ballY + 1},
-                                      {static_cast<float>(now_x) - radius + 1, ballY + 1}, 2, col, 255,
-                                      255 * radius / maxRad);
-                  }
-                }
-              }
-              else {
-                if (cX < now_x && cX + cW > now_x) {
-                  drawRing({cX, ballY}, radius - 2, radius, col_inv, 255 * radius / maxRad);
-                  drawRing({static_cast<float>(now_x), ballY}, radius - 2, radius, col_inv);
-                  if (now_x - cX > 2 * radius) {
-                    drawLineEx(cX + radius, ballY + 1, now_x - radius, ballY + 1, 2, col_inv);
-                  }
-                }
-                else if (cX < now_x) {
-                  drawRing({cX + cW, ballY}, radius - 2, radius, col_inv);
-                }
-                else {
-                  drawRing({cX, ballY}, radius - 2, radius, col_inv);
-                }
-              }
-            }
-          } break;
           case DISPLAY_LINE:
-            for_each_line(true, [&](const shown_line& line) {
-              const auto& [data, from, to, on, selected, col, col_inv] = line;
-              if (scene.is_sounding(data.idx)) {
-                add_emitter(data.idx, from.x, from.y, 0, 0, col, col_inv);
-              }
-              if (to.x - from.x > 3) {
-                drawLineBezier(from.x, from.y, to.x, to.y, 2, col);
-              }
-              else {
-                draw_line_smooth(from.x, from.y, to.x, to.y, 2, col);
-              }
-            });
+            select_note(draw_lines(scene, view, axis, view_mouse));
             break;
           case DISPLAY_PULSE:
-            for_each_line(false, [&](const shown_line& line) {
-              const auto& [data, from, to, on, selected, col, col_inv] = line;
-              const double now_ratio = (now_x - from.x) / (to.x - from.x);
-              if (on || selected) {
-                vec2 back = from;
-                vec2 front = to;
-                if (on && !selected) {
-                  // leaps are wider than keys are high, so pulses are as long as they would be sideways
-                  const double sideways = view.get_side_step() / view.get_step();
-                  const double length = std::hypot(to.x - from.x, to.y - from.y);
-                  const double reach =
-                      length > 0 ? std::hypot(to.x - from.x, (to.y - from.y) * sideways) / length : 1;
-                  const double at_y = (to.y - from.y) * now_ratio + from.y;
-                  const auto find_end = [&](const vec2& end, int type) {
-                    const double x = now_x - reach * floatLERP(0, (now_x - end.x) / 2.0, now_ratio, type);
-                    const double y = at_y - reach * floatLERP(0, (at_y - end.y) / 2.0, now_ratio, type);
-                    return vec2{static_cast<float>(x), static_cast<float>(y)};
-                  };
-                  back = find_end(from, INT_SINE);
-                  front = find_end(to, INT_ISINE);
-                }
-                draw_line_smooth(back.x, back.y, front.x, front.y, 3, col);
-                if (scene.is_sounding(data.idx)) {
-                  add_emitter(data.idx, front.x, front.y, 0, 0, col, col_inv);
-                }
-                drawRing(back, 0, 1.5, col);
-                drawRing(front, 0, 1.5, col);
-              }
-
-              if (to.x >= now_x) {
-                const double fade_alpha = on ? 255 * (1 - now_ratio) : 255;
-                drawRing(from, 0, 3, col, fade_alpha);
-              }
-              if (to.x <= now_x) {
-                drawRing(to, 0, 3, col);
-              }
-
-              const double ring_limit = 0.8 * UNIT_TPS;
-              const double ring_time = ctr.timeOffset - data.x_l;
-              double ring_ratio = ring_time / ring_limit;
-              if (ctr.run && data.x_l < pauseOffset && ctr.timeOffset >= pauseOffset) {
-                ring_ratio = 0;
-              }
-              else if (ctr.getPauseTime() < 1 && ctr.timeOffset == pauseOffset) {
-                // this effect has a run-down time of 1 second
-                ring_ratio += min(1 - ring_ratio, ctr.getPauseTime());
-              }
-              else if (data.x_l < pauseOffset && ctr.timeOffset == pauseOffset) {
-                ring_ratio = 0;
-              }
-              if (ring_time <= ring_limit && ring_time > 0.008 * UNIT_TPS && ring_ratio > 0) {
-                const unsigned int length = max(1.0, notes[data.idx].duration * find_zoom());
-                const double radius = floatLERP(6, 5 * (32 - countl_zero(length)), ring_ratio, INT_ILINEAR);
-                drawRing(from, radius - 3, radius, colorLERP(col, col_inv, ring_ratio, INT_ICIRCULAR),
-                         floatLERP(0, 255, ring_ratio, INT_ICIRCULAR));
-              }
-            });
+            select_note(draw_pulses(scene, view, axis, view_mouse, pauseOffset));
+            break;
+          case DISPLAY_BALL:
+            select_note(draw_balls(scene, view, axis, view_mouse));
             break;
           case DISPLAY_LOOP:
-            for_each_line(false, [&](const shown_line& line) {
-              const auto& [data, from, to, on, selected, col, col_inv] = line;
-              const double now_ratio = (now_x - from.x) / (to.x - from.x);
-              vec2 front = to;
-              if (on) {
-                const double at_y = (to.y - from.y) * now_ratio + from.y;
-                front.x = now_x - floatLERP(0, (now_x - to.x) / 2.0, now_ratio, INT_ISINE);
-                front.y = at_y - floatLERP(0, (at_y - to.y) / 2.0, now_ratio, INT_ISINE);
-              }
-              if (selected || to.x < now_x) {
-                draw_line_smooth(from.x, from.y, to.x, to.y, 2, col);
-              }
-              else if (from.x < now_x) {
-                draw_line_smooth(from.x, from.y, front.x, front.y, 3, col);
-              }
-              if (scene.is_sounding(data.idx)) {
-                add_emitter(data.idx, front.x, front.y, 0, 0, col, col_inv);
-              }
-
-              const double scale = (1.2 * (32 - countl_zero(static_cast<unsigned int>(cW)))) / 8.0;
-              drawRing(from, 0, 3 * scale, col);
-              drawRing(to, 0, 3 * scale, col);
-              if (to.x < now_x) {
-                drawRing(to, 4 * scale, 8 * scale, col);
-              }
-              if (now_ratio > 0 && now_ratio < 1) {
-                drawRing(to, 4 * scale, 8 * scale, col, 255, 180.0f, (-now_ratio + 0.5f) * 360.0f);
-              }
-            });
+            select_note(draw_loops(scene, view, axis, view_mouse));
             break;
           case DISPLAY_ORBIT: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
@@ -1005,33 +790,8 @@ int main(int argc, char* argv[]) {
                                            ctr.option.get(OPTION::TONNETZ_PATH)));
           } break;
           case DISPLAY_STRINGS:
-            select_note(draw_strings(scene, view, {frame_left, frame_zoom, now_x},
-                                     can_hover ? roll_mouse : no_pointer,
-                                     ctr.option.get(OPTION::STRING_RESONANCE)));
-            break;
-          case DISPLAY_FFT:
-            if (cX + cW > 0 && cX < view.get_length()) {
-              int colorID = scene.find_color(i);
-              if (notes[i].isOn ||
-                  (ctr.timeOffset >= notes[i].x && ctr.timeOffset < notes[i].x + notes[i].duration)) {
-                noteOn = true;
-              }
-              if (pointInBox(roll_mouse, (rect){int(cX), int(cY), int(cW), int(cH)}) &&
-                  !ctr.menu.mouseOnMenu()) {
-                updateClickIndex();
-              }
-
-              const auto& cSet = noteOn ? scene.colors_on : scene.colors_off;
-              const auto& cSetInv = !noteOn ? scene.colors_on : scene.colors_off;
-              const auto& col = cSet[colorID];
-              const auto& col_inv = cSetInv[colorID];
-
-              if (scene.is_sounding(i)) {
-                add_emitter(i, now_x, cY, 0, cH, col, col_inv);
-              }
-
-              draw_bar(cX, cY, cW, cH, col);
-            }
+            select_note(
+                draw_strings(scene, view, axis, view_mouse, ctr.option.get(OPTION::STRING_RESONANCE)));
             break;
         }
       }

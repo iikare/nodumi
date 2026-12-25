@@ -1,7 +1,6 @@
 #include "wrap.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -16,11 +15,9 @@ rgba to_rgba(const colorRGB& col, float alpha = 255) {
           static_cast<unsigned char>(col.b), static_cast<unsigned char>(alpha)};
 }
 
-void emit_rect(float x, float y, float w, float h, const rgba& left, const rgba& right) {
-  ctr.gfx.solid_quad({x, y}, {x, y + h}, {x + w, y + h}, {x + w, y}, left, left, right, right);
+void emit_rect(float x, float y, float w, float h, const rgba& color) {
+  ctr.gfx.solid_quad({x, y}, {x, y + h}, {x + w, y + h}, {x + w, y}, color);
 }
-
-void emit_rect(float x, float y, float w, float h, const rgba& color) { emit_rect(x, y, w, h, color, color); }
 
 // a glyph's quad from its top left corner and its two sides
 void emit_glyph(const glyph& g, const vec2& at, const vec2& across, const vec2& down, const rgba& color) {
@@ -29,28 +26,6 @@ void emit_glyph(const glyph& g, const vec2& at, const vec2& across, const vec2& 
                {at.x + across.x + down.x, at.y + across.y + down.y, g.u1, g.v1, color},
                {at.x + across.x, at.y + across.y, g.u1, g.v0, color});
 }
-
-// cubic ease in and out
-constexpr float ease_cubic_in_out(float t, float b, float c, float d) {
-  t /= 0.5f * d;
-  if (t < 1) {
-    return 0.5f * c * t * t * t + b;
-  }
-  t -= 2;
-  return 0.5f * c * (t * t * t + 2.0f) + b;
-}
-
-constexpr int max_curve_segments = 24;
-// ease from 0 to 1 at the end of each segment, by number of segments
-constexpr auto curve_points = [] {
-  std::array<std::array<float, max_curve_segments + 1>, max_curve_segments + 1> points = {};
-  for (int count = 1; count <= max_curve_segments; ++count) {
-    for (int i = 0; i <= count; ++i) {
-      points[count][i] = ease_cubic_in_out(i, 0, 1, count);
-    }
-  }
-  return points;
-}();
 
 // solid_strip with the edges softened the way draw_aa_strip does the sheet: each rung is pulled in by
 // half the fringe and a one pixel fringe fades out past it, for targets with no msaa
@@ -131,46 +106,6 @@ void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const
                          {xf - radius.x, yf - radius.y},
                          {xf + radius.x, yf + radius.y}};
   emit_smooth_quad_strip(strip, 4, color);
-}
-
-void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col) {
-  const rgba color = to_rgba(col);
-
-  constexpr float most_off = 0.2f;  // pixels between a segment and the curve
-  const float span_x = xf - xi;
-  const float span_y = yf - yi;
-  // distance of a single segment from the curve, which shrinks with the square of their number
-  const float height = std::fabs(span_y);
-  const float bend = std::min(1.5f * height, 0.61f * std::sqrt(std::fabs(span_x) * height));
-  const float wanted = std::sqrt(bend / most_off);
-  int segments = max_curve_segments;
-  if (wanted < max_curve_segments) {
-    // rounded up
-    segments = static_cast<int>(wanted);
-    segments = std::max(1, segments + (segments < wanted));
-  }
-  const float step = span_x / static_cast<float>(segments);
-
-  vec2 points[2 * max_curve_segments + 2];
-  vec2 previous = {xi, yi};
-  for (int i = 1; i <= segments; i++) {
-    vec2 current;
-    current.y = yi + span_y * curve_points[segments][i];
-    current.x = previous.x + step;
-
-    const float dy = current.y - previous.y;
-    const float dx = current.x - previous.x;
-    const float size = 0.5f * thick / std::sqrt(dx * dx + dy * dy);
-    if (i == 1) {
-      points[0] = {previous.x + dy * size, previous.y - dx * size};
-      points[1] = {previous.x - dy * size, previous.y + dx * size};
-    }
-    points[2 * i + 1] = {current.x - dy * size, current.y + dx * size};
-    points[2 * i] = {current.x + dy * size, current.y - dx * size};
-
-    previous = current;
-  }
-  emit_smooth_quad_strip(points, 2 * segments + 2, color);
 }
 
 namespace {
@@ -428,6 +363,66 @@ void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, f
   }
 }
 
+void draw_discs(const vector<disc>& discs, float outline) {
+  if (discs.empty()) {
+    return;
+  }
+  ctr.setShaderValue("SH_DISC", "outline", outline);
+  ctr.beginShaderMode("SH_DISC");
+  ctr.gfx.use_solid();
+  for (const auto& [at, radius, col, alpha] : discs) {
+    if (radius <= 0) {
+      continue;
+    }
+    const rgba color = to_rgba(col, alpha);
+    // a pixel wider all round, for the smooth edge
+    const float half = radius + 1;
+    const float reach = half / radius;
+    ctr.gfx.quad(
+        {at.x - half, at.y - half, -reach, -reach, color}, {at.x - half, at.y + half, -reach, reach, color},
+        {at.x + half, at.y + half, reach, reach, color}, {at.x + half, at.y - half, reach, -reach, color});
+  }
+  ctr.endShaderMode();
+}
+
+void draw_gradient_strip(const vector<strip_point>& points, bool soft) {
+  const int count = points.size();
+  if (count < 2) {
+    return;
+  }
+  const auto find_side = [&](int i) {
+    const vec2& before = points[std::max(0, i - 1)].at;
+    const vec2& after = points[std::min(count - 1, i + 1)].at;
+    const float x = after.x - before.x;
+    const float y = after.y - before.y;
+    const float scale = points[i].thick / 2 / std::max(1e-3f, std::sqrt(x * x + y * y));
+    return vec2{y * scale, -x * scale};
+  };
+  vec2 last_side = find_side(0);
+  rgba last_col = to_rgba(points[0].col, points[0].alpha);
+  for (int i = 1; i < count; i++) {
+    const vec2 side = find_side(i);
+    const rgba col = to_rgba(points[i].col, points[i].alpha);
+    const vec2& from = points[i - 1].at;
+    const vec2& to = points[i].at;
+    const vec2 from_a = {from.x + last_side.x, from.y + last_side.y};
+    const vec2 from_b = {from.x - last_side.x, from.y - last_side.y};
+    const vec2 to_a = {to.x + side.x, to.y + side.y};
+    const vec2 to_b = {to.x - side.x, to.y - side.y};
+    if (soft) {
+      const rgba last_clear = to_rgba(points[i - 1].col, 0);
+      const rgba clear = to_rgba(points[i].col, 0);
+      ctr.gfx.solid_quad(from_a, from, to, to_a, last_clear, last_col, col, clear);
+      ctr.gfx.solid_quad(from, from_b, to_b, to, last_col, last_clear, clear, col);
+    }
+    else {
+      ctr.gfx.solid_quad(from_a, from_b, to_b, to_a, last_col, last_col, col, col);
+    }
+    last_side = side;
+    last_col = col;
+  }
+}
+
 void draw_soft_disc(const vec2& center, float radius, const colorRGB& col, float alpha) {
   constexpr float middle = 0.5f;
   constexpr float middle_alpha = 0.3f;
@@ -486,12 +481,6 @@ void draw_gradient_arc(const vec2& center, float radius, float thick, double sta
     last = next;
     last_col = next_col;
   }
-}
-
-void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
-                       float alphaB) {
-  emit_rect(a.x, static_cast<int>(a.y - thick / 2.0), b.x - a.x, static_cast<int>(thick), to_rgba(col, alphaB),
-            to_rgba(col, alphaA));
 }
 
 void drawTextureEx(const texture& tex, const vec2& pos, float scale) {

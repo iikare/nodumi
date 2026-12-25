@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "build_target.h"
 #include "cie2k.h"
@@ -9,6 +10,7 @@
 #include "define.h"
 
 using std::string;
+using std::vector;
 
 void clearBackground();
 void clearBackground(const colorRGB& col);
@@ -17,7 +19,6 @@ void clearBackground(const colorRGB& col);
 void drawRectangle(float x, float y, float w, float h, const colorRGB& col, unsigned char alpha = 255);
 void drawRectangleLines(float x, float y, float w, float h, float width, const colorRGB& col);
 void drawLineEx(float xi, float yi, float xf, float yf, float thick, const colorRGB& col, unsigned char alpha = 255);
-void drawLineBezier(float xi, float yi, float xf, float yf, float thick, const colorRGB& col);
 // soft edged, for the slanted note lines, since the render texture has no msaa
 void draw_line_smooth(float xi, float yi, float xf, float yf, float thick, const colorRGB& col,
                       unsigned char alpha = 255);
@@ -36,6 +37,24 @@ void drawSymbolRotated(int sym, int size, float x, float y, float angle, const c
 void drawRing(const vec2& center, float iRad, float oRad, const colorRGB& col, float alpha = 255,
               float startAngle = 0, float endAngle = 360);
 
+struct disc {
+  vec2 at;
+  float radius;
+  colorRGB col;
+  float alpha = 255;
+};
+// round at any size, with only an outline of some pixels unless it is 0
+void draw_discs(const vector<disc>& discs, float outline = 0);
+
+struct strip_point {
+  vec2 at;
+  float thick;
+  colorRGB col;
+  float alpha = 255;
+};
+// a line whose color and thickness change along it, and that fades towards its sides if it is soft
+void draw_gradient_strip(const vector<strip_point>& points, bool soft = false);
+
 // fades out from the center
 void draw_soft_disc(const vec2& center, float radius, const colorRGB& col, float alpha);
 
@@ -49,9 +68,6 @@ void draw_gradient_triangle(const color_corner& a, const color_corner& b, const 
 void draw_gradient_arc(const vec2& center, float radius, float thick, double start, double end,
                        const colorRGB& start_col, float start_alpha, const colorRGB& end_col,
                        float end_alpha);
-
-void drawGradientLineH(const vec2& a, const vec2& b, float thick, const colorRGB& col, float alphaA,
-                       float alphaB);
 
 void drawTextureEx(const texture& tex, const vec2& pos, float scale = 1.0f);
 // corners that point out, or in when the window is fullscreen

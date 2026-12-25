@@ -345,6 +345,6 @@ void trackController::add_lines(int first) {
       continue;
     }
     const note& to = get_note(b);
-    lines.push_back({note_idx[a], from.x, from.y, to.x, to.y, false});
+    lines.push_back({note_idx[a], from.x, from.y, to.x, to.y, false, static_cast<int>(note_idx[b])});
   }
 }

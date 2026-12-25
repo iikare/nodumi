@@ -9,4 +9,6 @@ class lineData {
   double x_r;
   int y_r;
   bool in_progress = false;
+  // note it leads to, or -1 if it ends with its own
+  int next = -1;
 };
