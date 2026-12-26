@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 #include <vector>
 
@@ -24,21 +23,11 @@ struct shown_line {
   int next;
   vec2 from;
   vec2 to;
-  float end;  // of its note
-  bool on;    // under the now line
+  bool on;  // under the now line
 
   float find_ratio(double place) const {
     return to.x > from.x ? std::clamp((place - from.x) / (to.x - from.x), 0.0, 1.0) : 1;
   }
-  // how far a place is from where a line that leads nowhere ends, from 0 to 1
-  float find_left(float place) const {
-    constexpr float reach = 36;
-    return next != -1 || on
-               ? 1
-               : std::clamp((to.x - place) / std::min(reach, 0.6f * (to.x - from.x)), 0.0f, 1.0f);
-  }
-  // how far a place is from both notes in the silence between them
-  float find_silence(float place) const { return std::max(0.0f, std::min(place - end, to.x - place)); }
   vec2 find_point(double ratio) const {
     return {static_cast<float>(std::lerp(from.x, to.x, ratio)),
             static_cast<float>(std::lerp(from.y, to.y, ratio))};
@@ -48,10 +37,6 @@ struct shown_line {
 vector<shown_line> find_shown(const roll_view& view, const time_axis& axis) {
   vector<shown_line> shown;
   const vector<lineData>& lines = ctr.getStream().getLines();
-  const auto find_end = [&](const lineData& line) {
-    const note& n = ctr.getNotes()[line.idx];
-    return static_cast<float>(n.isOn ? std::numeric_limits<float>::max() : axis.find_place(n.x + n.duration));
-  };
   unsigned int i = ctr.getLiveState() ? 0 : ctr.getStream().find_first_line(axis.find_time(-margin));
   for (; i < lines.size(); i++) {
     const lineData& line = lines[i];
@@ -67,7 +52,6 @@ vector<shown_line> find_shown(const roll_view& view, const time_axis& axis) {
                      line.next,
                      {left, static_cast<float>(view.find_line(line.y_l))},
                      {right, static_cast<float>(view.find_line(line.y_r))},
-                     find_end(line),
                      left <= axis.now && (line.in_progress || right > axis.now)});
   }
   return shown;
@@ -176,7 +160,12 @@ void draw_head(const note_scene& scene, const roll_view& view, int note, const v
 }  // namespace
 
 int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& axis, const point& mouse) {
-  const vector<shown_line> lines = find_shown(view, axis);
+  vector<shown_line> lines = find_shown(view, axis);
+  for (shown_line& line : lines) {
+    // level parts are equally thick and bright in the middle of a pixel
+    line.from.y = std::floor(line.from.y) + 0.5f;
+    line.to.y = std::floor(line.to.y) + 0.5f;
+  }
   const int hovered = find_hovered(lines, mouse, true);
   const double length = view.get_length();
 
@@ -194,16 +183,7 @@ int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& 
     const double height = std::abs(line.to.y - line.from.y);
     const double span = std::max(1.0f, line.to.x - line.from.x);
     const double bend = std::sqrt(std::min(1.5 * height, 0.61 * std::sqrt(span * height)) / 0.2);
-    // silence between notes shows as a fainter part
-    constexpr float quiet_reach = 14;
-    constexpr float quiet_share = 0.6;
-    const bool has_silence = line.find_silence((line.end + line.to.x) / 2) > 2;
-    const bool has_end = line.next == -1;
-    const int count =
-        1 + std::min(has_silence ? 48.0 : 24.0,
-                     bend * (end - start) / span + (has_silence || has_end ? (end - start) / (quiet_reach / 2)
-                                                    : is_lit               ? (end - start) / 24
-                                                                           : 0));
+    const int count = 1 + std::min(24.0, bend * (end - start) / span + (is_lit ? (end - start) / 24 : 0));
     const float start_focus = axis.find_focus(start, length);
     const float end_focus = axis.find_focus(end, length);
     points.clear();
@@ -212,12 +192,11 @@ int draw_lines(const note_scene& scene, const roll_view& view, const time_axis& 
       const double place = std::lerp(start, end, part);
       const double ratio = line.find_ratio(place);
       const float lit = is_lit ? 1 - smooth_step(axis.find_age(place) / lit_s) : 0;
-      const float quiet = quiet_share * smooth_step(line.find_silence(place) / quiet_reach);
       points.push_back({{static_cast<float>(place),
                          static_cast<float>(std::lerp(line.from.y, line.to.y, ease_cubic(ratio)))},
                         1.6f + 1.2f * lit,
                         colors.find(ratio, lit),
-                        255 * (1 - quiet) * line.find_left(place) * std::lerp(start_focus, end_focus, part)});
+                        255 * std::lerp(start_focus, end_focus, part)});
     }
     draw_gradient_strip(points);
   };
