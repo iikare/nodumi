@@ -261,7 +261,6 @@ void orbit_mode::draw_sides(const note_scene& scene, const turn_groups& turns, c
   }
   const double gap = (room - total * side_radius) / (style.sides + 1);
 
-  const int newest = ctr.getLiveState() ? turn : turns.get_count() - 1;
   const vec2 center = {area.x + area.width / 2.0f, area.y + area.height / 2.0f};
   double x = radius + label_margin;
   for (int i = 1; i <= style.sides; i++) {
@@ -270,15 +269,17 @@ void orbit_mode::draw_sides(const note_scene& scene, const turn_groups& turns, c
     for (const int side : {-1, 1}) {
       const key_rings rings = {{static_cast<float>(center.x + side * x), center.y}, own, lowest, highest};
       const double strength = side < 0 ? 0.75 : 1;
-      const auto draw = [&](int shown, double alpha) {
+      const auto draw = [&](int middle, double alpha) {
+        const int shown = middle + side * i;
+        const int newest = ctr.getLiveState() ? middle : turns.get_count() - 1;
         if (shown >= 0 && shown <= newest && alpha > 0) {
           draw_side(scene, turns, rings, shown, strength * alpha, style.numbers);
         }
       };
       if (last_turn != -1) {
-        draw(last_turn + side * i, 1 - smooth_step(fade));
+        draw(last_turn, 1 - smooth_step(fade));
       }
-      draw(turn + side * i, smooth_step(fade));
+      draw(turn, smooth_step(fade));
     }
     x += own;
   }

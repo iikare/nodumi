@@ -24,10 +24,11 @@ double turn_map::find_turn(double time) const {
 }
 
 int turn_map::count_beats(int measure) const {
-  if (measure >= static_cast<int>(measures.size())) {
+  if (measures.empty()) {
     return 4;
   }
-  return std::max(1, measures[measure].currentTime.getTop());
+  const int last = measures.size() - 1;
+  return std::max(1, measures[std::min(measure, last)].currentTime.getTop());
 }
 
 int turn_map::find_length(int measure) const {
@@ -83,7 +84,11 @@ int turn_groups::get_first(int turn) const {
   return turn < get_count() ? firsts[turn].measure : measures.get_count();
 }
 
-int turn_groups::count_measures(int turn) const { return get_first(turn + 1) - get_first(turn); }
+int turn_groups::count_measures(int turn) const {
+  // during live input, the rest of the last turn is yet to come
+  return ctr.getLiveState() && turn < get_count() ? firsts[turn].count
+                                                  : get_first(turn + 1) - get_first(turn);
+}
 
 double turn_groups::get_start(int turn) const { return measures.get_start(get_first(turn)); }
 
