@@ -253,6 +253,8 @@ enum class OPTION {
   FOLLOW_TEMPO_MIDI,
   SET_ORBIT_SIDES,
   ORBIT_SIDES,
+  SET_ORBIT_TURN,
+  ORBIT_TURN,  // least length of a turn, in half seconds
   TONNETZ_PATH,
   STRING_RESONANCE,
   NONE

@@ -1,9 +1,11 @@
 #include "dia_opt.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include "box.h"
 #include "build_target.h"
 #include "define.h"
-#include "lerp.h"
 #include "wrap.h"
 
 dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<string>& label) {
@@ -256,20 +258,26 @@ void dialogOption::renderSlider() {
       drawLineEx(x_start + x_space, y_start - y_space, x_start + x_space, y_start + y_space, 2,
                  ctr.bgMenuShade);
     }
-    float p_ratio = static_cast<float>(sub_opt_value) / (result_set[i].second - result_set[i].first);
+    const auto& [low, high] = result_set[i];
+    const float p_ratio = static_cast<float>(sub_opt_value - low) / (high - low);
     constexpr int p_size = sliderBoxSize;
 
     const auto& col = ctr.option.get(link_opt) ? ctr.bgOpt2 : ctr.bgMenuShade;
 
     drawRectangle(x_start + w * p_ratio - p_size / 2.0f, y_start - p_size / 2.0f, p_size, p_size, col);
+
+    if (link_sub_opt_set[i] == OPTION::ORBIT_TURN) {
+      const string seconds = std::to_string(sub_opt_value / 2) + (sub_opt_value % 2 ? ".5 s" : " s");
+      const float text_y = y_start - measureTextEx(seconds, itemFontSize).y / 2;
+      drawTextEx(seconds, x_start + w + p_size, text_y, ctr.bgDark, 255, itemFontSize);
+    }
   }
 }
 
 void dialogOption::updateSliderValue(int index) {
   int x_start = x + boxOffset;
   constexpr int w = sliderLineSize;
-  int n_pos = valueLERP(result_set[index].second, result_set[index].first,
-                        static_cast<double>(ctr.getMouseX() - x_start) / w);
-  n_pos = max(result_set[index].first, min(result_set[index].second, n_pos));
-  ctr.option.set(link_sub_opt_set[index], n_pos);
+  const auto& [low, high] = result_set[index];
+  const double ratio = std::clamp(static_cast<double>(ctr.getMouseX() - x_start) / w, 0.0, 1.0);
+  ctr.option.set(link_sub_opt_set[index], low + std::lround(ratio * (high - low)));
 }

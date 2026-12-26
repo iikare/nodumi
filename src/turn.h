@@ -23,10 +23,11 @@ class turn_map {
   const std::deque<measureController>& measures;
 };
 
-// turns of one measure each, or of 2, 4, or 8 where measures are short
+// turns of one measure each, or of 2, 4, 8, or 16 where measures are short
 class turn_groups {
  public:
-  turn_groups();
+  // turns last at least this many seconds, or one measure each for 0
+  explicit turn_groups(double least_s);
 
   double get_start(int turn) const;
   double find_turn(double time) const;

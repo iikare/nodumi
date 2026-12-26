@@ -47,10 +47,9 @@ double turn_map::find_end() const {
   return last.beats.empty() ? ctr.getLastTime() : last.beats.back();
 }
 
-turn_groups::turn_groups() {
-  constexpr double least_s = 1.8;
-  constexpr double most_s = 2.2;  // for half as many measures to do
-  constexpr int most_measures = 8;
+turn_groups::turn_groups(double least_s) {
+  const double most_s = 1.2 * least_s;  // for half as many measures to do
+  constexpr int most_measures = 16;
   constexpr int reach = 8;
   const int total = measures.get_count();
   const bool is_live = ctr.getLiveState();

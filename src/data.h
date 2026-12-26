@@ -34,6 +34,10 @@
 #define MAX_STAVE_IDX 40
 #define MAX_HAND_RANGE 16
 
+// least length of turns in DISPLAY_ORBIT, in half seconds
+#define MIN_ORBIT_TURN 2
+#define MAX_ORBIT_TURN 18
+
 #define DEFAULT_FONT "YKLIGHT"
 #define GLYPH_FONT "LELAND"
 #define TEXT_SPACING 0

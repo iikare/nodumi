@@ -38,6 +38,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
   opts[static_cast<int>(OPTION::SET_ORBIT_SIDES)] = true;
   opts[static_cast<int>(OPTION::ORBIT_SIDES)] = 3;
+  opts[static_cast<int>(OPTION::SET_ORBIT_TURN)] = true;
+  opts[static_cast<int>(OPTION::ORBIT_TURN)] = 6;
   opts[static_cast<int>(OPTION::TONNETZ_PATH)] = true;
   opts[static_cast<int>(OPTION::STRING_RESONANCE)] = true;
 }
@@ -64,6 +66,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:
     case OPTION::SET_ORBIT_SIDES:
+    case OPTION::SET_ORBIT_TURN:
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
       set(opt, !get(opt));
@@ -107,6 +110,8 @@ bool optionController::invalid(OPTION opt) {
       return !get(OPTION::USE_LEVEL_CONTROL);
     case OPTION::ORBIT_SIDES:
       return !get(OPTION::SET_ORBIT_SIDES);
+    case OPTION::ORBIT_TURN:
+      return !get(OPTION::SET_ORBIT_TURN);
     default:
       return false;
   }
@@ -148,6 +153,8 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::FOLLOW_TEMPO_MIDI:
     case OPTION::SET_ORBIT_SIDES:
     case OPTION::ORBIT_SIDES:
+    case OPTION::SET_ORBIT_TURN:
+    case OPTION::ORBIT_TURN:
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
       break;

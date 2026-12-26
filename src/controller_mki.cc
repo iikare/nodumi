@@ -50,6 +50,8 @@
 // 0x29:[6:5]  DISPLAY_ORBIT measures on each side, less one (v1f)
 // 0x29:[2:2]  whether the background color was picked (v1f)
 // 0x2A-0x2C   sheet note color (v1f)
+// 0x2D:[7:7]  whether DISPLAY_ORBIT groups short measures (v1f)
+// 0x2D:[4:0]  least length of its turns in half seconds, or 0 in older files (v1f)
 // 0x30-0x33   DISPLAY_VORONOI zoom, float in pixels per 1 / ZOOM_TPS seconds, 0 in older files
 // 0x34-0x37   now line position of falling notes, float as a fraction of the way up (v1f)
 // 0x40-0x43   zoom, float in pixels per 1 / ZOOM_TPS seconds
@@ -359,6 +361,11 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   if (minor >= 'f') {
     option.load(OPTION::ORBIT_SIDES, 1 + ((mode_options >> 5) & 0b11));
     bgSheetNote = reader.read_color();
+    const uint8_t orbit_turn = read_byte();
+    if (orbit_turn != 0) {
+      option.load(OPTION::SET_ORBIT_TURN, is_set(orbit_turn, 7));
+      option.load(OPTION::ORBIT_TURN, std::clamp(orbit_turn & 0b11111, MIN_ORBIT_TURN, MAX_ORBIT_TURN));
+    }
   }
 
   const auto read_zoom = [&](double& zoom) {
@@ -454,6 +461,7 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.write<uint8_t>(pack_flags(flags_29) | ((option.get(OPTION::ORBIT_SIDES) - 1) & 0b11) << 5 |
                         bg_picked << 2);
   writer.write_color(bgSheetNote);
+  writer.write<uint8_t>((option.get(OPTION::SET_ORBIT_TURN) != 0) << 7 | option.get(OPTION::ORBIT_TURN));
 
   writer.fill_to(0x30);
   writer.write<float>(settings.voronoi_zoom * zoom_scale);

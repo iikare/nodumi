@@ -92,7 +92,11 @@ void orbit_mode::find_range(const note_scene& scene) {
 int orbit_mode::render(const note_scene& scene, const rect& area, const point& mouse,
                        const orbit_style& style) {
   find_range(scene);
-  const turn_groups turns;
+  const turn_groups turns(style.least_turn);
+  if (style.least_turn != shown_least) {
+    shown_least = style.least_turn;
+    shown_turn = -1;
+  }
   const double turn = turns.find_turn(scene.offset);
   const int measure = turns.measures.find_turn(scene.offset);
 
@@ -122,7 +126,8 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
     const double left = turns.find_place(turn, shown);
     const double right = turns.find_place(turn, shown + 1);
     const int beats = turns.measures.count_beats(shown);
-    for (int beat = 0; beat < beats; beat++) {
+    constexpr int most_with_beats = 4;
+    for (int beat = 0; beat < (measures > most_with_beats ? 1 : beats); beat++) {
       const double at = std::lerp(left, right, static_cast<double>(beat) / beats);
       const vec2 inner = find_spoke(center, at, hole);
       const vec2 outer = find_spoke(center, at, radius + (beat == 0 || measures == 1 ? 6 : 0));
