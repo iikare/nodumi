@@ -584,11 +584,26 @@ This feature is accessible via \mi{Edit} $\rightarrow$ \mi{Enable Sheet Music}.
 \newpage
 \subsection{File Information}
 
-\rcgnc{0.62}{image/info.png}
+\rcbegin
+  \includegraphics[width=.49\textwidth]{image/info_file.png}\hfill
+  \includegraphics[width=.49\textwidth]{image/info_notes.png}
 
-Facts about the open file or live input: its size and length, the measures, meters, keys, and tempos it has, and the range,
-loudness, length, and density of its notes. The number of notes of each pitch and the size and range of the largest tracks are
-shown as charts. Tracks have the colors of their notes, as set by \mi{Color By}.
+  \vspace{.02\textwidth}
+  \includegraphics[width=.49\textwidth]{image/info_pitches.png}\hfill
+  \includegraphics[width=.49\textwidth]{image/info_measures.png}
+\rcend
+\vspace{1em}
+
+Facts about the open file or live input are shown on five pages. To switch pages, click the boxes at the top, scroll over them,
+or press \mi{1}, \mi{2}, \mi{3}, \mi{4}, or \mi{5}. Long lists can be scrolled. Charts have the colors of the notes, as set by
+\mi{Color By}.
+
+\textit{File} has the path, format, size, date, and resolution of the file, the length, meters, keys, and tempos of the song, and
+any title, copyright, text, markers, cues, and lyrics. \textit{Notes} has the density, polyphony, length, and loudness of the notes, and
+the number of sustain pedal (CC64) presses. \textit{Pitches} has the range of the notes, and how often each key and pitch is
+played, without percussion. \textit{Tracks} has the name, instrument, size, range, and average velocity of each track; tracks
+divided by hand are named after the hands. \textit{Measures} has the density of notes over the song, and each change of time
+signature, key signature, and tempo.
 
 This feature is accessible via \mi{Info} $\rightarrow$ \mi{File Info}.
 
