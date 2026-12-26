@@ -33,6 +33,8 @@ class menuController {
   bool mouseOnMenu();
   // whether the pointer is on a menu title or item
   bool on_item() const;
+  // whether it is on a greyed out one
+  bool on_disabled() const;
 
   void updateMouse();
   void updateRenderStatus();

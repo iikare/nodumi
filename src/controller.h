@@ -233,6 +233,8 @@ class controller {
   bool bg_picked = false;
   colorRGB bgMenu = colorRGB(222, 222, 222);
   colorRGB bgMenuShade = colorRGB(155, 155, 155);
+  colorRGB bgMenuOff = colorRGB(186, 186, 186);
+  colorRGB bgMenuOffText = colorRGB(98, 98, 98);
   colorRGB bgMenuLine = colorRGB(22, 22, 22);
   colorRGB bgSheet = colorRGB(255, 252, 242);
   colorRGB bgSheetNote = colorRGB(0, 0, 0);

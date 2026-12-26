@@ -978,6 +978,16 @@ int main(int argc, char* argv[]) {
     if (paletteMenu.render) {
       paletteMenu.set_selected(ctr.find_palette());
     }
+
+    // items without an effect on what is shown can't be changed
+    viewMenu.set_enabled(VIEW_MENU_ORIENTATION, is_roll);
+    viewMenu.set_enabled(VIEW_MENU_PIANO, is_roll);
+    viewMenu.set_enabled(VIEW_MENU_MEASURE_LINE, is_roll);
+    viewMenu.set_enabled(VIEW_MENU_NOW_LINE, is_roll ? !has_piano : settings.display_mode == DISPLAY_ORBIT);
+    viewMenu.set_enabled(VIEW_MENU_TEMPO, !ctr.getLiveState());
+    viewMenu.set_enabled(VIEW_MENU_OVERVIEW, !ctr.getLiveState());
+    viewMenu.set_enabled(VIEW_MENU_BACKGROUND, ctr.image.exists());
+    paletteMenu.set_enabled(PALETTE_MENU_FROM_BACKGROUND, ctr.image.exists());
     ctr.menu.render();
     if (!ctr.video.is_recording()) {
       ctr.dialog.render(scene);
@@ -1296,7 +1306,7 @@ int main(int argc, char* argv[]) {
 
     // mouse button handling, where a menu item picked with a key counts as clicked
     const bool picked = ctr.menu.apply_pick();
-    if (picked || ctr.window.is_button_pressed(SDL_BUTTON_LEFT)) {
+    if (picked || (ctr.window.is_button_pressed(SDL_BUTTON_LEFT) && !ctr.menu.on_disabled())) {
       if (on_fullscreen && !picked) {
         action = ACTION::FULLSCREEN;
       }

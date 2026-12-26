@@ -82,7 +82,7 @@ bool menuController::process_keys() {
     // the first item of a main menu is its title
     item = target && target->type == TYPE_MAIN ? number : number - 1;
   }
-  if (!target || item >= target->getSize()) {
+  if (!target || item >= target->getSize() || !target->is_enabled(item)) {
     return false;
   }
   pick_menu = target;
@@ -127,8 +127,14 @@ bool menuController::mouseOnMenu() { return mouseMenu; }
 bool menuController::on_item() const {
   return std::any_of(menuSet.begin(), menuSet.end(), [](const menu* m) {
     // a closed menu only has its title in the menu bar
-    return m->render ? m->getActiveElement() > -1 : m->type == TYPE_MAIN && m->getActiveElement() == 0;
+    const int item = m->getActiveElement();
+    return m->render ? item > -1 && m->is_enabled(item) : m->type == TYPE_MAIN && item == 0;
   });
+}
+
+bool menuController::on_disabled() const {
+  return std::ranges::any_of(
+      menuSet, [](const menu* m) { return m->render && !m->is_enabled(m->getActiveElement()); });
 }
 
 void menuController::updateRenderStatus() {

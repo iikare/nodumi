@@ -32,6 +32,8 @@ class menuItem {
   void setWidth(int nWidth);
   void setHeight(int nHeight);
 
+  bool enabled = true;
+
  private:
   int x;
   int y;
@@ -78,6 +80,9 @@ class menu {
   void update(const vector<string>& itemNames);
   // marks the item in use, or none for -1
   void set_selected(int idx) { selected = idx; }
+  // greys out an item and closes the menu it opened, unless on
+  void set_enabled(int idx, bool on);
+  bool is_enabled(int idx) const;
 
   void addChildMenu(menu* child);
   void hideChildMenu();
@@ -136,6 +141,8 @@ class menu {
   colorRGB record_col;
 
   void setRingColor();
+  void draw_disabled() const;
+  const colorRGB& find_text_color(int idx) const;
   // the key that picks an item
   void draw_key(int idx, const colorRGB& col, unsigned char alpha) const;
 

@@ -250,6 +250,32 @@ void menu::update(const vector<string>& itemNames) {
 
 void menu::addChildMenu(menu* child) { childMenu.push_back(child); }
 
+void menu::set_enabled(int idx, bool on) {
+  if (idx < 0 || idx >= itemCount) {
+    return;
+  }
+  items[idx].enabled = on;
+  for (menu* child : childMenu) {
+    if (!on && child->parentIndex == idx) {
+      child->render = false;
+    }
+  }
+}
+
+bool menu::is_enabled(int idx) const { return idx < 0 || idx >= itemCount || items[idx].enabled; }
+
+void menu::draw_disabled() const {
+  for (int i = 0; i < itemCount; i++) {
+    if (!is_enabled(i)) {
+      drawRectangle(getItemX(i), getItemY(i), ITEM_WIDTH, ITEM_HEIGHT, ctr.bgMenuOff);
+    }
+  }
+}
+
+const colorRGB& menu::find_text_color(int idx) const {
+  return !is_enabled(idx) ? ctr.bgMenuOffText : idx == selected ? ctr.bgLight : ctr.bgDark;
+}
+
 void menu::hideChildMenu() {
   for (unsigned int i = 0; i < childMenu.size(); i++) {
     childMenu[i]->render = false;
@@ -408,7 +434,8 @@ void menu::draw() {
     if (render) {
       drawRectangle(x, y, mainSize, ITEM_HEIGHT, ctr.bgMenuShade);
       drawRectangle(x, getItemY(1), width, height - ITEM_HEIGHT, ctr.bgMenu);
-      if (getActiveElement() != -1) {
+      draw_disabled();
+      if (getActiveElement() != -1 && is_enabled(getActiveElement())) {
         if (getActiveElement() == 0) {
           drawRectangle(getItemX(getActiveElement()), getItemY(getActiveElement()), mainSize, ITEM_HEIGHT,
                         ctr.bgMenuShade);
@@ -434,8 +461,8 @@ void menu::draw() {
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 4, ctr.bgDark);
         }
         else {
-          drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, ctr.bgDark);
-          draw_key(i, ctr.bgDark, key_alpha);
+          drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, find_text_color(i));
+          draw_key(i, find_text_color(i), key_alpha);
         }
       }
     }
@@ -484,7 +511,8 @@ void menu::draw() {
   else {
     if (render) {
       drawRectangle(x, y, width, height, ctr.bgMenu);
-      if (getActiveElement() != -1) {
+      draw_disabled();
+      if (getActiveElement() != -1 && is_enabled(getActiveElement())) {
         drawRectangle(getItemX(getActiveElement()), getItemY(getActiveElement()), ITEM_WIDTH, ITEM_HEIGHT,
                       ctr.bgMenuShade);
       }
@@ -523,7 +551,7 @@ void menu::draw() {
           drawNoteLabel(getContent(i), getItemX(i) + 4, getItemY(i) + 5, 14, 74, ctr.bgDark);
         }
         else {
-          const colorRGB& col = i == selected ? ctr.bgLight : ctr.bgDark;
+          const colorRGB& col = find_text_color(i);
           drawTextEx(getContent(i), getItemX(i) + 4, getItemY(i) + 5, col);
           if (type == TYPE_SUB) {
             draw_key(i, col, i == selected ? 200 : key_alpha);
