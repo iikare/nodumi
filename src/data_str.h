@@ -125,7 +125,7 @@
                         {"PREF_ORBIT_SIDES",                    "Show Nearby Measures"}, \
                         {"PREF_ORBIT_TURN",                     "Group Short Measures"}, \
                         {"PREF_TONNETZ_PATH",                   "Show Chord Path"}, \
-                        {"PREF_MODE_EMPTY",                     "No options for this mode"}, \
+                        {"PREF_MODE_EMPTY",                     "No options"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
                         {"FILE_TYPE",                           "Format"}, \
                         {"FILE_NOTE_COUNT",                     "Note Count"}, \
