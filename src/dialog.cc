@@ -1,6 +1,7 @@
 #include "dialog.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 
 #include "aghdef.h"
@@ -12,7 +13,9 @@
 #include "misc.h"
 #include "wrap.h"
 
+using std::array;
 using std::fill;
+using std::pair;
 using std::string;
 
 namespace {
@@ -122,7 +125,8 @@ rect dialogController::get_mode_box(int mode) const {
 }
 
 int dialogController::find_hovered_mode() const {
-  for (int mode = 0; c_pref_t == PREF::P4 && mode < DISPLAY_NONE; mode++) {
+  const bool is_shown = get_status(DIALOG::PREFERENCES) && c_pref_t == PREF::P4;
+  for (int mode = 0; is_shown && mode < DISPLAY_NONE; mode++) {
     if (pointInBox(getMousePosition(), get_mode_box(mode))) {
       return mode;
     }
@@ -135,8 +139,7 @@ void dialogController::render(const note_scene& scene) {
     renderPreference();
   }
   if (get_status(DIALOG::FILE)) {
-    ctr.info.render(scene, {(ctr.getWidth() - ctr.fileWidth) / 2, (ctr.getHeight() - ctr.fileHeight) / 2,
-                            ctr.fileWidth, ctr.fileHeight});
+    render_file(scene);
   }
   if (get_status(DIALOG::INFO)) {
     renderInfo();
@@ -154,46 +157,66 @@ int dialogController::getItemY(int pos) const {
   return prefTopMargin / 2.0 + prefItemYSpacing * pos + 6 + itemFontSize / 2.0 - itemRectSize / 2.0 + 40;
 }
 
-rect dialogController::get_tab_box(int tab) const {
-  constexpr int spacing = 3;
-  const int left = (ctr.getWidth() - ctr.prefWidth) / 2.0f + 12 +
-                   measureTextEx(ctr.text.getString("PREF_LABEL"), prefLabelSize).x + 8;
-  const int top = (ctr.getHeight() - ctr.prefHeight) / 2.0f + 9;
-  return {left + tab * (itemRectSize + spacing), top, itemRectSize, itemRectSize};
+rect dialogController::get_area(DIALOG d) const {
+  const auto [width, height] = d == DIALOG::PREFERENCES ? pair(ctr.prefWidth, ctr.prefHeight)
+                               : d == DIALOG::FILE      ? pair(ctr.fileWidth, ctr.fileHeight)
+                                                        : pair(ctr.infoWidth, ctr.infoHeight);
+  return {(ctr.getWidth() - width) / 2, (ctr.getHeight() - height) / 2, width, height};
 }
 
-PREF dialogController::find_hovered_tab() const {
-  for (int tab = 0; tab < static_cast<int>(PREF::NONE); tab++) {
+int dialogController::get_page() const {
+  return get_status(DIALOG::FILE) ? static_cast<int>(file_page) : static_cast<int>(c_pref_t);
+}
+
+int dialogController::get_page_count() const {
+  return get_status(DIALOG::FILE) ? static_cast<int>(FILE_PAGE::NONE) : static_cast<int>(PREF::NONE);
+}
+
+string dialogController::get_title() const {
+  return ctr.text.getString(get_status(DIALOG::FILE) ? "FILE_INFO_LABEL" : "PREF_LABEL");
+}
+
+rect dialogController::get_tab_box(int tab) const {
+  constexpr int spacing = 3;
+  const rect area = get_area(get_status(DIALOG::FILE) ? DIALOG::FILE : DIALOG::PREFERENCES);
+  const int left = area.x + 12 + measureTextEx(get_title(), prefLabelSize).x + 8;
+  return {left + tab * (itemRectSize + spacing), area.y + 9, itemRectSize, itemRectSize};
+}
+
+int dialogController::find_hovered_tab() const {
+  for (int tab = 0; has_pages() && tab < get_page_count(); tab++) {
     if (pointInBox(getMousePosition(), get_tab_box(tab))) {
-      return static_cast<PREF>(tab);
+      return tab;
     }
   }
-  return PREF::NONE;
+  return -1;
 }
 
 bool dialogController::on_control() const {
-  if (!get_status(DIALOG::PREFERENCES)) {
-    return false;
+  if (find_hovered_tab() >= 0 || find_hovered_mode() != DISPLAY_NONE) {
+    return true;
   }
-  const auto& opts = get_options();
-  return find_hovered_tab() != PREF::NONE || find_hovered_mode() != DISPLAY_NONE ||
-         std::any_of(opts.begin(), opts.end(), [](const auto& opt) { return opt.is_hovered(); });
+  return get_status(DIALOG::PREFERENCES) &&
+         std::ranges::any_of(get_options(), [](const auto& opt) { return opt.is_hovered(); });
 }
 
 void dialogController::process() {
-  const PREF tab = find_hovered_tab();
-  if (tab != PREF::NONE) {
-    c_pref_t = tab;
-  }
+  show_page(find_hovered_tab() + 1);
   show_mode(find_hovered_mode());
 
-  for (auto& d_opt : get_options()) {
-    d_opt.process();
+  if (get_status(DIALOG::PREFERENCES)) {
+    for (auto& d_opt : get_options()) {
+      d_opt.process();
+    }
   }
 }
 
 void dialogController::show_page(int page) {
-  if (page < 1 || page > static_cast<int>(PREF::NONE)) {
+  if (page < 1 || page > get_page_count()) {
+    return;
+  }
+  if (get_status(DIALOG::FILE)) {
+    file_page = static_cast<FILE_PAGE>(page - 1);
     return;
   }
   // a slider on the old page may still be held
@@ -213,12 +236,12 @@ void dialogController::scroll(float wheel) {
   const auto is_on_row = [](const rect& first, const rect& last) {
     return pointInBox(getMousePosition(), {first.x, first.y, last.x + last.width - first.x, first.height});
   };
-  constexpr int pages = static_cast<int>(PREF::NONE);
-  const bool is_shown = get_status(DIALOG::PREFERENCES);
-  const bool on_pages = is_shown && is_on_row(get_tab_box(0), get_tab_box(pages - 1));
-  const bool on_modes =
-      is_shown && c_pref_t == PREF::P4 && is_on_row(get_mode_box(0), get_mode_box(DISPLAY_NONE - 1));
-  if (!on_pages && !on_modes) {
+  const int pages = get_page_count();
+  const bool on_pages = has_pages() && is_on_row(get_tab_box(0), get_tab_box(pages - 1));
+  const bool on_modes = get_status(DIALOG::PREFERENCES) && c_pref_t == PREF::P4 &&
+                        is_on_row(get_mode_box(0), get_mode_box(DISPLAY_NONE - 1));
+  const bool on_list = !on_pages && get_status(DIALOG::FILE) && hover();
+  if (!on_pages && !on_modes && !on_list) {
     wheel_rest = 0;
     return;
   }
@@ -229,7 +252,11 @@ void dialogController::scroll(float wheel) {
   }
   wheel_rest -= notches;
   if (on_pages) {
-    show_page(std::clamp(static_cast<int>(c_pref_t) - notches, 0, pages - 1) + 1);
+    show_page(std::clamp(get_page() - notches, 0, pages - 1) + 1);
+  }
+  else if (on_list) {
+    constexpr int rows_per_notch = 3;
+    ctr.info.scroll(file_page, -notches * rows_per_notch);
   }
   else {
     show_mode(std::clamp(shown_mode - notches, 0, DISPLAY_NONE - 1));
@@ -264,19 +291,14 @@ void dialogController::render_modes() const {
   }
 }
 
-void dialogController::renderPreference() {
-  const int prefSideMargin = ctr.getWidth() - ctr.prefWidth;
-  const int prefTopMargin = ctr.getHeight() - ctr.prefHeight;
-  drawRectangle(prefSideMargin / 2.0f, prefTopMargin / 2.0f, ctr.prefWidth, ctr.prefHeight, ctr.bgMenu);
+int dialogController::render_tabs(const string& label) const {
+  const rect area = get_area(get_status(DIALOG::FILE) ? DIALOG::FILE : DIALOG::PREFERENCES);
+  drawRectangle(area.x, area.y, area.width, area.height, ctr.bgMenu);
+  drawTextEx(get_title(), area.x + 12, area.y + 12, ctr.bgDark, 255, prefLabelSize);
 
-  drawTextEx(ctr.text.getString("PREF_LABEL"), prefSideMargin / 2.0f + 12, prefTopMargin / 2.0f + 12,
-             ctr.bgDark, 255, prefLabelSize);
-
-  string menu_label = ctr.text.getString(dia_menu_label.find(c_pref_t)->second);
-
-  for (int tab = 0; tab < static_cast<int>(PREF::NONE); tab++) {
+  for (int tab = 0; tab < get_page_count(); tab++) {
     const rect box = get_tab_box(tab);
-    const bool active = static_cast<PREF>(tab) == c_pref_t;
+    const bool active = tab == get_page();
     const colorRGB& col = active ? ctr.bgOpt2 : ctr.bgDark;
     drawRectangleLines(box.x, box.y, box.width, box.height, 3, col);
     if (active) {
@@ -284,8 +306,23 @@ void dialogController::renderPreference() {
       drawRectangle(box.x + margin, box.y + margin, itemRectInnerSize, itemRectInnerSize, col);
     }
   }
-  const rect after = get_tab_box(static_cast<int>(PREF::NONE));
-  drawTextEx(menu_label, after.x, after.y + 6, ctr.bgDark);
+  const rect after = get_tab_box(get_page_count());
+  drawTextEx(label, after.x, after.y + 6, ctr.bgDark);
+  return after.x + measureTextEx(label).x;
+}
+
+void dialogController::render_file(const note_scene& scene) {
+  const int left = render_tabs(ctr.text.getString("FILE_P" + to_string(get_page() + 1)));
+  const rect area = get_area(DIALOG::FILE);
+  const int right = area.x + area.width - 12;
+  constexpr int name_margin = 20;
+  const string name = fit_text(ctr.getFilePath(), right - left - name_margin, itemFontSize);
+  drawTextEx(name, right - measureTextEx(name, itemFontSize).x, area.y + 16, ctr.bgOpt2, 255, itemFontSize);
+  ctr.info.render(scene, area, file_page);
+}
+
+void dialogController::renderPreference() {
+  render_tabs(ctr.text.getString(dia_menu_label.find(c_pref_t)->second));
 
   if (c_pref_t == PREF::P4) {
     render_modes();
@@ -412,21 +449,9 @@ void dialogController::render_drop() {
 }
 
 bool dialogController::hover() {
-  const auto hoverDialog = [&](bool diaDisplay, int x, int y, int w, int h) {
-    if (diaDisplay) {
-      const rect boundingBox = {x, y, w, h};
-      if (pointInBox(getMousePosition(), boundingBox)) {
-        return true;
-      }
-    }
-    return false;
-  };
-  return hoverDialog(get_status(DIALOG::PREFERENCES), ctr.getWidth() / 2 - ctr.prefWidth / 2,
-                     ctr.getHeight() / 2 - ctr.prefHeight / 2, ctr.prefWidth, ctr.prefHeight) ||
-         hoverDialog(get_status(DIALOG::FILE), ctr.getWidth() / 2 - ctr.fileWidth / 2,
-                     ctr.getHeight() / 2 - ctr.fileHeight / 2, ctr.fileWidth, ctr.fileHeight) ||
-         hoverDialog(get_status(DIALOG::INFO), ctr.getWidth() / 2 - ctr.infoWidth / 2,
-                     ctr.getHeight() / 2 - ctr.infoHeight / 2, ctr.infoWidth, ctr.infoHeight);
+  return std::ranges::any_of(array{DIALOG::PREFERENCES, DIALOG::FILE, DIALOG::INFO}, [&](DIALOG d) {
+    return get_status(d) && pointInBox(getMousePosition(), get_area(d));
+  });
 }
 
 bool dialogController::is_shown() const {

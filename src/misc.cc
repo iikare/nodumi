@@ -133,6 +133,20 @@ string toMinutes(double seconds) {
   return result;
 }
 
+string fit_text(string text, int width, int size) {
+  if (measureTextEx(text, size).x <= width) {
+    return text;
+  }
+  while (!text.empty() && measureTextEx(text + "…", size).x > width) {
+    // a character can take several bytes
+    while (text.size() > 1 && (text.back() & 0xC0) == 0x80) {
+      text.pop_back();
+    }
+    text.pop_back();
+  }
+  return text + "…";
+}
+
 string colorToHex(const colorRGB& col) {
   stringstream result;
   result << "#";

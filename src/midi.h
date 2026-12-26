@@ -11,6 +11,7 @@
 #include "../dpd/midifile/MidiFile.h"
 #include "beat.h"
 #include "color.h"
+#include "file_text.h"
 #include "line.h"
 #include "log.h"
 #include "measure.h"
@@ -107,6 +108,7 @@ class midi {
   deque<measureController> measureMap;
 
   vector<pair<int, double>> trackHeightMap;
+  file_text text;
 
   // min, max
   pair<int, int> velocityBounds;

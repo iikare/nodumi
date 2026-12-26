@@ -52,6 +52,8 @@ string getNoteInfo(int noteTrack, int notePos, bool isFlat);
 string getSongPercent(double pos);
 string getSongTime(double pos);
 string toMinutes(double seconds);
+// cuts the end off a line that is too long
+string fit_text(string text, int width, int size);
 
 vector<string>& formatPortName(vector<string>& ports);
 
@@ -63,7 +65,6 @@ string read_file(const string& path);
 // the old file is kept unless all of the new one can be written
 bool replace_file(const string& path, const string& bytes);
 string getDirectory(const string& path);
-
 
 colorRGB maximizeDeltaE(const colorRGB& ref);
 // from 0 to 1

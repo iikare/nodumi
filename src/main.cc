@@ -1127,6 +1127,7 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::FILE_INFO:
         ctr.dialog.clear_invert_status(DIALOG::FILE);
+        ctr.buffer.clear();
         break;
       case ACTION::LIVEPLAY:
         if (midiMenu.isContentLabel("MIDI_MENU_ENABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
@@ -1848,7 +1849,7 @@ int main(int argc, char* argv[]) {
         }
       }
 
-      if (!picked && ctr.dialog.get_status(DIALOG::PREFERENCES)) {
+      if (!picked && ctr.dialog.has_pages()) {
         ctr.dialog.process();
       }
     }

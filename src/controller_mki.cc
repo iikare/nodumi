@@ -500,6 +500,7 @@ bool controller::save(const string& path, const view_settings& settings) {
   }
   fType = FILE_MKI;
   fPath = path;
+  info.reset();
   logW(LL_INFO, "save MKI:", path);
   return true;
 }

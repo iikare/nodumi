@@ -127,22 +127,60 @@
                         {"PREF_TONNETZ_PATH",                   "Show Chord Path"}, \
                         {"PREF_MODE_EMPTY",                     "No options"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
+                        {"FILE_P1",                             "File"}, \
+                        {"FILE_P2",                             "Notes"}, \
+                        {"FILE_P3",                             "Pitches"}, \
+                        {"FILE_P4",                             "Tracks"}, \
+                        {"FILE_P5",                             "Measures"}, \
+                        {"FILE_NONE",                           "No file"}, \
+                        {"FILE_NO_NOTES",                       "No notes"}, \
+                        {"FILE_PATH",                           "Path"}, \
                         {"FILE_TYPE",                           "Format"}, \
-                        {"FILE_NOTE_COUNT",                     "Note Count"}, \
+                        {"FILE_LIVE",                           "Live Input"}, \
+                        {"FILE_SIZE",                           "Size"}, \
+                        {"FILE_MODIFIED",                       "Modified"}, \
+                        {"FILE_RESOLUTION",                     "Resolution"}, \
+                        {"FILE_LENGTH",                         "Length"}, \
                         {"FILE_MEASURE_COUNT",                  "Measure Count"}, \
                         {"FILE_TRACK_COUNT",                    "Track Count"}, \
-                        {"FILE_SIZE",                           "Size"}, \
-                        {"FILE_LENGTH",                         "Length"}, \
+                        {"FILE_NOTE_COUNT",                     "Note Count"}, \
                         {"FILE_TIME_SIGNATURE",                 "Time Signature"}, \
                         {"FILE_KEY_SIGNATURE",                  "Key Signature"}, \
                         {"FILE_TEMPO",                          "Tempo"}, \
-                        {"FILE_PITCH_RANGE",                    "Pitch Range"}, \
-                        {"FILE_VELOCITY",                       "Velocity"}, \
-                        {"FILE_NOTE_LENGTH",                    "Note Length"}, \
+                        {"FILE_TEXT_1",                         "Text"}, \
+                        {"FILE_TEXT_2",                         "Copyright"}, \
+                        {"FILE_TEXT_3",                         "Title"}, \
+                        {"FILE_TEXT_5",                         "Lyrics"}, \
+                        {"FILE_TEXT_6",                         "Marker"}, \
+                        {"FILE_TEXT_7",                         "Cue"}, \
+                        {"FILE_PERCUSSION",                     "Percussion Notes"}, \
                         {"FILE_DENSITY",                        "Notes per Second"}, \
-                        {"FILE_POLYPHONY",                      "Polyphony"}, \
-                        {"FILE_RESOLUTION",                     "Resolution"}, \
+                        {"FILE_MOST_DENSITY",                   "Most in a Second"}, \
+                        {"FILE_POLYPHONY",                      "Average Polyphony"}, \
+                        {"FILE_MOST_POLYPHONY",                 "Highest Polyphony"}, \
+                        {"FILE_NOTE_LENGTH",                    "Average Length"}, \
+                        {"FILE_SHORTEST",                       "Shortest Length"}, \
+                        {"FILE_LONGEST",                        "Longest Length"}, \
+                        {"FILE_VELOCITY_RANGE",                 "Velocity Range"}, \
+                        {"FILE_MEAN_VELOCITY",                  "Average Velocity"}, \
+                        {"FILE_PEDAL",                          "Pedal Presses"}, \
+                        {"FILE_VELOCITIES",                     "Velocities"}, \
+                        {"FILE_LENGTHS",                        "Lengths (s)"}, \
+                        {"FILE_PITCH_RANGE",                    "Pitch Range"}, \
+                        {"FILE_MEAN_PITCH",                     "Average Pitch"}, \
+                        {"FILE_KEYS_USED",                      "Keys Used"}, \
+                        {"FILE_MOST_PLAYED",                    "Most Played Key"}, \
+                        {"FILE_KEYS",                           "Keys"}, \
                         {"FILE_PITCHES",                        "Pitches"}, \
+                        {"FILE_TRACK",                          "Track"}, \
+                        {"FILE_RIGHT_HAND",                     "Right Hand"}, \
+                        {"FILE_LEFT_HAND",                      "Left Hand"}, \
+                        {"FILE_NAME",                           "Name"}, \
+                        {"FILE_INSTRUMENT",                     "Instrument"}, \
+                        {"FILE_NOTES",                          "Notes"}, \
+                        {"FILE_VELOCITY",                       "Velocity"}, \
+                        {"FILE_MEASURE",                        "Measure"}, \
+                        {"FILE_TIME",                           "Time"}, \
                         {"",                                    ""}, \
                       }
 // clang-format on

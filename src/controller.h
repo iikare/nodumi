@@ -145,7 +145,7 @@ class controller {
   string getFilePath() const;
   string getFileFullPath() const;
   // bytes of midi data in the file
-  size_t get_midi_size() const { return midiData.size(); }
+  const string& get_midi() const { return midiData; }
   double getPauseTime() const { return pauseTime; }
 
   midi& getStream();

@@ -269,6 +269,8 @@ enum class langType {
 
 enum class PREF { P1, P2, P3, P4, NONE };
 
+enum class FILE_PAGE { FILE, NOTES, PITCHES, TRACKS, MEASURES, NONE };
+
 enum class DIALOG { PREFERENCES = 0, FILE = 1, INFO = 2, NONE = -1 };
 
 enum panelType {

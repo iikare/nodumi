@@ -32,7 +32,7 @@ ACTION bufferController::process() {
   }
   while (const int key = ctr.window.next_char()) {
     const bool digit = key >= '0' && key <= '9';
-    if (digit && ctr.dialog.get_status(DIALOG::PREFERENCES) && !takes_digits()) {
+    if (digit && ctr.dialog.has_pages() && !takes_digits()) {
       ctr.dialog.show_page(key - '0');
       continue;
     }

@@ -320,6 +320,7 @@ void midi::clear() {
   number_checked = 0;
   timeSignatureMap.clear();
   keySignatureMap.clear();
+  text = {};
 
   tickSet.clear();
 
@@ -657,6 +658,11 @@ void midi::load(MidiFile& midifile) {
 
   // tracks without notes, such as tempo tracks, are not parts
   trackCount = trackInfo.size();
+  vector<int> part_tracks;
+  for (const auto& [start, track] : trackInfo) {
+    part_tracks.push_back(track);
+  }
+  text = read_file_text(midifile, part_tracks);
   single_track = trackCount == 1;
   tracks.resize(trackCount);
 

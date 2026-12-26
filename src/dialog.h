@@ -25,7 +25,9 @@ class dialogController {
   void end_process();
   // on a row of boxes for pages or display modes, scrolling down goes to the next box
   void scroll(float wheel);
-  // shows a page of the preferences, counted from 1
+  // whether the dialog shown has pages
+  bool has_pages() const { return get_status(DIALOG::PREFERENCES) || get_status(DIALOG::FILE); }
+  // shows a page of the open dialog, counted from 1
   void show_page(int page);
   // picks the display mode whose options PREF::P4 shows
   void show_mode(int mode);
@@ -45,7 +47,8 @@ class dialogController {
   PREF c_pref_t = PREF::P1;
 
  private:
-  PREF find_hovered_tab() const;
+  // -1 if there is none
+  int find_hovered_tab() const;
   // DISPLAY_NONE if there is none
   int find_hovered_mode() const;
   // of the page and mode shown
@@ -53,7 +56,14 @@ class dialogController {
   const vector<dialogOption>& get_options() const;
   // on PREF::P4, the first row has a box for each mode
   int get_first_row() const { return c_pref_t == PREF::P4 ? 1 : 0; }
+  rect get_area(DIALOG d) const;
+  // the pages of the open dialog
+  int get_page() const;
+  int get_page_count() const;
+  string get_title() const;
   rect get_tab_box(int tab) const;
+  // title, box for each page, and name of the page shown; returns where the name ends
+  int render_tabs(const string& label) const;
   rect get_mode_box(int mode) const;
   void render_modes() const;
 
@@ -61,6 +71,7 @@ class dialogController {
   // by display mode
   vector<vector<dialogOption>> mode_opts;
   int shown_mode = 0;
+  FILE_PAGE file_page = FILE_PAGE::FILE;
   // part of a notch scrolled so far, as touchpads do
   float wheel_rest = 0;
   unordered_map<PREF, string> dia_menu_label = {
@@ -73,6 +84,7 @@ class dialogController {
   vector<bool> dialog_status = {};
 
   void renderPreference();
+  void render_file(const note_scene& scene);
   void renderInfo();
 
   int getItemX(int pos) const;
