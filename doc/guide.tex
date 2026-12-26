@@ -235,6 +235,7 @@ There are no other command line parameters. After executing the above command, t
 
 If not starting the application from the command line, the graphical interface will open automatically without any files loaded.
 Files can be opened through the \mi{File} menu, or dropped onto the window (up to one MIDI/MKI file and one image at a time).
+Menu items that have no effect in the display mode in use are greyed out.
 
 \subsection{Warnings and Errors}
 
@@ -307,7 +308,7 @@ On a touchpad, pinching zooms similar to the scroll wheel.
 
 Image zoom only applies while a background image is loaded and shown.
 The display modes are numbered in the order of the \mi{View} $\rightarrow$ \mi{Display Mode:} menu
-(Bar, Ball, FFT, Strings, Line, Loop, Pulse, Orbit, Tonnetz, Voronoi).
+(Bar, Ball, FFT, Line, Loop, Pulse, Strings, Orbit, Tonnetz, Voronoi).
 Menus are numbered from the left, and menu items show the key that selects them; \mi{Alt} can stay held.
 While a menu is open, \mi{vim}-like shortcuts are off.
 
@@ -384,7 +385,8 @@ input in the key range
 
 Each mode is marked with its corresponding type. Line-based modes
 join the notes of each track into voices: the notes of a chord move to the nearest notes of the next one, held notes stay
-apart from moving ones, and rolled chords move as one. When chords have different sizes, lines split and meet.
+apart from moving ones, and rolled chords move as one. When chords have different sizes, lines split and meet. Detached
+notes are joined as well, and lines end at rests.
 
 All display modes are accessible via 
 \mi{View} $\rightarrow$ \mi{Display Mode:} $\rightarrow$ \mi{[mode]}, and are described below in that menu's order.
@@ -428,6 +430,33 @@ In practice, not all of the spectrum is used equally (note that C8, the highest 
 This is a \textsc{Bar-based} display mode.
 
 \newpage
+\subsubsection{Line}
+
+\rcgnc{0.86}{image/line.png}
+
+This mode draws a continuous bezier curve between notes. For line segments shorter than a given threshold,
+a single straight line segment is drawn to optimize performance.
+This is a \textsc{Line-based} display mode.
+
+\subsubsection{Loop}
+
+\rcgnc{0.8}{image/loop.png}
+
+Notes on the same track are joined by straight lines, which are drawn in as the music reaches them. Each note is marked
+by a dot sized by its duration. As the \textit{now}-line moves from one note to the next, the line between them grows and a
+ring closes around the next note's dot, and the ring stays once that note has been reached.
+This is a \textsc{Line-based} display mode.
+
+\newpage
+\subsubsection{Pulse}
+
+\rcgnc{0.86}{image/pulse.png}
+
+A portion of the straight line between points is drawn instead. The length of this
+line segment is dependent on the relative position and duration of the note in respect to the \textit{now}-line.
+Additionally, a pulse appears at a note-on event and fades out over time.
+This is a \textsc{Line-based} display mode.
+
 \subsubsection{Strings}
 
 \rcgnc{0.78}{image/strings.png}
@@ -438,33 +467,6 @@ pedal (CC64) are released. Upcoming notes are shown as dots with a line as long 
 
 Strings an octave, a twelfth, and two octaves above a struck string swing along faintly.
 This is a \textsc{Bar-based} display mode.
-
-\subsubsection{Line}
-
-\rcgnc{0.86}{image/line.png}
-
-This mode draws a continuous bezier curve between notes. For line segments shorter than a given threshold,
-a single straight line segment is drawn to optimize performance.
-This is a \textsc{Line-based} display mode.
-
-\newpage
-\subsubsection{Loop}
-
-\rcgnc{0.8}{image/loop.png}
-
-Notes on the same track are joined by straight lines, which are drawn in as the music reaches them. Each note is marked
-by a dot sized by its duration. As the \textit{now}-line moves from one note to the next, the line between them grows and a
-ring closes around the next note's dot, and the ring stays once that note has been reached.
-This is a \textsc{Line-based} display mode.
-
-\subsubsection{Pulse}
-
-\rcgnc{0.86}{image/pulse.png}
-
-A portion of the straight line between points is drawn instead. The length of this
-line segment is dependent on the relative position and duration of the note in respect to the \textit{now}-line.
-Additionally, a pulse appears at a note-on event and fades out over time.
-This is a \textsc{Line-based} display mode.
 
 \newpage
 \subsubsection{Orbit}
@@ -477,8 +479,8 @@ turns, so patterns that repeat every measure stay in place. Spokes mark the beat
 The number in the center is the current measure.
 
 Smaller circles on either side show the measures before and after it, and fade to the next ones at each barline. Their
-number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Spokes and rings are hidden along with
-measure lines, the hand along with the \textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
+number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. The hand is hidden along with the
+\textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
 \subsubsection{Tonnetz}
@@ -493,7 +495,8 @@ after the key signature.
 
 Colors are made from the colors of the parts, with notes a fifth apart in similar colors. When notes are
 \textcolor{lcol}{\hyperref[subsec:tonic]{colored by tonic}} or velocity, those colors are used instead. Notes light up from
-their note-off to their note-on color. Zoom has no effect.
+their note-off to their note-on color. The current measure number is in the top right corner, in a ring that fills over the
+measure, with a dot for each beat. It is hidden along with measure numbers. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
 \newpage
