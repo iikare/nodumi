@@ -44,8 +44,14 @@ class tonnetz_mode {
   // finds the chords that start until now, or all of a file
   void find_chords(const note_scene& scene);
   void add_span(const note_scene& scene, double left, double right);
-  // number and progress of the measure, in a corner
-  static void draw_measure(const note_scene& scene, const rect& area);
+  struct measure_ring {
+    vec2 center;
+    float radius;
+  };
+  // above the middle, where the newest chord goes
+  static measure_ring find_ring(const rect& area);
+  // number and progress of the measure
+  static void draw_measure(const note_scene& scene, const measure_ring& ring);
   // moves towards the newest chord, faster with a higher rate
   vec2 follow(int newest, double offset, double rate) const;
 

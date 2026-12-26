@@ -271,11 +271,17 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
   const auto to_window = [&](const vec2& at) {
     return vec2{center.x + (at.x - camera.x) * scale, center.y + (at.y - camera.y) * scale};
   };
+  const measure_ring ring = find_ring(area);
+  // the grid and the path make room for the measure
+  const auto find_room = [&](const vec2& at) {
+    const double distance = std::hypot(at.x - ring.center.x, at.y - ring.center.y);
+    return show_measure ? static_cast<float>(smooth_step((distance - ring.radius) / (0.6 * scale))) : 1;
+  };
   // the middle of the view stands out
   const double half_size = std::hypot(area.width, area.height) / 2;
   const auto find_focus = [&](const vec2& at) {
     const double distance = std::hypot(at.x - center.x, at.y - center.y) / half_size;
-    return static_cast<float>(1 - 0.9 * smooth_step((distance - 0.1) / 0.6));
+    return static_cast<float>(1 - 0.9 * smooth_step((distance - 0.1) / 0.6)) * find_room(at);
   };
 
   const int rows = std::ceil(area.height / 2.0 / (scale * row_height)) + 1;
@@ -294,7 +300,7 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
     const array<place, 3> places = find_corners(c);
     for (int i = 0; i < 3; i++) {
       const vec2 at = to_window(find_position(places[i]));
-      corners[i] = {at, colors[find_pitch(places[i])], alpha * (by_level ? find_focus(at) : 1)};
+      corners[i] = {at, colors[find_pitch(places[i])], alpha * (by_level ? find_focus(at) : find_room(at))};
     }
     draw_gradient_triangle(corners[0], corners[1], corners[2]);
   };
@@ -350,8 +356,9 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
       // the last line is drawn by the dot at its head
       const vec2 to = i + 1 < newest ? to_window(find_middle(chords[i + 1])) : head;
       if (i < newest) {
-        draw_line_smooth(from.x, from.y, to.x, to.y, 2.5, ctr.bgColor2, alpha);
-        drawRing(from, 0, 4, ctr.bgColor2, alpha);
+        draw_line_smooth(from.x, from.y, to.x, to.y, 2.5, ctr.bgColor2,
+                         alpha * std::min(find_room(from), find_room(to)));
+        drawRing(from, 0, 4, ctr.bgColor2, alpha * find_room(from));
       }
     }
     drawRing(head, 0, 7, ctr.bgColor2);
@@ -392,7 +399,7 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
     const colorRGB node = colorLERP(ctr.bgColor, col, (40 + 215 * lit) / 255 * focus);
     const colorRGB label = get_brightness(node) > 0.55 ? ctr.bgDark : ctr.bgLight;
     draw_key_name(find_name(pitch, accidentals), where, idle_radius * 0.95, label,
-                  (150 + 105 * lit) * (0.35 + 0.65 * focus));
+                  (150 + 105 * lit) * (0.35 + 0.65 * focus) * find_room(where));
 
     const double distance = std::hypot(where.x - center.x, where.y - center.y);
     if (distance < source_distance[pitch]) {
@@ -409,24 +416,27 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
     }
   }
   if (show_measure) {
-    draw_measure(scene, area);
+    draw_measure(scene, ring);
   }
   return hovered;
 }
 
-void tonnetz_mode::draw_measure(const note_scene& scene, const rect& area) {
+tonnetz_mode::measure_ring tonnetz_mode::find_ring(const rect& area) {
+  constexpr float margin = 14;
+  const float radius = std::clamp(area.height / 13.0f, 22.0f, 38.0f);
+  return {{area.x + area.width / 2.0f, area.y + radius + margin}, radius};
+}
+
+void tonnetz_mode::draw_measure(const note_scene& scene, const measure_ring& ring) {
   const turn_map turns;
   if (turns.get_count() == 0) {
     return;
   }
   const double turn = turns.find_turn(scene.offset);
   const int measure = turn;
-  const float radius = std::clamp(area.height / 13.0f, 22.0f, 38.0f);
-  const float margin = 18;
-  const vec2 center = {area.x + area.width - radius - margin, area.y + radius + margin};
+  const auto& [center, radius] = ring;
 
-  // the grid stays out of the way of the number
-  drawRing(center, 0, radius + 6, ctr.bgColor, 200);
+  drawRing(center, 0, radius + 6, ctr.bgColor, 215);
   constexpr float thick = 3;
   draw_gradient_arc(center, radius, thick, 0, 1, ctr.bgMeasure, 90, ctr.bgMeasure, 90);
   draw_gradient_arc(center, radius, thick, 0, turn - measure, ctr.bgColor2, 230, ctr.bgColor2, 230);
