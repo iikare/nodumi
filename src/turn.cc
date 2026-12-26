@@ -17,7 +17,9 @@ double turn_map::find_turn(double time) const {
   const int measure = std::max(1, ctr.getStream().findMeasure(time)) - 1;
   const double start = get_start(measure);
   const double length = get_start(measure + 1) - start;
-  return measure + (length > 0 ? std::clamp((time - start) / length, 0.0, 1.0) : 0);
+  // the last measure doesn't reach the next one
+  constexpr double most = 1 - 1e-9;
+  return measure + (length > 0 ? std::clamp((time - start) / length, 0.0, most) : 0);
 }
 
 int turn_map::count_beats(int measure) const {
