@@ -473,14 +473,15 @@ This is a \textsc{Bar-based} display mode.
 
 \rcgnc{0.62}{image/orbit.png}
 
-Each measure is one clockwise turn of a circle, starting from the top. Where measures are shorter than about two seconds,
-a turn has 2, 4, or 8 of them. Low keys are near the center, and high keys near the edge. Notes are arcs drawn by a hand
+Each measure is one clockwise turn of a circle, starting from the top. Where measures are short, a
+turn has 2, 4, 8, or 16 of them. The least length of a turn can be set in the
+\textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Low keys are near the center, and high keys near the edge. Notes are arcs drawn by a hand
 at the current time, which are thicker while they sound. They fade over the next three turns, so repeating patterns stay
 in place. Spokes mark the beats, and rings mark the octaves. The number in the center is the current measure. Numbers
 around the circle are beats, or measures when a turn has several.
 
 Smaller circles on either side show the turns before and after it, and fade to the next ones after each turn. Their
-number can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. The hand is hidden along with the
+number can be set as well. The hand is hidden along with the
 \textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
@@ -994,7 +995,10 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x29[2:2]}                  & Background Color Picked (since version \mi{1f}) \\
   \mi{0x29[1:0]}                  & \mi{[reserved]} \\
   \mi{0x2A-0x2C}                  & Sheet Music Note Color (since version \mi{1f}) \\
-  \mi{0x2D-0x2F}                  & \mi{[reserved]} \\
+  \mi{0x2D[7:7]}                  & Group Short Measures (since version \mi{1f}) \\
+  \mi{0x2D[6:5]}                  & \mi{[reserved]} \\
+  \mi{0x2D[4:0]}                  & Least Turn Length (in half seconds, zero in older files) \\
+  \mi{0x2E-0x2F}                  & \mi{[reserved]} \\
   \hline
 \end{tabular}
 \rcend
@@ -1159,7 +1163,8 @@ The \textit{Modes} page has a smaller box for each display mode, in menu order. 
   \textbf{Display Mode}   & \textbf{Option}             & \textbf{Effect} \\
   \hline
   Strings                 & Enable Sympathetic Strings  & Swings strings related to the ones struck \\
-  Orbit                   & Show Nearby Measures        & Shows 1 to 4 measures on each side (default: 3) \\
+  Orbit                   & Show Nearby Measures        & Shows 1 to 4 turns on each side (default: 3) \\
+                          & Group Short Measures        & Turns last at least 1 to 9 seconds (default: 3) \\
   Tonnetz                 & Show Chord Path             & Shows the path through the last few chords \\
   \hline
 \end{tabular}
