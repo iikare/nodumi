@@ -248,10 +248,14 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
   // neighbors in fifths look alike
   const bool on_dark = get_brightness(ctr.bgColor) < 0.5;
   const bool by_part = scene.color_mode == COLOR_PART;
-  const vector<colorRGB> loop_on =
-      by_part ? join_colors(TONIC_COUNT, scene.colors_on, on_dark) : scene.colors_on;
-  const vector<colorRGB> loop_off =
-      by_part ? join_colors(TONIC_COUNT, scene.colors_off, on_dark) : scene.colors_off;
+  const bool is_default = by_part && ctr.has_default_tracks();
+  const auto find_loop = [&](const vector<colorRGB>& own, bool is_lit) {
+    return is_default ? make_soft_loop(TONIC_COUNT, is_lit, on_dark)
+           : by_part  ? join_colors(TONIC_COUNT, own, on_dark)
+                      : own;
+  };
+  const vector<colorRGB> loop_on = find_loop(scene.colors_on, true);
+  const vector<colorRGB> loop_off = find_loop(scene.colors_off, false);
   array<colorRGB, TONIC_COUNT> colors;
   for (int pitch = 0; pitch < TONIC_COUNT; pitch++) {
     int place = wrap_pitch(7 * pitch);

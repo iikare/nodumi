@@ -119,6 +119,28 @@ vector<colorRGB> make_color_loop(int n, const vector<colorRGB>& around, bool on_
   return colors;
 }
 
+vector<colorRGB> make_soft_loop(int n, bool is_lit, bool on_dark) {
+  // a circle in OKLAB that is off the center, towards violet
+  constexpr double first_angle = 215;  // blue
+  constexpr double middle_a = 0.03;
+  constexpr double middle_b = -0.04;
+  constexpr double reach_a = 0.112;
+  constexpr double reach_b = 0.105;
+  const double lightness = on_dark ? (is_lit ? 0.79 : 0.59) : (is_lit ? 0.62 : 0.68);
+  const double lightness_reach = on_dark ? 0.05 : 0.03;
+  const double chroma_share = is_lit ? 1 : 0.72;
+  vector<colorRGB> colors;
+  for (int i = 0; i < n; i++) {
+    const double angle = first_angle * M_PI / 180 - 2 * M_PI * i / n;
+    const double a = middle_a + reach_a * cos(angle);
+    const double b = middle_b + reach_b * sin(angle);
+    colors.push_back(color_lch(lightness + lightness_reach * sin(angle), chroma_share * std::hypot(a, b),
+                               std::atan2(b, a) * 180 / M_PI)
+                         .get_rgb());
+  }
+  return colors;
+}
+
 vector<colorRGB> join_colors(int n, const vector<colorRGB>& colors, bool on_dark) {
   constexpr double least_chroma = 0.03;
   // nearer to colors that suit the background

@@ -97,6 +97,7 @@ class controller {
   void reset_colors();
   // item of the color scheme menu that made the colors, or -1 once they are changed
   int find_palette();
+  bool has_default_tracks();
   // makes every color set from the image, for notes drawn over it or over paper if it isn't shown
   void color_from_image(bool image_shown, const colorRGB& paper);
   // brings back an image that color_from_image darkened

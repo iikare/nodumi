@@ -691,14 +691,20 @@ vector<colorRGB> controller::join_color_sets() const {
   return joined;
 }
 
+bool controller::has_default_tracks() {
+  vector<colorRGB> on;
+  vector<colorRGB> off;
+  getColorScheme(count_track_colors(), on, off, getStream().trackHeightMap);
+  return on == setTrackOn && off == setTrackOff;
+}
+
 int controller::find_palette() {
   if (image.exists() && join_color_sets() == image_colors) {
     return PALETTE_MENU_FROM_BACKGROUND;
   }
+  bool is_default = has_default_tracks();
   vector<colorRGB> on;
   vector<colorRGB> off;
-  getColorScheme(count_track_colors(), on, off, getStream().trackHeightMap);
-  bool is_default = on == setTrackOn && off == setTrackOff;
   getColorScheme(TONIC_COUNT, on, off);
   is_default = is_default && on == setTonicOn && off == setTonicOff;
   getColorScheme(KEY_COUNT, on, off);
