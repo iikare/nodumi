@@ -13,6 +13,7 @@ void trackController::reset() {
   chord_of.clear();
   rank_of.clear();
   size_of.clear();
+  pace_of.clear();
   next.clear();
   previous.clear();
   lines.clear();
@@ -94,6 +95,7 @@ void trackController::find_chords(int first) {
   chord_of.resize(count, 0);
   rank_of.resize(count);
   size_of.resize(count);
+  pace_of.resize(count);
   int chord = first == 0 ? 0 : chord_of[first - 1] + 1;
   for (int i = first; i < count; chord++) {
     int last = i + 1;
@@ -120,8 +122,10 @@ void trackController::find_chords(int first) {
     if (roll_last - i >= least_rolled) {
       last = std::max(last, roll_last);
     }
+    const double pace = find_pace(i);
     for (int j = i; j < last; j++) {
       chord_of[j] = chord;
+      pace_of[j] = pace;
       size_of[j] = last - i;
       rank_of[j] = 0;
       for (int k = i; k < last; k++) {
@@ -132,17 +136,35 @@ void trackController::find_chords(int first) {
   }
 }
 
-bool trackController::can_link(int a, int b) const {
-  constexpr int widest_leap = 32;
-  return chord_of[a] < chord_of[b] && std::abs(get_note(a).y - get_note(b).y) <= widest_leap &&
-         find_gap(a, b) <= 1;
+double trackController::find_pace(int first) const {
+  constexpr double usual_pace = 0.5 * UNIT_TPS;
+  constexpr double share = 0.25;
+  if (first == 0) {
+    return usual_pace;
+  }
+  int before = first - 1;
+  while (before > 0 && chord_of[before - 1] == chord_of[first - 1]) {
+    before--;
+  }
+  const double pace = pace_of[before];
+  return std::lerp(pace, std::min(get_note(first).x - get_note(before).x, 2 * pace), share);
 }
 
-double trackController::find_gap(int a, int b) const {
-  // short notes have some more time
-  constexpr double least_length = 0.12 * UNIT_TPS;
-  const note& n = get_note(a);
-  return std::max(0.0, get_note(b).x - find_end(a)) / std::max(n.duration, least_length);
+bool trackController::can_link(int a, int b) const {
+  constexpr int widest_leap = 32;
+  if (chord_of[a] >= chord_of[b] || std::abs(get_note(a).y - get_note(b).y) > widest_leap) {
+    return false;
+  }
+  // detached notes belong together as long as nothing is left out between them
+  constexpr double least_silence = 0.12 * UNIT_TPS;
+  constexpr double most_silence = 1.2 * UNIT_TPS;
+  const bool is_next = chord_of[b] == chord_of[a] + 1;
+  const double longest = is_next ? std::clamp(1.2 * pace_of[a], least_silence, most_silence) : least_silence;
+  return find_silence(a, b) <= std::max(get_note(a).duration, longest);
+}
+
+double trackController::find_silence(int a, int b) const {
+  return std::max(0.0, get_note(b).x - find_end(a));
 }
 
 double trackController::find_cost(int a, int b) const {
@@ -155,7 +177,11 @@ double trackController::find_cost(int a, int b) const {
       rank_of[a] == rank_of[b]) {
     leap_cost /= 2;
   }
+  // short notes have some more time
+  constexpr double least_length = 0.12 * UNIT_TPS;
   constexpr double gap_cost = 5;
+  constexpr double most_gap_cost = 8;
+  const double gap = gap_cost * find_silence(a, b) / std::max(from.duration, least_length);
   constexpr double skip_cost = 3.5;
   constexpr double most_skip_cost = 10;
   const int skipped = chord_of[b] - chord_of[a] - 1;
@@ -165,7 +191,7 @@ double trackController::find_cost(int a, int b) const {
   if (find_end(a) > to.x) {
     outlasts = std::clamp((find_end(a) - find_end(b)) / std::max(to.duration, 1.0), 0.0, 1.0);
   }
-  return leap_cost + gap_cost * find_gap(a, b) + std::min(most_skip_cost, skip_cost * skipped) +
+  return leap_cost + std::min(most_gap_cost, gap) + std::min(most_skip_cost, skip_cost * skipped) +
          overlap_cost * outlasts;
 }
 

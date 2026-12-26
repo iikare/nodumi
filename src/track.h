@@ -43,8 +43,9 @@ class trackController {
   }
 
   void find_chords(int first);
-  // silence between two notes, compared to the length of the first
-  double find_gap(int a, int b) const;
+  // usual time between chords after one that starts at a note, which rests change slowly
+  double find_pace(int first) const;
+  double find_silence(int a, int b) const;
   bool can_link(int a, int b) const;
   // how unlike a voice it is to go from one note to another
   double find_cost(int a, int b) const;
@@ -66,6 +67,8 @@ class trackController {
   // number of lower notes in the chord of each note, and of all its notes
   vector<int> rank_of;
   vector<int> size_of;
+  // time between chords around each note
+  vector<double> pace_of;
   vector<int> previous;
   vector<int> next;
   int noteCount;
