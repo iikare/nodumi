@@ -4,21 +4,22 @@
 
 #include "box.h"
 #include "scene.h"
+#include "turn.h"
 
 struct orbit_style {
   bool hand;
   bool numbers;
-  // small measures on either side
+  // small turns on either side
   int sides;
 };
 
-// a turn for each measure, with low keys near the center
+// a turn for each measure or for several short ones, with low keys near the center
 class orbit_mode {
  public:
   // for when the notes change
   void reset() {
     ranged_count = 0;
-    shown_measure = -1;
+    shown_turn = -1;
   }
 
   // returns the note under the pointer, or -1
@@ -26,14 +27,14 @@ class orbit_mode {
 
  private:
   void find_range(const note_scene& scene);
-  // small measures on either side, which fade to the next ones as the measure changes
-  void draw_sides(const note_scene& scene, const rect& area, double radius, int measure,
-                  const orbit_style& style);
+  // small turns on either side, which fade to the next ones as the turn changes
+  void draw_sides(const note_scene& scene, const turn_groups& turns, const rect& area, double radius,
+                  int turn, const orbit_style& style);
 
   int lowest = 0;
   int highest = 0;
   size_t ranged_count = 0;
-  int shown_measure = -1;
-  int last_measure = -1;
+  int shown_turn = -1;
+  int last_turn = -1;
   double fade = 1;
 };

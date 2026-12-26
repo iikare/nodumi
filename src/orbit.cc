@@ -9,7 +9,6 @@
 #include "define.h"
 #include "draw.h"
 #include "lerp.h"
-#include "turn.h"
 #include "wrap.h"
 
 using std::pair;
@@ -40,21 +39,21 @@ vec2 find_spoke(const vec2& center, double turn, double distance) {
           static_cast<float>(center.y - distance * std::cos(2 * M_PI * turn))};
 }
 
-void draw_side(const note_scene& scene, const turn_map& turns, const key_rings& rings, int measure,
+void draw_side(const note_scene& scene, const turn_groups& turns, const key_rings& rings, int turn,
                double shown, bool numbers) {
   const vec2& center = rings.center;
   draw_gradient_arc(center, rings.radius, 1, 0, 1, ctr.bgMeasure, 90 * shown, ctr.bgMeasure, 90 * shown);
   const float thick = std::clamp(0.9 * rings.get_step(), 1.3, 4.0);
-  const double left = turns.get_start(measure);
-  const double right = turns.get_start(measure + 1);
+  const double left = turns.get_start(turn);
+  const double right = turns.get_start(turn + 1);
   for (const auto& [first, last] : scene.find_notes(left, right)) {
     for (int i = first; i < last; i++) {
       const note& n = scene.notes[i];
       if (n.x >= right || n.x + n.duration <= left) {
         continue;
       }
-      const double start = std::max(0.0, turns.find_turn(n.x) - measure);
-      const double end = std::min(1.0, turns.find_turn(n.x + n.duration) - measure);
+      const double start = std::max(0.0, turns.find_turn(n.x) - turn);
+      const double end = std::min(1.0, turns.find_turn(n.x + n.duration) - turn);
       const colorRGB& col = scene.get_color(i, false);
       draw_gradient_arc(center, rings.find_radius(n.y), thick, start, std::max(end, start + 0.01), col,
                         255 * shown, col, 255 * shown);
@@ -62,8 +61,10 @@ void draw_side(const note_scene& scene, const turn_map& turns, const key_rings& 
   }
   if (numbers) {
     constexpr int label_size = 14;
-    draw_centered(std::to_string(measure + 1), center.x, center.y + rings.radius + label_size, label_size,
-                  170 * shown);
+    const int first = turns.get_first(turn) + 1;
+    const int last = first + turns.count_measures(turn) - 1;
+    const string label = std::to_string(first) + (last > first ? "-" + std::to_string(last) : "");
+    draw_centered(label, center.x, center.y + rings.radius + label_size, label_size, 170 * shown);
   }
 }
 
@@ -91,9 +92,9 @@ void orbit_mode::find_range(const note_scene& scene) {
 int orbit_mode::render(const note_scene& scene, const rect& area, const point& mouse,
                        const orbit_style& style) {
   find_range(scene);
-  const turn_map turns;
+  const turn_groups turns;
   const double turn = turns.find_turn(scene.offset);
-  const int measure = turn;
+  const int measure = turns.measures.find_turn(scene.offset);
 
   constexpr double widest = 0.32;
   double radius = area.height / 2.0 - label_margin;
@@ -115,15 +116,26 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
     }
   }
   draw_gradient_arc(center, radius, 1, 0, 1, ctr.bgMeasure, 90, ctr.bgMeasure, 90);
-  const int beats = turns.count_beats(measure);
-  for (int beat = 0; beat < beats; beat++) {
-    const double at = static_cast<double>(beat) / beats;
-    const vec2 inner = find_spoke(center, at, hole);
-    const vec2 outer = find_spoke(center, at, radius + 6);
-    draw_line_smooth(inner.x, inner.y, outer.x, outer.y, 1, ctr.bgMeasure, beat == 0 ? 170 : 100);
-    if (style.numbers) {
+  const int first_shown = turns.get_first(turn);
+  const int measures = std::max(1, turns.count_measures(turn));
+  for (int shown = first_shown; shown < first_shown + measures; shown++) {
+    const double left = turns.find_place(turn, shown);
+    const double right = turns.find_place(turn, shown + 1);
+    const int beats = turns.measures.count_beats(shown);
+    for (int beat = 0; beat < beats; beat++) {
+      const double at = std::lerp(left, right, static_cast<double>(beat) / beats);
+      const vec2 inner = find_spoke(center, at, hole);
+      const vec2 outer = find_spoke(center, at, radius + (beat == 0 || measures == 1 ? 6 : 0));
+      const int beat_alpha = measures == 1 ? 100 : 60;
+      draw_line_smooth(inner.x, inner.y, outer.x, outer.y, 1, ctr.bgMeasure, beat == 0 ? 170 : beat_alpha);
+      if (!style.numbers || (measures > 1 && beat > 0)) {
+        continue;
+      }
+      // numbers of beats, or of measures when there are several
       const vec2 label = find_spoke(center, at, radius + 16);
-      draw_centered(std::to_string(beat + 1), label.x, label.y, 14, 150);
+      const int number = measures == 1 ? beat + 1 : shown + 1;
+      draw_centered(std::to_string(number), label.x, label.y, 14,
+                    measures > 1 && shown == measure ? 255 : 150);
     }
   }
 
@@ -210,24 +222,24 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
     const vec2 outer = find_spoke(center, turn, radius + 6);
     draw_line_smooth(inner.x, inner.y, outer.x, outer.y, 1.5, ctr.bgNow, 220);
   }
-  if (style.numbers && turns.get_count() > 0) {
+  if (style.numbers && turns.measures.get_count() > 0) {
     const int size = std::clamp(static_cast<int>(hole * 0.8), 14, 60);
     draw_centered(std::to_string(measure + 1), center.x, center.y, size, 255);
   }
 
-  if (style.sides > 0 && turns.get_count() > 0) {
-    draw_sides(scene, area, radius, measure, style);
+  if (style.sides > 0 && turns.measures.get_count() > 0) {
+    draw_sides(scene, turns, area, radius, turn, style);
   }
   return hovered;
 }
 
-void orbit_mode::draw_sides(const note_scene& scene, const rect& area, double radius, int measure,
-                            const orbit_style& style) {
+void orbit_mode::draw_sides(const note_scene& scene, const turn_groups& turns, const rect& area,
+                            double radius, int turn, const orbit_style& style) {
   constexpr double fade_s = 0.4;
-  if (measure != shown_measure) {
-    last_measure = shown_measure;
-    shown_measure = measure;
-    fade = last_measure == -1 ? 1 : 0;
+  if (turn != shown_turn) {
+    last_turn = shown_turn;
+    shown_turn = turn;
+    fade = last_turn == -1 ? 1 : 0;
   }
   else {
     fade = std::min(1.0, fade + ctr.window.get_frame_time() / fade_s);
@@ -249,8 +261,7 @@ void orbit_mode::draw_sides(const note_scene& scene, const rect& area, double ra
   }
   const double gap = (room - total * side_radius) / (style.sides + 1);
 
-  const turn_map turns;
-  const int newest = ctr.getLiveState() ? measure : turns.get_count() - 1;
+  const int newest = ctr.getLiveState() ? turn : turns.get_count() - 1;
   const vec2 center = {area.x + area.width / 2.0f, area.y + area.height / 2.0f};
   double x = radius + label_margin;
   for (int i = 1; i <= style.sides; i++) {
@@ -264,10 +275,10 @@ void orbit_mode::draw_sides(const note_scene& scene, const rect& area, double ra
           draw_side(scene, turns, rings, shown, strength * alpha, style.numbers);
         }
       };
-      if (last_measure != -1) {
-        draw(last_measure + side * i, 1 - smooth_step(fade));
+      if (last_turn != -1) {
+        draw(last_turn + side * i, 1 - smooth_step(fade));
       }
-      draw(measure + side * i, smooth_step(fade));
+      draw(turn + side * i, smooth_step(fade));
     }
     x += own;
   }
