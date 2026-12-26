@@ -792,7 +792,7 @@ int main(int argc, char* argv[]) {
           case DISPLAY_TONNETZ: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
             select_note(ctr.tonnetz.render(scene, area, can_hover ? getMousePosition() : no_pointer,
-                                           ctr.option.get(OPTION::TONNETZ_PATH)));
+                                           ctr.option.get(OPTION::TONNETZ_PATH), settings.measure_number));
           } break;
           case DISPLAY_VORONOI:
             // the dots, hovering and particles were all worked out with the cells, the dots just go over the

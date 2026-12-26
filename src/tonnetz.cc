@@ -11,6 +11,7 @@
 #include "draw.h"
 #include "lerp.h"
 #include "misc.h"
+#include "turn.h"
 #include "wrap.h"
 
 using std::array;
@@ -214,7 +215,8 @@ vec2 tonnetz_mode::follow(int newest, double offset, double rate) const {
   return at;
 }
 
-int tonnetz_mode::render(const note_scene& scene, const rect& area, const point& mouse, bool show_path) {
+int tonnetz_mode::render(const note_scene& scene, const rect& area, const point& mouse, bool show_path,
+                         bool show_measure) {
   find_chords(scene);
   const int newest = std::ranges::upper_bound(chords, scene.offset, {}, &chord::start) - chords.begin() - 1;
 
@@ -406,5 +408,40 @@ int tonnetz_mode::render(const note_scene& scene, const rect& area, const point&
                                    colors[pitch], colorLERP(colors[pitch], ctr.bgColor, 0.4)});
     }
   }
+  if (show_measure) {
+    draw_measure(scene, area);
+  }
   return hovered;
+}
+
+void tonnetz_mode::draw_measure(const note_scene& scene, const rect& area) {
+  const turn_map turns;
+  if (turns.get_count() == 0) {
+    return;
+  }
+  const double turn = turns.find_turn(scene.offset);
+  const int measure = turn;
+  const float radius = std::clamp(area.height / 13.0f, 22.0f, 38.0f);
+  const float margin = 18;
+  const vec2 center = {area.x + area.width - radius - margin, area.y + radius + margin};
+
+  // the grid stays out of the way of the number
+  drawRing(center, 0, radius + 6, ctr.bgColor, 200);
+  constexpr float thick = 3;
+  draw_gradient_arc(center, radius, thick, 0, 1, ctr.bgMeasure, 90, ctr.bgMeasure, 90);
+  draw_gradient_arc(center, radius, thick, 0, turn - measure, ctr.bgColor2, 230, ctr.bgColor2, 230);
+  const int beats = turns.count_beats(measure);
+  for (int beat = 0; beat < beats; beat++) {
+    const double angle = 2 * M_PI * beat / beats;
+    const vec2 at = {static_cast<float>(center.x + radius * std::sin(angle)),
+                     static_cast<float>(center.y - radius * std::cos(angle))};
+    drawRing(at, 0, thick, ctr.bgColor2);
+  }
+
+  const string number = std::to_string(measure + 1);
+  int size = radius;
+  while (size > 14 && measureTextEx(number, size).x > 1.5 * radius) {
+    size--;
+  }
+  draw_centered(number, center.x, center.y, size, 255);
 }
