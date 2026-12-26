@@ -300,10 +300,10 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
 
   const uint8_t shown_too = read_byte();
   settings.show_tempo = is_set(shown_too, 7);
-  const int layout = (shown_too >> 5) & 0b11;
+  const int layout = minor >= 'f' ? (shown_too >> 5) & 0b11 : 0;
   settings.orientation = layout == 1 || layout == 2 ? ORIENT_FALLING : ORIENT_HORIZONTAL;
   settings.show_piano = layout >= 2;
-  settings.show_overview = is_set(shown_too, 4);
+  settings.show_overview = minor >= 'f' && is_set(shown_too, 4);
 
   reader.move_to(0x0A);
   const uint8_t modes = read_byte();
