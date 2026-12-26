@@ -405,9 +405,9 @@ This is a \textsc{Bar-based} display mode.
 
 \rcgnc{0.86}{image/ball.png}
 
-A large circle slowly shrinks as a note is played, and follows the \textit{now}-line. Along with it, a 
-circle is also drawn at the note's original start position, and a line connects the two circles. Once the duration
-of the note has passed, only a small circle remains at that note's ending position.
+Each note is a ring at its start, sized by its duration. While the note sounds, the ring fills in, follows the
+\textit{now}-line, and shrinks, with a trail back to a small circle where the note started. The trail fades once the note ends,
+and a small dot stays at the note's end.
 This is a \textsc{Bar-based} display mode.
 
 \newpage
@@ -434,17 +434,16 @@ This is a \textsc{Bar-based} display mode.
 
 \rcgnc{0.86}{image/line.png}
 
-This mode draws a continuous bezier curve between notes. For line segments shorter than a given threshold,
-a single straight line segment is drawn to optimize performance.
+A smooth curve leads from each note to the next. The last second played is brighter and thicker, and a dot follows the
+curve along the \textit{now}-line.
 This is a \textsc{Line-based} display mode.
 
 \subsubsection{Loop}
 
 \rcgnc{0.8}{image/loop.png}
 
-Notes on the same track are joined by straight lines, which are drawn in as the music reaches them. Each note is marked
-by a dot sized by its duration. As the \textit{now}-line moves from one note to the next, the line between them grows and a
-ring closes around the next note's dot, and the ring stays once that note has been reached.
+Each note is a dot. Straight lines between notes are drawn in as the music reaches them, and fade over the next two seconds.
+As a line grows towards the next note, a ring closes around that note's dot, and opens again once the note starts.
 This is a \textsc{Line-based} display mode.
 
 \newpage
@@ -452,9 +451,8 @@ This is a \textsc{Line-based} display mode.
 
 \rcgnc{0.86}{image/pulse.png}
 
-A portion of the straight line between points is drawn instead. The length of this
-line segment is dependent on the relative position and duration of the note in respect to the \textit{now}-line.
-Additionally, a pulse appears at a note-on event and fades out over time.
+Each note is a dot. A short pulse travels in a straight line from each note to the next; it leaves slowly, and slows down before
+it arrives. A ring spreads from each note as it starts and fades. Rings of longer notes are wider and last longer.
 This is a \textsc{Line-based} display mode.
 
 \subsubsection{Strings}
@@ -473,16 +471,15 @@ This is a \textsc{Bar-based} display mode.
 
 \rcgnc{0.62}{image/orbit.png}
 
-Each measure is one clockwise turn of a circle, starting from the top. Where measures are short, a
-turn has 2, 4, 8, or 16 of them. The least length of a turn can be set in the
-\textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Low keys are near the center, and high keys near the edge. Notes are arcs drawn by a hand
-at the current time, which are thicker while they sound. They fade over the next three turns, so repeating patterns stay
-in place. Spokes mark the beats, and rings mark the octaves. The number in the center is the current measure. Numbers
-around the circle are beats, or measures when a turn has several.
+Each measure is one clockwise turn of a circle, starting from the top. Where measures are short, a turn has 2, 4, 8, or 16 of
+them. The least length of a turn can be set in the \textcolor{lcol}{\hyperref[subsec:modeprefs]{preferences}}. Low keys are
+near the center, and high keys near the edge. Notes are arcs drawn by a hand at the current time, which are thicker while they
+sound. They fade over the next three turns, so repeating patterns stay in place. Spokes mark the beats, and rings mark the
+octaves. The number in the center is the current measure. Numbers around the circle are beats, or measures when a turn has
+several.
 
-Smaller circles on either side show the turns before and after it, and fade to the next ones after each turn. Their
-number can be set as well. The hand is hidden along with the
-\textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
+Smaller circles on either side show the turns before and after it, and fade to the next ones after each turn. Their number can be
+set as well. The hand is hidden along with the \textit{now}-line, and numbers along with measure numbers. Zoom has no effect.
 This is an \textsc{Other} display mode.
 
 \subsubsection{Tonnetz}
@@ -508,7 +505,9 @@ This is an \textsc{Other} display mode.
 \rcgnc{0.8}{image/voronoi.png}
 
 Spatial distance is encoded in a Voronoi-based diagram, calculated in real-time via GPU. Each note's start position is the
-origin of a Voronoi cell, colored after its note, and marked with a smooth dot sized by the note's duration. Every note
+origin of a Voronoi cell, with borders in the note's color, and marked with a smooth dot sized by the note's duration. While a
+note sounds, its cell is filled with its note-on color, and its dot opens in the color of the other cells; both fade once the
+note ends. Cells are white on the default background, and have the background color once another one is picked. Every note
 within a screen's width of the visible area takes part, so cells at the edges do not change as notes scroll into view.
 Notes are sorted into a grid before drawing, so the cost of each pixel stays about the same no matter how many notes are
 shown, and zooming far out remains smooth. Measure lines and numbers are black on light cells and white on dark ones.
