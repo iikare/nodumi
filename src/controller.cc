@@ -929,8 +929,8 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
           "VIEW_MENU_SHOW_OVERVIEW", "VIEW_MENU_SHOW_PIANO", "VIEW_MENU_HIDE_FPS");
     case CONTENT_DISPLAY:
       return text.getStringSet("DISPLAY_MENU_DEFAULT", "DISPLAY_MENU_BALL", "DISPLAY_MENU_FFT",
-                               "DISPLAY_MENU_STRINGS", "DISPLAY_MENU_LINE", "DISPLAY_MENU_LOOP",
-                               "DISPLAY_MENU_PULSE", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
+                               "DISPLAY_MENU_LINE", "DISPLAY_MENU_LOOP", "DISPLAY_MENU_PULSE",
+                               "DISPLAY_MENU_STRINGS", "DISPLAY_MENU_ORBIT", "DISPLAY_MENU_TONNETZ",
                                "DISPLAY_MENU_VORONOI");
     case CONTENT_ORIENTATION:
       return text.getStringSet("ORIENTATION_MENU_HORIZONTAL", "ORIENTATION_MENU_FALLING");

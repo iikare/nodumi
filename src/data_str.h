@@ -41,10 +41,10 @@
                         {"DISPLAY_MENU_DEFAULT",                "Bar"}, \
                         {"DISPLAY_MENU_BALL",                   "Ball"}, \
                         {"DISPLAY_MENU_FFT",                    "FFT"}, \
-                        {"DISPLAY_MENU_STRINGS",                "Strings"}, \
                         {"DISPLAY_MENU_LINE",                   "Line"}, \
                         {"DISPLAY_MENU_LOOP",                   "Loop"}, \
                         {"DISPLAY_MENU_PULSE",                  "Pulse"}, \
+                        {"DISPLAY_MENU_STRINGS",                "Strings"}, \
                         {"DISPLAY_MENU_ORBIT",                  "Orbit"}, \
                         {"DISPLAY_MENU_TONNETZ",                "Tonnetz"}, \
                         {"DISPLAY_MENU_VORONOI",                "Voronoi"}, \

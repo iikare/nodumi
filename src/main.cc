@@ -677,10 +677,10 @@ int main(int argc, char* argv[]) {
     vector<pair<int, int>> note_ranges;
     switch (settings.display_mode) {
       case DISPLAY_BALL:
-      case DISPLAY_STRINGS:
       case DISPLAY_LINE:
       case DISPLAY_LOOP:
       case DISPLAY_PULSE:
+      case DISPLAY_STRINGS:
       case DISPLAY_ORBIT:
       case DISPLAY_TONNETZ:
       case DISPLAY_VORONOI:
@@ -769,10 +769,6 @@ int main(int argc, char* argv[]) {
           case DISPLAY_BALL:
             select_note(draw_balls(scene, view, axis, view_mouse));
             break;
-          case DISPLAY_STRINGS:
-            select_note(
-                draw_strings(scene, view, axis, view_mouse, ctr.option.get(OPTION::STRING_RESONANCE)));
-            break;
           case DISPLAY_LINE:
             select_note(draw_lines(scene, view, axis, view_mouse));
             break;
@@ -781,6 +777,10 @@ int main(int argc, char* argv[]) {
             break;
           case DISPLAY_PULSE:
             select_note(draw_pulses(scene, view, axis, view_mouse, pauseOffset));
+            break;
+          case DISPLAY_STRINGS:
+            select_note(
+                draw_strings(scene, view, axis, view_mouse, ctr.option.get(OPTION::STRING_RESONANCE)));
             break;
           case DISPLAY_ORBIT: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
@@ -1384,9 +1384,6 @@ int main(int argc, char* argv[]) {
             case DISPLAY_MENU_FFT:
               settings.display_mode = DISPLAY_FFT;
               break;
-            case DISPLAY_MENU_STRINGS:
-              settings.display_mode = DISPLAY_STRINGS;
-              break;
             case DISPLAY_MENU_LINE:
               settings.display_mode = DISPLAY_LINE;
               break;
@@ -1395,6 +1392,9 @@ int main(int argc, char* argv[]) {
               break;
             case DISPLAY_MENU_PULSE:
               settings.display_mode = DISPLAY_PULSE;
+              break;
+            case DISPLAY_MENU_STRINGS:
+              settings.display_mode = DISPLAY_STRINGS;
               break;
             case DISPLAY_MENU_ORBIT:
               settings.display_mode = DISPLAY_ORBIT;
