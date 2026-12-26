@@ -7,7 +7,6 @@
 
 struct orbit_style {
   bool hand;
-  bool beats;
   bool numbers;
   // small measures on either side
   int sides;

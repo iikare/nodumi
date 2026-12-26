@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "define.h"
+#include "draw.h"
 #include "lerp.h"
+#include "turn.h"
 #include "wrap.h"
 
 using std::pair;
@@ -21,44 +23,6 @@ constexpr double trail_turns = 3;
 constexpr double hole_share = 0.12;
 constexpr int label_margin = 26;
 
-// time in measures, where the whole part is the index of one
-class turn_map {
- public:
-  turn_map() : measures(ctr.getStream().measureMap) {}
-
-  double get_start(int measure) const {
-    return measure < static_cast<int>(measures.size()) ? measures[measure].getLocation() : find_end();
-  }
-  double find_turn(double time) const {
-    if (measures.empty()) {
-      return 0;
-    }
-    const int measure = std::max(1, ctr.getStream().findMeasure(time)) - 1;
-    const double start = get_start(measure);
-    const double length = get_start(measure + 1) - start;
-    return measure + (length > 0 ? std::clamp((time - start) / length, 0.0, 1.0) : 0);
-  }
-  int count_beats(int measure) const {
-    if (measure >= static_cast<int>(measures.size())) {
-      return 4;
-    }
-    const auto& time = measures[measure].currentTime;
-    return std::max(1, time.getTop());
-  }
-  int get_count() const { return measures.size(); }
-
- private:
-  double find_end() const {
-    if (measures.empty()) {
-      return 0;
-    }
-    const auto& last = measures.back();
-    return last.beats.empty() ? ctr.getLastTime() : last.beats.back();
-  }
-
-  const deque<measureController>& measures;
-};
-
 // where the keys go in a circle
 struct key_rings {
   vec2 center;
@@ -70,11 +34,6 @@ struct key_rings {
   double get_step() const { return (radius - get_hole()) / (highest - lowest + 1); }
   double find_radius(int key) const { return get_hole() + (key - lowest + 0.5) * get_step(); }
 };
-
-void draw_centered(const string& msg, double x, double y, int size, float alpha) {
-  const vec2 extent = measureTextEx(msg, size);
-  drawTextEx(msg, std::lround(x - extent.x / 2), std::lround(y - extent.y / 2), ctr.bgColor2, alpha, size);
-}
 
 vec2 find_spoke(const vec2& center, double turn, double distance) {
   return {static_cast<float>(center.x + distance * std::sin(2 * M_PI * turn)),
@@ -149,24 +108,22 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
   }
 
   // octaves and beats
-  if (style.beats) {
-    for (int key = 0; key <= highest; key += TONIC_COUNT) {
-      if (key >= lowest) {
-        const float octave = hole + (key - lowest) * rings.get_step();
-        draw_gradient_arc(center, octave, 1, 0, 1, ctr.bgMeasure, 60, ctr.bgMeasure, 60);
-      }
+  for (int key = 0; key <= highest; key += TONIC_COUNT) {
+    if (key >= lowest) {
+      const float octave = hole + (key - lowest) * rings.get_step();
+      draw_gradient_arc(center, octave, 1, 0, 1, ctr.bgMeasure, 60, ctr.bgMeasure, 60);
     }
-    draw_gradient_arc(center, radius, 1, 0, 1, ctr.bgMeasure, 90, ctr.bgMeasure, 90);
-    const int beats = turns.count_beats(measure);
-    for (int beat = 0; beat < beats; beat++) {
-      const double at = static_cast<double>(beat) / beats;
-      const vec2 inner = find_spoke(center, at, hole);
-      const vec2 outer = find_spoke(center, at, radius + 6);
-      draw_line_smooth(inner.x, inner.y, outer.x, outer.y, 1, ctr.bgMeasure, beat == 0 ? 170 : 100);
-      if (style.numbers) {
-        const vec2 label = find_spoke(center, at, radius + 16);
-        draw_centered(std::to_string(beat + 1), label.x, label.y, 14, 150);
-      }
+  }
+  draw_gradient_arc(center, radius, 1, 0, 1, ctr.bgMeasure, 90, ctr.bgMeasure, 90);
+  const int beats = turns.count_beats(measure);
+  for (int beat = 0; beat < beats; beat++) {
+    const double at = static_cast<double>(beat) / beats;
+    const vec2 inner = find_spoke(center, at, hole);
+    const vec2 outer = find_spoke(center, at, radius + 6);
+    draw_line_smooth(inner.x, inner.y, outer.x, outer.y, 1, ctr.bgMeasure, beat == 0 ? 170 : 100);
+    if (style.numbers) {
+      const vec2 label = find_spoke(center, at, radius + 16);
+      draw_centered(std::to_string(beat + 1), label.x, label.y, 14, 150);
     }
   }
 

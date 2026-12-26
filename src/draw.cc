@@ -42,6 +42,11 @@ void draw_halo(const vec2& center, float radius, const colorRGB& col, float leve
 //   | label[0]    | key
 //   | label[1]    | accidental (if exist, "#" or "b")
 //   | label[2..n] | not considered
+void draw_centered(const string& msg, double x, double y, int size, float alpha) {
+  const vec2 extent = measureTextEx(msg, size);
+  drawTextEx(msg, std::lround(x - extent.x / 2), std::lround(y - extent.y / 2), ctr.bgColor2, alpha, size);
+}
+
 void drawNoteLabel(string label, int x, int y, int size, int sym_size, const colorRGB& col) {
   if (label.length() > 0 && any_of(label[1], 'b', '#')) {
     drawTextEx(label.substr(0, 1), x, y, col);

@@ -786,9 +786,8 @@ int main(int argc, char* argv[]) {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
             const int sides =
                 ctr.option.get(OPTION::SET_ORBIT_SIDES) ? ctr.option.get(OPTION::ORBIT_SIDES) : 0;
-            select_note(
-                ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
-                                 {settings.now_line, settings.measure_line, settings.measure_number, sides}));
+            select_note(ctr.orbit.render(scene, area, can_hover ? getMousePosition() : no_pointer,
+                                         {settings.now_line, settings.measure_number, sides}));
           } break;
           case DISPLAY_TONNETZ: {
             const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};

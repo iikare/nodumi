@@ -26,4 +26,7 @@ void draw_key_name(const string& name, const vec2& center, int size, const color
 // whether a point is within a few pixels of a straight line, or of a curve that eases between its ends
 bool is_near_line(const point& at, const vec2& from, const vec2& to, bool curved);
 
+// a label around a point, in the color of labels
+void draw_centered(const string& msg, double x, double y, int size, float alpha);
+
 void drawNoteLabel(string label, int x, int y, int size, int sym_size, const colorRGB& col);
