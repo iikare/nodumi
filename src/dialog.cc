@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 
 #include "aghdef.h"
@@ -317,7 +318,12 @@ void dialogController::render_file(const note_scene& scene) {
   const int right = area.x + area.width - 12;
   constexpr int name_margin = 20;
   const string name = fit_text(ctr.getFilePath(), right - left - name_margin, itemFontSize);
-  drawTextEx(name, right - measureTextEx(name, itemFontSize).x, area.y + 16, ctr.bgOpt2, 255, itemFontSize);
+  // centered on the title by the height of tall letters, which is the same for every name
+  const float title_center =
+      area.y + 12 + ctr.getFont(DEFAULT_FONT, prefLabelSize).find_middle(get_title()).y;
+  const float name_center = ctr.getFont(DEFAULT_FONT, itemFontSize).find_middle("d").y;
+  const int name_y = std::floor(title_center - name_center);
+  drawTextEx(name, right - measureTextEx(name, itemFontSize).x, name_y, ctr.bgOpt2, 255, itemFontSize);
   ctr.info.render(scene, area, file_page);
 }
 
