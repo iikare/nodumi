@@ -26,8 +26,11 @@
 // 0x01:[1:1]  whether an image is part of the file
 // 0x01:[0:0]  key signature
 // 0x02:[7:7]  tempo
-// 0x02:[6:5]  0 for horizontal notes, 1 for falling, 2 for falling with a piano, 3 for horizontal with one
-// (v1f) 0x02:[4:4]  overview (v1f) 0x0A:[7:4]  color mode 0x0A:[3:0]  display mode 0x0B:[7:4]  song time type
+// 0x02:[6:5]  horizontal, falling, falling with a piano, or horizontal with one (v1f)
+// 0x02:[4:4]  overview (v1f)
+// 0x0A:[7:4]  color mode
+// 0x0A:[3:0]  display mode, as a place in saved_modes
+// 0x0B:[7:4]  song time type
 // 0x0B:[3:0]  tonic offset
 // 0x10-0x11   options, see option_flag
 // 0x12:[7:2]  hand range
