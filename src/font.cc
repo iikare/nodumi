@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <limits>
 
 #include "define.h"
 #include "log.h"
@@ -116,4 +117,23 @@ vec2 font_face::measure(const string& msg) {
     width += get_glyph(codepoint).advance + TEXT_SPACING;
   }
   return {width, static_cast<float>(size)};
+}
+
+vec2 font_face::find_middle(const string& msg) {
+  constexpr float none = std::numeric_limits<float>::max();
+  vec2 low = {none, none};
+  vec2 high = {-none, -none};
+  float pen_x = 0;
+  const char* text = msg.c_str();
+  while (const Uint32 codepoint = SDL_StepUTF8(&text, nullptr)) {
+    const glyph& g = get_glyph(codepoint);
+    if (g.width > 0) {
+      low.x = std::min(low.x, pen_x + g.offset_x);
+      low.y = std::min(low.y, static_cast<float>(g.offset_y));
+      high.x = std::max(high.x, pen_x + g.offset_x + g.width);
+      high.y = std::max(high.y, static_cast<float>(g.offset_y + g.height));
+    }
+    pen_x += g.advance + TEXT_SPACING;
+  }
+  return high.x < low.x ? vec2{0, 0} : vec2{(low.x + high.x) / 2, (low.y + high.y) / 2};
 }

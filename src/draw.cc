@@ -43,8 +43,9 @@ void draw_halo(const vec2& center, float radius, const colorRGB& col, float leve
 //   | label[1]    | accidental (if exist, "#" or "b")
 //   | label[2..n] | not considered
 void draw_centered(const string& msg, double x, double y, int size, float alpha) {
-  const vec2 extent = measureTextEx(msg, size);
-  drawTextEx(msg, std::lround(x - extent.x / 2), std::lround(y - extent.y / 2), ctr.bgColor2, alpha, size);
+  // digits of the font differ in height
+  const vec2 middle = ctr.getFont(DEFAULT_FONT, size).find_middle(msg);
+  drawTextEx(msg, std::lround(x - middle.x), std::lround(y - middle.y), ctr.bgColor2, alpha, size);
 }
 
 void drawNoteLabel(string label, int x, int y, int size, int sym_size, const colorRGB& col) {

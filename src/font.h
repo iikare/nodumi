@@ -56,6 +56,8 @@ class font_face {
   // falls back to '?' for codepoints the font lacks
   const glyph& get_glyph(int codepoint);
   vec2 measure(const string& msg);
+  // middle of what is visible, from the top left of the line
+  vec2 find_middle(const string& msg);
 
  private:
   stbtt_fontinfo info = {};
