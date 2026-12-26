@@ -154,17 +154,19 @@ int dialogController::getItemY(int pos) const {
   return prefTopMargin / 2.0 + prefItemYSpacing * pos + 6 + itemFontSize / 2.0 - itemRectSize / 2.0 + 40;
 }
 
-PREF dialogController::find_hovered_tab() const {
-  const int prefSideMargin = ctr.getWidth() - ctr.prefWidth;
-  const int prefTopMargin = ctr.getHeight() - ctr.prefHeight;
-  int in_x = prefSideMargin / 2.0f + 12 + measureTextEx(ctr.text.getString("PREF_LABEL"), 24).x + 8;
-  int in_y = prefTopMargin / 2.0f + 10;
+rect dialogController::get_tab_box(int tab) const {
+  constexpr int spacing = 3;
+  const int left = (ctr.getWidth() - ctr.prefWidth) / 2.0f + 12 +
+                   measureTextEx(ctr.text.getString("PREF_LABEL"), prefLabelSize).x + 8;
+  const int top = (ctr.getHeight() - ctr.prefHeight) / 2.0f + 9;
+  return {left + tab * (itemRectSize + spacing), top, itemRectSize, itemRectSize};
+}
 
-  for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
-    if (pointInBox(getMousePosition(), {in_x, in_y, itemRectSize, itemRectSize})) {
-      return static_cast<PREF>(n);
+PREF dialogController::find_hovered_tab() const {
+  for (int tab = 0; tab < static_cast<int>(PREF::NONE); tab++) {
+    if (pointInBox(getMousePosition(), get_tab_box(tab))) {
+      return static_cast<PREF>(tab);
     }
-    in_x += itemRectSize + 3;
   }
   return PREF::NONE;
 }
@@ -207,6 +209,33 @@ void dialogController::show_mode(int mode) {
   shown_mode = mode;
 }
 
+void dialogController::scroll(float wheel) {
+  const auto is_on_row = [](const rect& first, const rect& last) {
+    return pointInBox(getMousePosition(), {first.x, first.y, last.x + last.width - first.x, first.height});
+  };
+  constexpr int pages = static_cast<int>(PREF::NONE);
+  const bool is_shown = get_status(DIALOG::PREFERENCES);
+  const bool on_pages = is_shown && is_on_row(get_tab_box(0), get_tab_box(pages - 1));
+  const bool on_modes =
+      is_shown && c_pref_t == PREF::P4 && is_on_row(get_mode_box(0), get_mode_box(DISPLAY_NONE - 1));
+  if (!on_pages && !on_modes) {
+    wheel_rest = 0;
+    return;
+  }
+  wheel_rest += wheel;
+  const int notches = wheel_rest;
+  if (notches == 0) {
+    return;
+  }
+  wheel_rest -= notches;
+  if (on_pages) {
+    show_page(std::clamp(static_cast<int>(c_pref_t) - notches, 0, pages - 1) + 1);
+  }
+  else {
+    show_mode(std::clamp(shown_mode - notches, 0, DISPLAY_NONE - 1));
+  }
+}
+
 void dialogController::end_process() {
   for (auto& d_opt : get_options()) {
     d_opt.end_process();
@@ -240,29 +269,23 @@ void dialogController::renderPreference() {
   const int prefTopMargin = ctr.getHeight() - ctr.prefHeight;
   drawRectangle(prefSideMargin / 2.0f, prefTopMargin / 2.0f, ctr.prefWidth, ctr.prefHeight, ctr.bgMenu);
 
-  const int pref_fsize = 25;
   drawTextEx(ctr.text.getString("PREF_LABEL"), prefSideMargin / 2.0f + 12, prefTopMargin / 2.0f + 12,
-             ctr.bgDark, 255, pref_fsize);
+             ctr.bgDark, 255, prefLabelSize);
 
   string menu_label = ctr.text.getString(dia_menu_label.find(c_pref_t)->second);
 
-  int in_x = prefSideMargin / 2.0f + 12 + measureTextEx(ctr.text.getString("PREF_LABEL"), pref_fsize).x + 8;
-  int in_y = prefTopMargin / 2.0f + 9;
-  int in_l_y = in_y + 6;
-
-  for (unsigned int n = 0; n < static_cast<int>(PREF::NONE); ++n) {
-    bool active = static_cast<PREF>(n) == c_pref_t;
-    auto col = active ? ctr.bgOpt2 : ctr.bgDark;
-
-    drawRectangleLines(in_x, in_y, itemRectSize, itemRectSize, 3, col);
+  for (int tab = 0; tab < static_cast<int>(PREF::NONE); tab++) {
+    const rect box = get_tab_box(tab);
+    const bool active = static_cast<PREF>(tab) == c_pref_t;
+    const colorRGB& col = active ? ctr.bgOpt2 : ctr.bgDark;
+    drawRectangleLines(box.x, box.y, box.width, box.height, 3, col);
     if (active) {
-      drawRectangle(in_x + (itemRectSize - itemRectInnerSize) / 2.0f,
-                    in_y + (itemRectSize - itemRectInnerSize) / 2.0f, itemRectInnerSize, itemRectInnerSize,
-                    col);
+      constexpr int margin = (itemRectSize - itemRectInnerSize) / 2;
+      drawRectangle(box.x + margin, box.y + margin, itemRectInnerSize, itemRectInnerSize, col);
     }
-    in_x += itemRectSize + 3;
   }
-  drawTextEx(menu_label, in_x, in_l_y, ctr.bgDark);
+  const rect after = get_tab_box(static_cast<int>(PREF::NONE));
+  drawTextEx(menu_label, after.x, after.y + 6, ctr.bgDark);
 
   if (c_pref_t == PREF::P4) {
     render_modes();

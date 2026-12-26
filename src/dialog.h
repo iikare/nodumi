@@ -23,6 +23,8 @@ class dialogController {
   // whether the pointer is on something that can be clicked
   bool on_control() const;
   void end_process();
+  // on a row of boxes for pages or display modes, scrolling down goes to the next box
+  void scroll(float wheel);
   // shows a page of the preferences, counted from 1
   void show_page(int page);
   // picks the display mode whose options PREF::P4 shows
@@ -51,6 +53,7 @@ class dialogController {
   const vector<dialogOption>& get_options() const;
   // on PREF::P4, the first row has a box for each mode
   int get_first_row() const { return c_pref_t == PREF::P4 ? 1 : 0; }
+  rect get_tab_box(int tab) const;
   rect get_mode_box(int mode) const;
   void render_modes() const;
 
@@ -58,6 +61,8 @@ class dialogController {
   // by display mode
   vector<vector<dialogOption>> mode_opts;
   int shown_mode = 0;
+  // part of a notch scrolled so far, as touchpads do
+  float wheel_rest = 0;
   unordered_map<PREF, string> dia_menu_label = {
       {PREF::P1, "PREF_P1"},
       {PREF::P2, "PREF_P2"},
@@ -84,6 +89,7 @@ class dialogController {
 
   static constexpr int prefItemXSpacing = 30;
   static constexpr int prefItemYSpacing = 28;
+  static constexpr int prefLabelSize = 25;
   static constexpr int itemRectSize = 24;
   static constexpr int itemRectInnerSize = 12;
   static constexpr int itemFontSize = 18;

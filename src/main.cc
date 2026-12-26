@@ -1852,6 +1852,9 @@ int main(int argc, char* argv[]) {
         ctr.dialog.process();
       }
     }
+    if (!ctr.menu.mouseOnMenu()) {
+      ctr.dialog.scroll(ctr.window.get_wheel());
+    }
     if (ctr.window.is_button_released(SDL_BUTTON_LEFT)) {
       colorMove = false;
       colorSquare = false;
