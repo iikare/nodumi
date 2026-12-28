@@ -211,13 +211,10 @@ int orbit_mode::render(const note_scene& scene, const rect& area, const point& m
                         dim * find_alpha(a.end));
       continue;
     }
-    // with a core that is brightest at the hand
+    // wider, and round at the hand
     const vec2 head = find_spoke(center, a.end, at);
-    const colorRGB core = colorLERP(on, ctr.bgColor2, 0.75);
-    draw_gradient_arc(center, at, thick * 1.6f, a.start + gap, a.end, on, 220, on, 255);
-    draw_gradient_arc(center, at, thick * 0.5f, a.start + gap, a.end, core, 0, core, 255);
+    draw_gradient_arc(center, at, thick * 1.6f, a.start + gap, a.end, on, 255, on, 255);
     drawRing(head, 0, thick * 1.2f, on);
-    drawRing(head, 0, thick * 0.65f, core);
     ctr.particle.add_emitter(a.index, {head.x, head.y, 0, 0, on, off});
   }
   ctr.gfx.set_light(0);
