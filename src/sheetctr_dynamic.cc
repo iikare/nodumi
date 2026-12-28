@@ -55,17 +55,31 @@ void sheetController::add_page_marks(const sheetMeasure& dm) {
     const dynamic_mark& mark = dynamics[dm.first_mark + i];
     const float x = chord_x[dm.mark_chords[i]] + head_width_exact / 2;
     if (!page_marks.empty() && page_marks.back().x == x) {
-      page_marks.back().level = mark.level;
+      page_mark& same = page_marks.back();
+      same.level = mark.level != no_level ? mark.level : same.level;
+      same.slope = mark.slope;
       continue;
     }
-    page_marks.push_back({x, mark.level});
+    page_marks.push_back({x, mark.level, mark.slope});
   }
 }
 
-void sheetController::draw_dynamics() {
+void sheetController::draw_dynamics(int first_measure, int last_measure, float begin, float end) {
+  const auto starts_with_mark = [&](const sheetMeasure& dm) {
+    return !dm.mark_chords.empty() && dm.mark_chords.front() == 0;
+  };
+  const sheetMeasure& first = displayMeasure[first_measure];
+  if (first.first_mark > 0 && !starts_with_mark(first)) {
+    const int slope = dynamics[first.first_mark - 1].slope;
+    if (slope != 0) {
+      page_marks.insert(page_marks.begin(), {begin, no_level, slope, true});
+    }
+  }
   if (page_marks.empty()) {
     return;
   }
+  const bool ends_on_page = last_measure + 1 < static_cast<int>(displayMeasure.size()) &&
+                            starts_with_mark(displayMeasure[last_measure + 1]);
 
   const int top = findStaveY(2, STAVE_TREBLE);
   const rect area = {0, top, ctr.getWidth(), static_cast<int>(find_sheet_bottom()) - top};
@@ -75,48 +89,144 @@ void sheetController::draw_dynamics() {
   }
   const ink_map ink(pixels, area, ctr.bgSheet, ctr.bgSheetNote);
 
-  float taken = 0;
-  for (const page_mark& mark : page_marks) {
-    taken = draw_dynamic(ink, mark, taken);
+  // marks joined by hairpins share a line
+  float taken = begin;
+  for (size_t from = 0, to = 0; from < page_marks.size(); from = to + 1) {
+    to = from;
+    while (page_marks[to].slope != 0 && to + 1 < page_marks.size()) {
+      ++to;
+    }
+    taken = draw_dynamic_line(ink, from, to, taken, end, ends_on_page);
   }
 }
 
-float sheetController::draw_dynamic(const ink_map& ink, const page_mark& mark, float taken) {
-  const glyph& g = ctr.getFont(GLYPH_FONT, dynamic_size).get_glyph(level_symbols[mark.level]);
+float sheetController::draw_dynamic_line(const ink_map& ink, int from, int to, float taken, float end,
+                                         bool ends_on_page) {
+  font_face& font = ctr.getFont(GLYPH_FONT, dynamic_size);
   const float ascent = glyph_baseline * static_cast<float>(dynamic_size) / fSize;
-  const float middle = std::round(mark.x - g.width / 2.0f);
-  // marks close together can push one further than it would slide
-  const int nearest = std::max(-dynamic_slide, static_cast<int>(std::ceil(taken + dynamic_pad) - middle));
+  const auto find_glyph = [&](const page_mark& mark) -> const glyph& {
+    return font.get_glyph(level_symbols[mark.level]);
+  };
+
+  // a hairpin runs between the letters at its ends
+  const auto find_hairpin = [&](const vector<float>& lefts, int i) {
+    const auto find_end = [&](int at, bool right) {
+      const page_mark& mark = page_marks[at];
+      if (mark.level == no_level) {
+        return mark.x;
+      }
+      const float left = lefts[at - from];
+      return right ? left + find_glyph(mark).width + hairpin_gap : left - hairpin_gap;
+    };
+    return std::array{find_end(i, true), i < to ? find_end(i + 1, false) : end};
+  };
+
+  // finds the letters of a line at a height, and how far that is from ideal
+  const auto place = [&](float baseline, vector<float>& lefts) {
+    float cost = 0;
+    float last = taken;
+    lefts.clear();
+    for (int i = from; i <= to; ++i) {
+      const page_mark& mark = page_marks[i];
+      if (mark.level == no_level) {
+        lefts.push_back(mark.x);
+        continue;
+      }
+      const glyph& g = find_glyph(mark);
+      const float top = baseline - ascent + g.offset_y;
+      const float middle = std::round(mark.x - g.width / 2.0f);
+      const float least = std::ceil(last + dynamic_pad);
+      // marks close together can push one further than it would slide
+      const int nearest = std::max(-dynamic_slide, static_cast<int>(least - middle));
+      float best = 0;
+      float best_cost = std::numeric_limits<float>::max();
+      for (int slide = nearest; slide <= std::max(nearest, dynamic_slide); ++slide) {
+        const float left = middle + slide;
+        const float slide_cost =
+            std::abs(slide) * dynamic_slide_cost +
+            dynamic_ink_cost * ink.count(left - dynamic_pad, top - dynamic_pad, left + g.width + dynamic_pad,
+                                         top + g.height + dynamic_pad);
+        if (slide_cost < best_cost) {
+          best = left;
+          best_cost = slide_cost;
+        }
+      }
+      cost += best_cost;
+      lefts.push_back(best);
+      last = best + g.width;
+    }
+    for (int i = from; i <= to; ++i) {
+      if (page_marks[i].slope == 0) {
+        continue;
+      }
+      const auto [x0, x1] = find_hairpin(lefts, i);
+      const float top = baseline - hairpin_rise - hairpin_half - 1;
+      const float bottom = baseline - hairpin_rise + hairpin_half + 1;
+      int count = ink.count(x0, top, x1, bottom);
+      for (const float barline : barlines) {
+        if (barline > x0 && barline < x1) {
+          count -= ink.count(barline - 2, top, barline + 2, bottom);
+        }
+      }
+      cost += hairpin_ink_cost * count;
+    }
+    return cost;
+  };
+
+  float above = hairpin_rise + hairpin_half;
+  float below = 0;
+  for (int i = from; i <= to; ++i) {
+    if (page_marks[i].level != no_level) {
+      const glyph& g = find_glyph(page_marks[i]);
+      above = std::max(above, ascent - g.offset_y);
+      below = std::max(below, g.offset_y + g.height - ascent);
+    }
+  }
 
   // between the staves, or else under both
-  float left = 0;
   float baseline = 0;
   float best_cost = std::numeric_limits<float>::max();
+  vector<float> lefts;
+  vector<float> trial;
   const auto try_heights = [&](float top, float bottom, float ideal, float extra) {
-    const float highest = std::ceil(top + dynamic_pad + ascent - g.offset_y);
-    for (float y = highest; y <= bottom - (g.offset_y + g.height - ascent); ++y) {
-      const float glyph_top = y - ascent + g.offset_y;
-      for (int slide = nearest; slide <= std::max(nearest, dynamic_slide); ++slide) {
-        const float x = middle + slide;
-        const float cost =
-            std::abs(slide) * dynamic_slide_cost + std::abs(y - ideal) * dynamic_drop_cost + extra +
-            dynamic_ink_cost * ink.count(x - dynamic_pad, glyph_top - dynamic_pad, x + g.width + dynamic_pad,
-                                         glyph_top + g.height + dynamic_pad);
-        if (cost < best_cost) {
-          best_cost = cost;
-          left = x;
-          baseline = y;
-        }
+    for (float y = std::ceil(top + dynamic_pad + above); y <= bottom - below; ++y) {
+      const float cost = place(y, trial) + std::abs(y - ideal) * dynamic_drop_cost + extra;
+      if (cost < best_cost) {
+        best_cost = cost;
+        baseline = y;
+        lefts.swap(trial);
       }
     }
   };
   const float gap_top = findStaveY(2, STAVE_TREBLE);
   const float gap_bottom = findStaveY(-2, STAVE_BASS);
   const float under = findStaveY(-10, STAVE_BASS);
-  try_heights(gap_top, gap_bottom - dynamic_pad, (gap_top + gap_bottom) / 2 + dynamic_rise, 0);
-  try_heights(under, find_sheet_bottom(), under + dynamic_pad + ascent - g.offset_y, dynamic_under_cost);
+  try_heights(gap_top, gap_bottom - dynamic_pad, (gap_top + gap_bottom) / 2 + hairpin_rise, 0);
+  try_heights(under, find_sheet_bottom(), under + dynamic_pad + above, dynamic_under_cost);
 
-  drawSymbol(level_symbols[mark.level], dynamic_size, left - g.offset_x, std::lround(baseline - ascent),
-             ctr.bgSheetNote);
-  return left + g.width;
+  for (int i = from; i <= to; ++i) {
+    const page_mark& mark = page_marks[i];
+    if (mark.level != no_level) {
+      const glyph& g = find_glyph(mark);
+      drawSymbol(level_symbols[mark.level], dynamic_size, lefts[i - from] - g.offset_x,
+                 std::lround(baseline - ascent), ctr.bgSheetNote);
+      taken = lefts[i - from] + g.width;
+    }
+    if (mark.slope == 0) {
+      continue;
+    }
+    const auto [x0, x1] = find_hairpin(lefts, i);
+    if (x1 - x0 < hairpin_min_len) {
+      continue;
+    }
+    const float y = baseline - hairpin_rise;
+    const bool is_cut = mark.slope > 0 ? mark.is_continued : i == to && !ends_on_page;
+    const float narrow = is_cut ? hairpin_half * hairpin_cut : 0;
+    const float open0 = mark.slope > 0 ? narrow : hairpin_half;
+    const float open1 = mark.slope > 0 ? hairpin_half : narrow;
+    draw_line_smooth(x0, y - open0, x1, y - open1, 1, ctr.bgSheetNote);
+    draw_line_smooth(x0, y + open0, x1, y + open1, 1, ctr.bgSheetNote);
+    taken = x1;
+  }
+  return taken;
 }

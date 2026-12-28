@@ -334,6 +334,7 @@ void sheetController::drawSheetPage() {
   measure_labels.clear();
   octave_spans.clear();
   page_marks.clear();
+  barlines.clear();
   const bool has_dynamics = !dynamics.empty() && ctr.option.get(OPTION::SHOW_DYNAMICS);
   draw_clefs(displayMeasure[measureRange.first - 1].measure->clefs);
 
@@ -422,6 +423,7 @@ void sheetController::drawSheetPage() {
       drawLineEx(offset, ctr.menuHeight + ctr.barMargin, offset,
                  ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
       barline_x = offset;
+      barlines.push_back(offset);
       // double bar line on time/key changes
       const measureController& next_measure = stream.measureMap[m];
       if (!next_measure.keySignatures.empty() || !next_measure.timeSignatures.empty()) {
@@ -429,6 +431,7 @@ void sheetController::drawSheetPage() {
         drawLineEx(offset, ctr.menuHeight + ctr.barMargin, offset,
                    ctr.menuHeight + ctr.barMargin + 4 * ctr.barWidth + ctr.barSpacing, 2, ctr.bgSheetNote);
         barline_x = offset;
+        barlines.push_back(offset);
       }
     }
 
@@ -484,7 +487,7 @@ void sheetController::drawSheetPage() {
 
   place_measure_labels();
   if (has_dynamics) {
-    draw_dynamics();
+    draw_dynamics(measureRange.first - 1, measureRange.second - 1, measure_labels.front().x, system_end);
   }
 
   const bool last_page = next >= ctr.getMeasureCount();

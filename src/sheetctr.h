@@ -192,6 +192,8 @@ class sheetController {
   struct page_mark {
     float x;    // middle of its chord
     int level;  // as in dynamic_mark
+    int slope;
+    bool is_continued = false;  // whether its hairpin starts on an earlier page
   };
 
   uint64_t find_played_input(const midi& stream, int index) const;
@@ -249,6 +251,7 @@ class sheetController {
   vector<measure_label> measure_labels;
   vector<octave_span> octave_spans;
   vector<page_mark> page_marks;
+  vector<float> barlines;
   float staff_end = 0;
   bool open_end = false;  // the staves run on past the last barline of the page
 
@@ -373,10 +376,10 @@ class sheetController {
   void read_dynamics(const midi& stream);
   void place_dynamics(sheetMeasure& dm) const;
   void add_page_marks(const sheetMeasure& dm);
-  // fits marks between what the page has
-  void draw_dynamics();
-  // draws one clear of what is left of taken, and returns where it ends
-  float draw_dynamic(const ink_map& ink, const page_mark& mark, float taken);
+  // fits marks and hairpins between what the page has, from its first to its last measure
+  void draw_dynamics(int first_measure, int last_measure, float begin, float end);
+  // draws some page marks at one height, clear of what is left of taken, and returns where they end
+  float draw_dynamic_line(const ink_map& ink, int from, int to, float taken, float end, bool ends_on_page);
 
   void drawTimeSignature(const timeSig& time, int x);
   void drawKeySignature(const keySig& key, int x, const std::array<int, 2>& clefs);
@@ -582,7 +585,12 @@ class sheetController {
   static constexpr float dynamic_drop_cost = 0.4f;    // for each pixel up or down
   static constexpr float dynamic_under_cost = 30.0f;  // for marks under both staves
   static constexpr float dynamic_ink_cost = 3.0f;     // for each pixel drawn over
-  static constexpr float dynamic_rise = 4.0f;         // middle of small letters over their baseline
+  static constexpr float hairpin_ink_cost = 0.5f;
+  static constexpr float hairpin_gap = 4.0f;   // between a hairpin and the marks at its ends
+  static constexpr float hairpin_half = 5.0f;  // half its height at the open end
+  static constexpr float hairpin_cut = 0.4f;   // share of that where a page break cuts its narrow end
+  static constexpr float hairpin_rise = 4.0f;  // middle of a hairpin and small letters over their baseline
+  static constexpr float hairpin_min_len = 8.0f;
   static constexpr float octave_dash = 4.0f;
   static constexpr float octave_dash_gap = 3.0f;
 

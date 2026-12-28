@@ -23,10 +23,16 @@ struct beat_sound {
 struct dynamic_costs {
   float change;
   float off_bar;  // more for a change inside a bar
+  float ramp;
+  int least_rise;  // levels a hairpin goes through
 };
-constexpr dynamic_costs written_costs = {40, 8};
+constexpr dynamic_costs written_costs = {40, 8, 46, 1};
 // free playing needs clearer changes
-constexpr dynamic_costs played_costs = {60, 12};
+constexpr dynamic_costs played_costs = {60, 12, 90, 2};
+
+constexpr float shortest_ramp = 2;  // in beats
+constexpr float longest_ramp = 32;
+constexpr float ramp_reach = 12;  // furthest its ends are from their levels
 
 struct step {
   float cost;
@@ -79,7 +85,7 @@ vector<dynamic_mark> find_dynamics(const vector<loud_note>& strikes, const vecto
     return {};
   }
 
-  // the cheapest way to each level at each beat, by staying or changing
+  // the cheapest way to each level at each beat, by staying, changing at once, or along a hairpin
   const auto find_error = [&](int k, int level) {
     return std::abs(beats[k].loudness - level_velocity[level]);
   };
@@ -97,7 +103,31 @@ vector<dynamic_mark> find_dynamics(const vector<loud_note>& strikes, const vecto
       if (before[cheapest].cost + change < s.cost) {
         s = {before[cheapest].cost + change, k - 1, cheapest};
       }
-      s.cost += find_error(k, level);
+      const float error = find_error(k, level);
+      for (int i = k - 2; error <= ramp_reach && i >= 0; --i) {
+        const float length = beats[k].beat - beats[i].beat;
+        if (length > longest_ramp) {
+          break;
+        }
+        if (length < shortest_ramp) {
+          continue;
+        }
+        for (int from = 0; from < level_count; ++from) {
+          if (std::abs(level - from) < costs.least_rise || find_error(i, from) > ramp_reach) {
+            continue;
+          }
+          float cost = best[i][from].cost + costs.ramp;
+          for (int m = i + 1; m < k && cost < s.cost; ++m) {
+            const float along = (beats[m].beat - beats[i].beat) / length;
+            cost +=
+                std::abs(beats[m].loudness - std::lerp(level_velocity[from], level_velocity[level], along));
+          }
+          if (cost < s.cost) {
+            s = {cost, i, from};
+          }
+        }
+      }
+      s.cost += error;
     }
   }
 
@@ -107,9 +137,10 @@ vector<dynamic_mark> find_dynamics(const vector<loud_note>& strikes, const vecto
   for (int k = count - 1; k > 0;) {
     const step& s = best[k][level];
     if (s.level != level) {
+      const bool ramp = s.from < k - 1;
       int first = beats[k].first;
       // a change inside a beat starts after the last chord closer to the level before
-      for (int i = beats[k].last - 1; i > beats[k].first; --i) {
+      for (int i = beats[k].last - 1; !ramp && i > beats[k].first; --i) {
         const float velocity = strikes[i - 1].velocity;
         if (strikes[i - 1].tick < strikes[i].tick &&
             std::abs(velocity - level_velocity[s.level]) < std::abs(velocity - level_velocity[level])) {
@@ -117,12 +148,26 @@ vector<dynamic_mark> find_dynamics(const vector<loud_note>& strikes, const vecto
           break;
         }
       }
-      marks.push_back({strikes[first].tick, level});
+      marks.push_back({strikes[first].tick, level, 0});
+      if (ramp) {
+        marks.push_back({strikes[beats[s.from].first].tick, no_level, level > s.level ? 1 : -1});
+      }
     }
     k = s.from;
     level = s.level;
   }
-  marks.push_back({strikes[0].tick, level});
+  marks.push_back({strikes[0].tick, level, 0});
   std::ranges::reverse(marks);
-  return marks;
+
+  // a hairpin that starts where a mark is belongs to it
+  vector<dynamic_mark> joined;
+  for (const dynamic_mark& mark : marks) {
+    if (!joined.empty() && mark.level == no_level && joined.back().tick == mark.tick) {
+      joined.back().slope = mark.slope;
+    }
+    else {
+      joined.push_back(mark);
+    }
+  }
+  return joined;
 }
