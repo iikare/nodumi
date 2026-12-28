@@ -229,6 +229,14 @@ void dialogController::show_page(int page) {
   c_pref_t = static_cast<PREF>(page - 1);
 }
 
+void dialogController::follow_mode(int mode) {
+  for (dialogOption& opt : dia_opts.find(PREF::P2)->second) {
+    if (any_of(opt.get_option(), OPTION::GLOW, OPTION::BAR_GLOW)) {
+      opt.set_option(get_glow_option(mode));
+    }
+  }
+}
+
 void dialogController::show_mode(int mode) {
   if (mode < 0 || mode >= DISPLAY_NONE) {
     return;

@@ -14,7 +14,7 @@ class note_scene {
  public:
   static constexpr double fade_time = 0.5 * UNIT_TPS;
 
-  note_scene(int color_mode, int tonic_offset);
+  note_scene(int color_mode, int tonic_offset, bool has_glow);
 
   // index ranges of the notes near a span of time, up to the newest in live play
   vector<pair<int, int>> find_notes(double left, double right) const;
@@ -38,4 +38,5 @@ class note_scene {
 
  private:
   const int tonic_offset;
+  const bool has_glow;
 };

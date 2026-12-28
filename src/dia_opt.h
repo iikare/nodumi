@@ -25,6 +25,10 @@ class dialogOption {
   dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector<string>& label,
                const vector<pair<string, string>>& val, const vector<pair<int, int>>& res);
 
+  // turns a check box into that of another option
+  void set_option(OPTION opt_t) { link_opt = opt_t; }
+  OPTION get_option() const { return link_opt; }
+
   void render(int in_x, int in_y);
 
   int get_height();

@@ -298,7 +298,9 @@ int main(int argc, char* argv[]) {
     clickTmp = -1;
     hoverType.clear();
     ctr.setShaderValue("SH_OVERLAY", "hover", 0);  // linked w/hoverType
-    const note_scene scene(settings.color_mode, settings.tonic_offset);
+    const bool has_glow = ctr.option.get(get_glow_option(settings.display_mode));
+    const note_scene scene(settings.color_mode, settings.tonic_offset, has_glow);
+    ctr.dialog.follow_mode(settings.display_mode);
     const vector<note>& notes = scene.notes;
     midi& stream = ctr.getStream();
     unsigned int tl_offset = 4;
@@ -677,7 +679,7 @@ int main(int argc, char* argv[]) {
         ctr.option.get(OPTION::SMOOTH_EDGES) && settings.display_mode != DISPLAY_VORONOI;
     ctr.note_layer.smooth = smooth_edges && ctr.note_layer.sample_id != 0;
     const bool use_fxaa = smooth_edges && !ctr.note_layer.smooth;
-    const bool use_layer = shadow || smooth_edges || ctr.option.get(OPTION::GLOW);
+    const bool use_layer = shadow || smooth_edges || has_glow;
     if (use_layer) {
       ctr.pushTextureMode("FB_NOTES", &ctr.note_layer);
       clearBackground();

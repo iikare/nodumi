@@ -103,9 +103,10 @@ constexpr option_flag flags_11[] = {
 constexpr option_flag flags_28[] = {
     {OPTION::FOLLOW_TEMPO_LIVE, 4, 'e', true},
     {OPTION::FOLLOW_TEMPO_MIDI, 3, 'e', true},
-    {OPTION::GLOW, 7, 'e'},
+    {OPTION::BAR_GLOW, 7, 'e'},
     {OPTION::SMOOTH_EDGES, 6, 'e'},
     {OPTION::GPU_ENCODER, 5, 'e', true},
+    {OPTION::GLOW, 2, 'f', true},
     {OPTION::SHOW_DYNAMICS, 1, 'f', true},
     {OPTION::SHOW_PEDAL, 0, 'f'},
 };

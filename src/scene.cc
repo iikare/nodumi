@@ -6,13 +6,14 @@
 #include "define.h"
 #include "lerp.h"
 
-note_scene::note_scene(int color_mode, int tonic_offset)
+note_scene::note_scene(int color_mode, int tonic_offset, bool has_glow)
     : notes(ctr.getNotes()),
       offset(ctr.timeOffset),
       color_mode(color_mode),
       colors_on(ctr.findColorSet(color_mode, true)),
       colors_off(ctr.findColorSet(color_mode, false)),
-      tonic_offset(tonic_offset) {}
+      tonic_offset(tonic_offset),
+      has_glow(has_glow) {}
 
 vector<pair<int, int>> note_scene::find_notes(double left, double right) const {
   if (ctr.getLiveState()) {
@@ -27,7 +28,7 @@ bool note_scene::is_sounding(int i) const {
 }
 
 float note_scene::find_light(int i) const {
-  if (!ctr.option.get(OPTION::GLOW) || !is_sounding(i)) {
+  if (!has_glow || !is_sounding(i)) {
     return 0;
   }
   constexpr double settle_s = 0.25;

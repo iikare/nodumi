@@ -31,6 +31,8 @@ class dialogController {
   void show_page(int page);
   // picks the display mode whose options PREF::P4 shows
   void show_mode(int mode);
+  // shows the options that belong to the display mode in use
+  void follow_mode(int mode);
   // drawn while files are dragged over the window
   void render_drop();
 

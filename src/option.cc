@@ -6,6 +6,10 @@
 #include "enum.h"
 #include "gl.h"
 
+OPTION get_glow_option(int display_mode) {
+  return display_mode == DISPLAY_BAR ? OPTION::BAR_GLOW : OPTION::GLOW;
+}
+
 optionController::optionController() {
   opts.resize(static_cast<int>(OPTION::NONE), 0);
   opts[static_cast<int>(OPTION::TRACK_DIVISION_LIVE)] = true;
@@ -32,7 +36,8 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::QUANTIZE_LIVE)] = 4;  // in 64ths
   opts[static_cast<int>(OPTION::QUANTIZE_MIDI)] = 2;
   opts[static_cast<int>(OPTION::SMOOTH_EDGES)] = true;
-  opts[static_cast<int>(OPTION::GLOW)] = false;
+  opts[static_cast<int>(OPTION::GLOW)] = true;
+  opts[static_cast<int>(OPTION::BAR_GLOW)] = false;
   opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_LIVE)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
@@ -63,6 +68,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::USE_LEVEL_CONTROL:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
+    case OPTION::BAR_GLOW:
     case OPTION::GPU_ENCODER:
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:
@@ -151,6 +157,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::QUANTIZE_MIDI:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
+    case OPTION::BAR_GLOW:
     case OPTION::GPU_ENCODER:
     case OPTION::FOLLOW_TEMPO_LIVE:
     case OPTION::FOLLOW_TEMPO_MIDI:

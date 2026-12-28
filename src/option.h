@@ -5,6 +5,9 @@
 
 #include "enum.h"
 
+// DISPLAY_BAR has its own
+OPTION get_glow_option(int display_mode);
+
 class optionController {
  public:
   optionController();
