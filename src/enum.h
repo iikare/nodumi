@@ -257,6 +257,7 @@ enum class OPTION {
   ORBIT_TURN,  // least length of a turn, in half seconds
   TONNETZ_PATH,
   STRING_RESONANCE,
+  SHOW_PEDAL,
   NONE
 };
 

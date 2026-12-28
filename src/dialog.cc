@@ -81,6 +81,8 @@ void dialogController::init() {
   dia_opts.find(PREF::P2)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::SMOOTH_EDGES, ctr.text.getStringSet("PREF_SMOOTH_EDGES")));
   dia_opts.find(PREF::P2)->second.push_back(
+      dialogOption(DIA_OPT::CHECK_ONLY, OPTION::SHOW_PEDAL, ctr.text.getStringSet("PREF_SHOW_PEDAL")));
+  dia_opts.find(PREF::P2)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::DYNAMIC_LABEL, ctr.text.getStringSet("PREF_DYNAMIC_LABEL")));
   dia_opts.find(PREF::P2)->second.push_back(dialogOption(
       OPTION::SHADOW, {OPTION::SHADOW_DISTANCE, OPTION::SHADOW_ANGLE},

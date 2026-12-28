@@ -305,6 +305,7 @@ void midi::linkKeySignatures() {
 void midi::clear() {
   notes.clear();
   message.clear();
+  pedal_spans.clear();
   lines.clear();
   lines_stale = false;
   first_stale = 0;
@@ -388,23 +389,60 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
   return ends;
 }
 
-static void find_rings(const MidiFile& midifile, vector<note>& notes, const vector<int>& channels) {
-  // the pedal of a channel holds its notes until it comes up or their key is struck again
-  constexpr int channel_count = 16;
-  vector<pair<double, bool>> pedal[channel_count];
+// when the sustain pedal of each channel goes down or up
+constexpr int channel_count = 16;
+using pedal_changes = std::array<vector<pair<double, bool>>, channel_count>;
+
+static pedal_changes read_pedals(const MidiFile& midifile) {
+  pedal_changes pedals;
   for (int i = 0; i < midifile.getTrackCount(); ++i) {
     for (int j = 0; j < midifile[i].size(); ++j) {
       const auto& event = midifile[i][j];
       if (event.isController() && event.getControllerNumber() == PEDAL_CONTROLLER) {
-        pedal[event.getChannel()].push_back(
+        pedals[event.getChannel()].push_back(
             make_pair(event.seconds * UNIT_TPS, event.getControllerValue() >= PEDAL_DOWN));
       }
     }
   }
-  for (auto& p : pedal) {
+  for (auto& p : pedals) {
     std::ranges::stable_sort(p, {}, &pair<double, bool>::first);
   }
+  return pedals;
+}
 
+static vector<pedal_span> join_pedals(const pedal_changes& pedals, double last_time) {
+  vector<pedal_span> spans;
+  for (const auto& p : pedals) {
+    bool was_down = false;
+    for (const auto& [time, down] : p) {
+      if (down && !was_down) {
+        spans.push_back({time, last_time});
+      }
+      else if (!down && was_down) {
+        spans.back().end = time;
+      }
+      was_down = down;
+    }
+  }
+  std::ranges::stable_sort(spans, {}, &pedal_span::begin);
+
+  vector<pedal_span> joined;
+  for (const pedal_span& span : spans) {
+    if (span.end <= span.begin) {
+      continue;
+    }
+    if (!joined.empty() && span.begin < joined.back().end) {
+      joined.back().end = std::max(joined.back().end, span.end);
+    }
+    else {
+      joined.push_back(span);
+    }
+  }
+  return joined;
+}
+
+static void find_rings(const pedal_changes& pedals, vector<note>& notes, const vector<int>& channels) {
+  // the pedal of a channel holds its notes until it comes up or their key is struck again
   vector<int> order(notes.size());
   std::iota(order.begin(), order.end(), 0);
   std::ranges::stable_sort(order, std::greater<>(), [&](int idx) { return notes[idx].x; });
@@ -415,7 +453,7 @@ static void find_rings(const MidiFile& midifile, vector<note>& notes, const vect
   }
   for (int idx : order) {
     note& n = notes[idx];
-    const auto& p = pedal[channels[idx]];
+    const auto& p = pedals[channels[idx]];
     double& next = struck[channels[idx]][std::clamp(n.y, 0, 127)];
     const double end = n.x + n.duration;
     auto it = std::ranges::upper_bound(p, end, {}, &pair<double, bool>::first);
@@ -696,7 +734,9 @@ void midi::load(MidiFile& midifile) {
   }
 
   find_drums(notes, channels);
-  find_rings(midifile, notes, channels);
+  const pedal_changes pedals = read_pedals(midifile);
+  find_rings(pedals, notes, channels);
+  pedal_spans = join_pedals(pedals, lastTime);
 
   // a recording that keeps its own time is measured by its own beat
   vector<pair<double, int>> played;

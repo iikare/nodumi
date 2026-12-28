@@ -117,6 +117,9 @@ void midiInput::resetInput(bool keepPort) {
   noteStream.clear();
   noteStream.notes.clear();
   noteStream.measureMap.clear();
+  if (pedal_down) {
+    noteStream.pedal_spans.push_back({0, never});
+  }
   unassigned.clear();
   undecided.clear();
 
@@ -235,6 +238,19 @@ void midiInput::set_pedal(bool down) {
       n.ring = event_time - n.x;
     }
     ringing.clear();
+  }
+
+  // the clock starts with the first note
+  const double time = noteCount == 0 ? 0 : event_time;
+  auto& spans = noteStream.pedal_spans;
+  if (down && !pedal_down) {
+    spans.push_back({time, never});
+  }
+  else if (!down && pedal_down && !spans.empty()) {
+    spans.back().end = time;
+    if (spans.back().begin >= time) {
+      spans.pop_back();
+    }
   }
   pedal_down = down;
 }

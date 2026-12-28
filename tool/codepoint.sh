@@ -50,6 +50,7 @@ points=(
         "SYM_OTTAVA_BASSA,  0xE51C"
         "SYM_ARPEGGIO,      0xEAA9"
         "SYM_TRILL,         0xE566"
+        "SYM_PEDAL,         0xE650"
         "SYM_TUPLET_0,      0xE880"
         "SYM_TUPLET_1,      0xE881"
         "SYM_TUPLET_2,      0xE882"

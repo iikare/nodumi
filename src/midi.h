@@ -16,6 +16,7 @@
 #include "log.h"
 #include "measure.h"
 #include "note.h"
+#include "pedal.h"
 #include "sheetctr.h"
 #include "time_index.h"
 #include "timekey.h"
@@ -102,6 +103,7 @@ class midi {
 
   vector<note> notes;
   vector<pair<double, vector<unsigned char>>> message;
+  vector<pedal_span> pedal_spans;  // in time order, without overlaps
 
   vector<lineData> lines;
   sheetController sheetData;

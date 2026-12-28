@@ -25,6 +25,7 @@
 #include "menu.h"
 #include "menuctr.h"
 #include "misc.h"
+#include "pedal.h"
 #include "piano.h"
 #include "scene.h"
 #include "spectrum.h"
@@ -617,6 +618,12 @@ int main(int argc, char* argv[]) {
       }
     }
 
+    if (is_roll && ctr.option.get(OPTION::SHOW_PEDAL)) {
+      view.begin();
+      draw_pedal_strip(stream.pedal_spans, view, {frame_left, frame_zoom, now_x});
+      view.end();
+    }
+
     if (settings.display_mode == DISPLAY_VORONOI) {
       ctr.endShaderMode();
     }
@@ -850,6 +857,10 @@ int main(int argc, char* argv[]) {
       ctr.gfx.end_blend();
     }
 
+    if (!is_roll && ctr.option.get(OPTION::SHOW_PEDAL)) {
+      const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
+      draw_pedal_sign(area, is_pedal_down(stream.pedal_spans, ctr.timeOffset));
+    }
     if (has_piano) {
       const rect below = {0, view_bottom, ctr.getWidth(), piano_height};
       const rect beside = {0, ctr.topHeight, piano_width, view_bottom - ctr.topHeight};

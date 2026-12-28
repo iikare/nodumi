@@ -69,6 +69,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::SET_ORBIT_TURN:
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
+    case OPTION::SHOW_PEDAL:
       set(opt, !get(opt));
       break;
     default:
@@ -157,6 +158,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::ORBIT_TURN:
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
+    case OPTION::SHOW_PEDAL:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();
