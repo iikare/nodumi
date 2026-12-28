@@ -305,7 +305,6 @@ void midi::linkKeySignatures() {
 void midi::clear() {
   notes.clear();
   message.clear();
-  pedal_spans.clear();
   pedal_depths.clear();
   lines.clear();
   lines_stale = false;
@@ -409,38 +408,6 @@ static pedal_changes read_pedals(const MidiFile& midifile) {
     std::ranges::stable_sort(p, {}, &pedal_change::time);
   }
   return pedals;
-}
-
-static vector<pedal_span> join_pedals(const pedal_changes& pedals, double last_time) {
-  vector<pedal_span> spans;
-  for (const auto& p : pedals) {
-    bool was_down = false;
-    for (const auto& [time, depth] : p) {
-      const bool down = depth >= PEDAL_DOWN;
-      if (down && !was_down) {
-        spans.push_back({time, last_time});
-      }
-      else if (!down && was_down) {
-        spans.back().end = time;
-      }
-      was_down = down;
-    }
-  }
-  std::ranges::stable_sort(spans, {}, &pedal_span::begin);
-
-  vector<pedal_span> joined;
-  for (const pedal_span& span : spans) {
-    if (span.end <= span.begin) {
-      continue;
-    }
-    if (!joined.empty() && span.begin < joined.back().end) {
-      joined.back().end = std::max(joined.back().end, span.end);
-    }
-    else {
-      joined.push_back(span);
-    }
-  }
-  return joined;
 }
 
 static vector<pedal_change> join_depths(const pedal_changes& pedals, double last_time) {
@@ -763,7 +730,6 @@ void midi::load(MidiFile& midifile) {
               std::ranges::all_of(text.parts, [](const part_text& p) { return p.instrument_count <= 1; });
   const pedal_changes pedals = read_pedals(midifile);
   find_rings(pedals, notes, channels);
-  pedal_spans = join_pedals(pedals, lastTime);
   pedal_depths = join_depths(pedals, lastTime);
 
   // a recording that keeps its own time is measured by its own beat
