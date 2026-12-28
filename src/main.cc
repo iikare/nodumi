@@ -524,6 +524,11 @@ int main(int argc, char* argv[]) {
         constexpr double tie_offset = 0.1;
         const int line_column =
             ctr.option.get(OPTION::SMOOTH_EDGES) ? lround(measureLineX - tie_offset) : measureLineX;
+        if (settings.display_mode == DISPLAY_VORONOI) {
+          const vec2 exact = view.to_window(measureLineX, 0);
+          const vec2 drawn = view.to_window(line_column, 0);
+          ctr.setShaderValue("SH_CONTRAST", "under_shift", vec2{exact.x - drawn.x, drawn.y - exact.y});
+        }
         double line_ratio = 1.0;
         if (i && i + 1 < stream.measureMap.size()) {
           double m_space = convertSSX(stream.measureMap[i + 1].getLocation()) - measureLineX;
@@ -914,6 +919,7 @@ int main(int argc, char* argv[]) {
 
     if (settings.display_mode == DISPLAY_VORONOI) {
       ctr.setShaderTexture("SH_CONTRAST", "texture1", ctr.cells_under);
+      ctr.setShaderValue("SH_CONTRAST", "under_shift", vec2{0, 0});
       ctr.beginShaderMode("SH_CONTRAST");
     }
     drawTextEx(songTimeContent, songTimePosition, ctr.bgColor2);
