@@ -209,6 +209,8 @@ class sheetMeasure {
   int octave_out[2] = {0, 0};          // octaves of the line of a stave that runs on into the next measure
   vector<int> cut_notes;               // notes that sound into the next measure but are not written there
   vector<altered_line> altered;
+  int first_mark = 0;       // of the dynamics from this measure on
+  vector<int> mark_chords;  // the chord of each dynamic mark in it
 
  private:
   vector<int> find_beam_groups(int part, int len) const;

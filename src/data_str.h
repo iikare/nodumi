@@ -113,6 +113,7 @@
                         {"PREF_CIE_FUNCTION",                   "Set CIE Distance Function"}, \
                         {"PREF_PARTICLE",                       "Enable Particle Effects"}, \
                         {"PREF_SCALE_VELOCITY",                 "Use Scaled Velocities"}, \
+                        {"PREF_SHOW_DYNAMICS",                  "Show Dynamics"}, \
                         {"PREF_SHOW_PEDAL",                     "Show Sustain Pedal"}, \
                         {"PREF_SMOOTH_EDGES",                   "Enable Edge Smoothing"}, \
                         {"PREF_GLOW",                           "Enable Note Glow"}, \

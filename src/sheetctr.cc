@@ -333,6 +333,8 @@ void sheetController::drawSheetPage() {
   label_obstacles.clear();
   measure_labels.clear();
   octave_spans.clear();
+  page_marks.clear();
+  const bool has_dynamics = !dynamics.empty() && ctr.option.get(OPTION::SHOW_DYNAMICS);
   draw_clefs(displayMeasure[measureRange.first - 1].measure->clefs);
 
   int barline_x = offset;
@@ -387,6 +389,9 @@ void sheetController::drawSheetPage() {
     offset = std::lround(cursor);
 
     draw_measure(dm, measure_x, offset);
+    if (has_dynamics) {
+      add_page_marks(dm);
+    }
     for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
       for (int stave = STAVE_TREBLE; stave <= STAVE_BASS; ++stave) {
         if (dm.s_chordData[ch].clef_x > 0 && starts_clef(dm, stave, ch)) {
@@ -478,6 +483,9 @@ void sheetController::drawSheetPage() {
   }
 
   place_measure_labels();
+  if (has_dynamics) {
+    draw_dynamics();
+  }
 
   const bool last_page = next >= ctr.getMeasureCount();
   add_playhead_stop(last_page ? ctr.getLastTime() : displayMeasure[next].measure->getLocation(), system_end);

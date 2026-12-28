@@ -332,6 +332,7 @@ void midi::clear() {
   noteCount = 0;
   trackCount = 0;
   single_track = false;
+  few_parts = false;
   tpq = 48;
 
   lastTime = 0;
@@ -734,6 +735,10 @@ void midi::load(MidiFile& midifile) {
   }
 
   find_drums(notes, channels);
+  constexpr int most_parts = 2;
+  few_parts = trackCount <= most_parts && std::ranges::none_of(notes, &note::is_drum) &&
+              std::set<int>(channels.begin(), channels.end()).size() <= most_parts &&
+              std::ranges::all_of(text.parts, [](const part_text& p) { return p.instrument_count <= 1; });
   const pedal_changes pedals = read_pedals(midifile);
   find_rings(pedals, notes, channels);
   pedal_spans = join_pedals(pedals, lastTime);

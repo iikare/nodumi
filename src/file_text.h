@@ -12,6 +12,7 @@ struct part_text {
   string name;
   // of its notes, or the one the file names if it sets none
   string instruments;
+  int instrument_count = 0;  // of those that programs name
 };
 
 struct text_line {

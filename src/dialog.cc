@@ -62,6 +62,8 @@ void dialogController::init() {
   dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::USE_LSTM, ctr.text.getStringSet("PREF_USE_LSTM")));
   dia_opts.find(PREF::P1)->second.push_back(
+      dialogOption(DIA_OPT::CHECK_ONLY, OPTION::SHOW_DYNAMICS, ctr.text.getStringSet("PREF_SHOW_DYNAMICS")));
+  dia_opts.find(PREF::P1)->second.push_back(
       dialogOption(DIA_OPT::SUBBOX, OPTION::SET_QUANTIZE, {OPTION::QUANTIZE_MIDI, OPTION::QUANTIZE_LIVE},
                    ctr.text.getStringSet("PREF_QUANTIZE", "PREF_QUANTIZE_MIDI", "PREF_QUANTIZE_LIVE"),
                    {"64", "32", "16", "8"}, {1, 2, 4, 8}));

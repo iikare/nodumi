@@ -658,5 +658,6 @@ void sheetController::lay_out_notes(measureController& measure) {
     }
     measure.displayNotes = std::move(best_notes);
   }
+  place_dynamics(dm);
   displayMeasure.push_back(std::move(dm));
 }

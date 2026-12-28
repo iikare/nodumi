@@ -88,6 +88,8 @@ class midi {
   int getNoteCount() const { return noteCount; }
   // whether division between hands applies to the file
   bool has_single_track() const { return single_track; }
+  // whether it is for one or two hands or players, each with one instrument
+  bool has_few_parts() const { return few_parts; }
   // whether measures follow the notes instead of the file
   bool is_recording() const { return !marks.empty(); }
   double getLastTime() const { return lastTime; }
@@ -161,6 +163,7 @@ class midi {
 
   int trackCount;
   bool single_track = false;
+  bool few_parts = false;
   vector<beat_mark> marks;  // the beat found for a recording, in seconds
   int noteCount;
 

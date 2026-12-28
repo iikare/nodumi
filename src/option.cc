@@ -36,6 +36,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::GPU_ENCODER)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_LIVE)] = true;
   opts[static_cast<int>(OPTION::FOLLOW_TEMPO_MIDI)] = true;
+  opts[static_cast<int>(OPTION::SHOW_DYNAMICS)] = true;
   opts[static_cast<int>(OPTION::SET_ORBIT_SIDES)] = true;
   opts[static_cast<int>(OPTION::ORBIT_SIDES)] = 3;
   opts[static_cast<int>(OPTION::SET_ORBIT_TURN)] = true;
@@ -70,6 +71,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
     case OPTION::SHOW_PEDAL:
+    case OPTION::SHOW_DYNAMICS:
       set(opt, !get(opt));
       break;
     default:
@@ -159,6 +161,7 @@ bool optionController::apply(OPTION opt, int value) {
     case OPTION::TONNETZ_PATH:
     case OPTION::STRING_RESONANCE:
     case OPTION::SHOW_PEDAL:
+    case OPTION::SHOW_DYNAMICS:
       break;
     case OPTION::DYNAMIC_LABEL:
       ctr.optimizeBGColor();
@@ -216,6 +219,9 @@ void optionController::update_file(OPTION opt) {
       break;
     case OPTION::FOLLOW_TEMPO_MIDI:
       ctr.reload_file();
+      break;
+    case OPTION::SHOW_DYNAMICS:
+      ctr.getStream().sheetData.drop_page();
       break;
     case OPTION::SET_QUANTIZE:
       ctr.rebuild_sheet();

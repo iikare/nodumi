@@ -9,6 +9,7 @@
 
 #include "box.h"
 #include "color.h"
+#include "dynamics.h"
 #include "log.h"
 #include "measure.h"
 #include "note.h"
@@ -20,6 +21,7 @@ using std::make_pair;
 using std::pair;
 using std::vector;
 
+class ink_map;
 class midi;
 
 class sheetController {
@@ -30,6 +32,7 @@ class sheetController {
     displayMeasure.clear();
     live_inputs.clear();
     popped.clear();
+    dynamics.clear();
     playhead_stops.clear();
     drop_page();
   }
@@ -184,6 +187,13 @@ class sheetController {
     sheetMeasure layout;
     deque<sheetNote> notes;  // which the layout points into
   };
+
+  // a dynamic mark on the page
+  struct page_mark {
+    float x;    // middle of its chord
+    int level;  // as in dynamic_mark
+  };
+
   uint64_t find_played_input(const midi& stream, int index) const;
   uint64_t find_looks_input(const midi& stream, int index) const;
   void lay_out_notes(measureController& measure);
@@ -221,6 +231,7 @@ class sheetController {
   bool two_hands = false;       // each of two tracks holds what one hand plays
   int upper_track = 1;          // the right hand's
   vector<char> hands;           // of each note, when tracks don't tell
+  vector<dynamic_mark> dynamics;
   vector<sheetMeasure> displayMeasure;
   vector<layout_input> live_inputs;  // of each measure in live play
   deque<popped_measure> popped;      // a vector would copy the notes as it grows
@@ -237,6 +248,7 @@ class sheetController {
   vector<label_obstacle> label_obstacles;
   vector<measure_label> measure_labels;
   vector<octave_span> octave_spans;
+  vector<page_mark> page_marks;
   float staff_end = 0;
   bool open_end = false;  // the staves run on past the last barline of the page
 
@@ -357,6 +369,14 @@ class sheetController {
   void draw_trills(const sheetMeasure& dm, int ch);
   void add_octave_span(const sheetMeasure& dm, int stave, int& open, int measure_end);
   void draw_octave_line(const octave_span& span);
+
+  void read_dynamics(const midi& stream);
+  void place_dynamics(sheetMeasure& dm) const;
+  void add_page_marks(const sheetMeasure& dm);
+  // fits marks between what the page has
+  void draw_dynamics();
+  // draws one clear of what is left of taken, and returns where it ends
+  float draw_dynamic(const ink_map& ink, const page_mark& mark, float taken);
 
   void drawTimeSignature(const timeSig& time, int x);
   void drawKeySignature(const keySig& key, int x, const std::array<int, 2>& clefs);
@@ -555,6 +575,14 @@ class sheetController {
   static constexpr float tuplet_gap = 2.5f;  // either side of the number in a bracket
   static constexpr float tuplet_hook = 5.0f;
   static constexpr float tuplet_max_slope = 0.12f;
+  static constexpr int dynamic_size = 130;     // font size of dynamic marks
+  static constexpr float dynamic_pad = 2.0f;   // room around them
+  static constexpr int dynamic_slide = 26;     // furthest one moves sideways from its chord
+  static constexpr float dynamic_slide_cost = 0.6f;   // for each pixel of that
+  static constexpr float dynamic_drop_cost = 0.4f;    // for each pixel up or down
+  static constexpr float dynamic_under_cost = 30.0f;  // for marks under both staves
+  static constexpr float dynamic_ink_cost = 3.0f;     // for each pixel drawn over
+  static constexpr float dynamic_rise = 4.0f;         // middle of small letters over their baseline
   static constexpr float octave_dash = 4.0f;
   static constexpr float octave_dash_gap = 3.0f;
 

@@ -106,6 +106,7 @@ constexpr option_flag flags_28[] = {
     {OPTION::GLOW, 7, 'e'},
     {OPTION::SMOOTH_EDGES, 6, 'e'},
     {OPTION::GPU_ENCODER, 5, 'e', true},
+    {OPTION::SHOW_DYNAMICS, 1, 'f', true},
     {OPTION::SHOW_PEDAL, 0, 'f'},
 };
 constexpr option_flag flags_29[] = {

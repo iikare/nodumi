@@ -90,6 +90,7 @@ void sheetController::link_ties(midi& stream) {
   find_tracks(stream);
   link_measures(stream, 0, 0);
   find_clefs(stream);
+  read_dynamics(stream);
 }
 
 double sheetController::find_overhang(const midi& stream, const measureController& measure) const {

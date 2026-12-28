@@ -232,7 +232,7 @@ array<int, channel_count> find_programs(const MidiFile& midifile) {
   return programs;
 }
 
-string list_instruments(const MidiEventList& events, array<int, channel_count> programs) {
+vector<string> list_instruments(const MidiEventList& events, array<int, channel_count> programs) {
   vector<string> names;
   for (int i = 0; i < events.size(); i++) {
     const MidiEvent& event = events[i];
@@ -252,11 +252,7 @@ string list_instruments(const MidiEventList& events, array<int, channel_count> p
       names.push_back(name);
     }
   }
-  string result;
-  for (const string& name : names) {
-    result += (result.empty() ? "" : ", ") + name;
-  }
-  return result;
+  return names;
 }
 
 }  // namespace
@@ -265,11 +261,15 @@ file_text read_file_text(const MidiFile& midifile, const vector<int>& parts) {
   file_text result;
   const array<int, channel_count> programs = find_programs(midifile);
   for (const int track : parts) {
-    string instruments = list_instruments(midifile[track], programs);
+    const vector<string> names = list_instruments(midifile[track], programs);
+    string instruments;
+    for (const string& name : names) {
+      instruments += (instruments.empty() ? "" : ", ") + name;
+    }
     if (instruments.empty()) {
       instruments = find_name(midifile[track], meta_instrument);
     }
-    result.parts.push_back({find_name(midifile[track], meta_name), instruments});
+    result.parts.push_back({find_name(midifile[track], meta_name), instruments, static_cast<int>(names.size())});
   }
 
   // lyrics come in syllables
