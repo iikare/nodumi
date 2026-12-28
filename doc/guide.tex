@@ -557,6 +557,7 @@ This feature is accessible via
 
 \newpage
 \subsection{Sheet Music Generation}
+\label{subsec:sheetmusic}
 
 \rcgnc{1.0}{image/sheet.png}
 
@@ -576,6 +577,11 @@ In files with two note tracks, each track is a single voice.
 Played notes held by the sustain pedal (CC64) last until the next one of their hand.
 During live input, pages fill from left to right and turn once full, and measures follow the played tempo and meter
 (see Section \textcolor{lcol}{\hyperref[subsec:followtempo]{\ref{subsec:followtempo}}}).
+
+Dynamics from \textit{ppp} to \textit{fff} are found from note velocities, with hairpins where loudness climbs or falls.
+They are notated for files with up to two parts of one instrument each and no percussion, and use the same velocity scale for
+every file. A file with a single velocity has one mark at the start. There are no dynamics during live input. They can be hidden
+in the \textcolor{lcol}{\hyperref[subsec:dynamics]{preferences}}.
 
 This feature is still in development, so dense or unusual passages may still be notated awkwardly.
 
@@ -997,11 +1003,14 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x1E-0x20}                  & Measure Line Color (since version \mi{1d}) \\
   \mi{0x21-0x23}                  & Sheet Music Color (since version \mi{1d}) \\
   \mi{0x24-0x27}                  & \textit{Now}-Line Position (float, fraction of width, since version \mi{1d}) \\
-  \mi{0x28[7:7]}                  & Note Glow (since version \mi{1e}) \\
+  \mi{0x28[7:7]}                  & Note Glow in \textsc{Bar} (since version \mi{1e}) \\
   \mi{0x28[6:6]}                  & Edge Smoothing (since version \mi{1e}) \\
   \mi{0x28[5:5]}                  & Export Video with GPU, inverted (since version \mi{1e}) \\
   \mi{0x28[4:4]}                  & Follow Played Tempo (live), inverted (since version \mi{1e}) \\
   \mi{0x28[3:3]}                  & Follow Played Tempo (file), inverted (since version \mi{1e}) \\
+  \mi{0x28[2:2]}                  & Note Glow in other display modes, inverted (since version \mi{1f}) \\
+  \mi{0x28[1:1]}                  & Show Dynamics, inverted (since version \mi{1f}) \\
+  \mi{0x28[0:0]}                  & Show Sustain Pedal (since version \mi{1f}) \\
   \mi{0x29[7:7]}                  & Nearby Measures (since version \mi{1f}) \\
   \mi{0x29[6:5]}                  & Nearby Measure Count, less one (since version \mi{1f}) \\
   \mi{0x29[4:4]}                  & Chord Path (since version \mi{1f}) \\
@@ -1037,9 +1046,22 @@ embers. Embers drift along with the notes, and push and carry each other.
 This option surrounds sounding notes with light in their own color. The light is brightest at the start of a note and for
 louder notes. On dark backgrounds, light from neighboring notes adds up; on light backgrounds, it tints the background.
 
+\textsc{Bar} has its own setting, which is disabled by default. The other display modes share one, which is enabled by
+default. The check box changes the setting of the display mode in use.
+
 \subsection{Edge Smoothing}
 
 This option smooths the edges of notes, and scrolling during playback and in exported videos.
+
+\subsection{Show Sustain Pedal}
+\label{subsec:showpedal}
+
+\rcgnc{0.8}{image/pedal.png}
+
+This option shows how far down the sustain pedal (CC64) is. A strip along the lowest keys goes from black when the pedal is up
+to white when it is fully down. The depth at the \textit{now}-line is shown in percent, and is hidden while the pedal is up.
+\textsc{Orbit} and \textsc{Tonnetz} show a pedal sign with the depth in the lower left corner instead.
+Disabled by default.
 
 \subsection{Dynamic Label Coloring}
 
@@ -1087,6 +1109,11 @@ Sheet music snaps note timings and durations to a grid of $64^\text{th}$, $32^\t
 notes, so that small inaccuracies in a performance do not turn into unreadable rhythms. Nothing shorter than the grid is
 notated. The grid is set separately for MIDI/MKI files (default: $32^\text{nd}$ notes) and for live input
 (default: $16^\text{th}$ notes). Changing the grid for files lays out the sheet music again.
+
+\subsection{Show Dynamics}
+\label{subsec:dynamics}
+
+This option shows dynamics and hairpins in the \textcolor{lcol}{\hyperref[subsec:sheetmusic]{sheet music}}. Enabled by default.
 
 \subsection{Follow Played Tempo}
 \label{subsec:followtempo}
