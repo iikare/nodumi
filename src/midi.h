@@ -106,6 +106,7 @@ class midi {
   vector<note> notes;
   vector<pair<double, vector<unsigned char>>> message;
   vector<pedal_span> pedal_spans;  // in time order, without overlaps
+  vector<pedal_change> pedal_depths;
 
   vector<lineData> lines;
   sheetController sheetData;

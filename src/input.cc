@@ -120,6 +120,7 @@ void midiInput::resetInput(bool keepPort) {
   if (pedal_down) {
     noteStream.pedal_spans.push_back({0, never});
   }
+  add_pedal_change(noteStream.pedal_depths, 0, pedal_depth);
   unassigned.clear();
   undecided.clear();
 
@@ -146,7 +147,7 @@ void midiInput::pauseInput() {
     midiIn->closePort();
   }
   release_all();
-  set_pedal(false);
+  set_pedal(0);
 }
 
 void midiInput::resumeInput() {
@@ -223,7 +224,7 @@ void midiInput::handle_message() {
   }
   else if (msgQueue.size() > 2 && status == 0xB0) {
     if (msgQueue[1] == PEDAL_CONTROLLER) {
-      set_pedal(msgQueue[2] >= PEDAL_DOWN);
+      set_pedal(msgQueue[2]);
     }
     else if (msgQueue[1] == all_sound_off || msgQueue[1] >= all_notes_off) {
       release_all();
@@ -231,7 +232,8 @@ void midiInput::handle_message() {
   }
 }
 
-void midiInput::set_pedal(bool down) {
+void midiInput::set_pedal(int depth) {
+  const bool down = depth >= PEDAL_DOWN;
   if (!down) {
     for (int idx : ringing) {
       note& n = noteStream.notes[idx];
@@ -252,7 +254,9 @@ void midiInput::set_pedal(bool down) {
       spans.pop_back();
     }
   }
+  add_pedal_change(noteStream.pedal_depths, time, depth);
   pedal_down = down;
+  pedal_depth = depth;
 }
 
 void midiInput::end_ring(int key) {

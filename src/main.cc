@@ -619,9 +619,11 @@ int main(int argc, char* argv[]) {
     }
 
     if (is_roll && ctr.option.get(OPTION::SHOW_PEDAL)) {
+      const time_axis axis = {frame_left, frame_zoom, now_x};
       view.begin();
-      draw_pedal_strip(stream.pedal_spans, view, {frame_left, frame_zoom, now_x});
+      draw_pedal_strip(stream.pedal_spans, view, axis);
       view.end();
+      draw_pedal_depth(find_pedal_depth(stream.pedal_depths, ctr.timeOffset), view, axis);
     }
 
     if (settings.display_mode == DISPLAY_VORONOI) {
@@ -859,7 +861,8 @@ int main(int argc, char* argv[]) {
 
     if (!is_roll && ctr.option.get(OPTION::SHOW_PEDAL)) {
       const rect area = {0, ctr.topHeight, ctr.getWidth(), view_bottom - ctr.topHeight};
-      draw_pedal_sign(area, is_pedal_down(stream.pedal_spans, ctr.timeOffset));
+      draw_pedal_sign(area, is_pedal_down(stream.pedal_spans, ctr.timeOffset),
+                      find_pedal_depth(stream.pedal_depths, ctr.timeOffset));
     }
     if (has_piano) {
       const rect below = {0, view_bottom, ctr.getWidth(), piano_height};

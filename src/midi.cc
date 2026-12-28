@@ -306,6 +306,7 @@ void midi::clear() {
   notes.clear();
   message.clear();
   pedal_spans.clear();
+  pedal_depths.clear();
   lines.clear();
   lines_stale = false;
   first_stale = 0;
@@ -390,9 +391,9 @@ static vector<int> find_note_ends(const MidiFile& midifile, int track) {
   return ends;
 }
 
-// when the sustain pedal of each channel goes down or up
+// the sustain pedal of each channel
 constexpr int channel_count = 16;
-using pedal_changes = std::array<vector<pair<double, bool>>, channel_count>;
+using pedal_changes = std::array<vector<pedal_change>, channel_count>;
 
 static pedal_changes read_pedals(const MidiFile& midifile) {
   pedal_changes pedals;
@@ -400,13 +401,12 @@ static pedal_changes read_pedals(const MidiFile& midifile) {
     for (int j = 0; j < midifile[i].size(); ++j) {
       const auto& event = midifile[i][j];
       if (event.isController() && event.getControllerNumber() == PEDAL_CONTROLLER) {
-        pedals[event.getChannel()].push_back(
-            make_pair(event.seconds * UNIT_TPS, event.getControllerValue() >= PEDAL_DOWN));
+        pedals[event.getChannel()].push_back({event.seconds * UNIT_TPS, event.getControllerValue()});
       }
     }
   }
   for (auto& p : pedals) {
-    std::ranges::stable_sort(p, {}, &pair<double, bool>::first);
+    std::ranges::stable_sort(p, {}, &pedal_change::time);
   }
   return pedals;
 }
@@ -415,7 +415,8 @@ static vector<pedal_span> join_pedals(const pedal_changes& pedals, double last_t
   vector<pedal_span> spans;
   for (const auto& p : pedals) {
     bool was_down = false;
-    for (const auto& [time, down] : p) {
+    for (const auto& [time, depth] : p) {
+      const bool down = depth >= PEDAL_DOWN;
       if (down && !was_down) {
         spans.push_back({time, last_time});
       }
@@ -442,6 +443,27 @@ static vector<pedal_span> join_pedals(const pedal_changes& pedals, double last_t
   return joined;
 }
 
+static vector<pedal_change> join_depths(const pedal_changes& pedals, double last_time) {
+  // the deepest pedal of all channels
+  vector<pair<double, int>> order;
+  for (int channel = 0; channel < channel_count; ++channel) {
+    for (const pedal_change& change : pedals[channel]) {
+      order.push_back(make_pair(change.time, channel));
+    }
+  }
+  std::ranges::stable_sort(order, {}, &pair<double, int>::first);
+
+  vector<pedal_change> joined;
+  std::array<size_t, channel_count> next = {};
+  std::array<int, channel_count> depths = {};
+  for (const auto& [time, channel] : order) {
+    depths[channel] = pedals[channel][next[channel]++].depth;
+    add_pedal_change(joined, time, std::ranges::max(depths));
+  }
+  add_pedal_change(joined, last_time, 0);
+  return joined;
+}
+
 static void find_rings(const pedal_changes& pedals, vector<note>& notes, const vector<int>& channels) {
   // the pedal of a channel holds its notes until it comes up or their key is struck again
   vector<int> order(notes.size());
@@ -457,12 +479,12 @@ static void find_rings(const pedal_changes& pedals, vector<note>& notes, const v
     const auto& p = pedals[channels[idx]];
     double& next = struck[channels[idx]][std::clamp(n.y, 0, 127)];
     const double end = n.x + n.duration;
-    auto it = std::ranges::upper_bound(p, end, {}, &pair<double, bool>::first);
-    if (it != p.begin() && std::prev(it)->second && next > end) {
-      while (it != p.end() && it->second) {
+    auto it = std::ranges::upper_bound(p, end, {}, &pedal_change::time);
+    if (it != p.begin() && std::prev(it)->depth >= PEDAL_DOWN && next > end) {
+      while (it != p.end() && it->depth >= PEDAL_DOWN) {
         ++it;
       }
-      n.ring = std::min({it != p.end() ? it->first : never, next, end + LONGEST_RING}) - n.x;
+      n.ring = std::min({it != p.end() ? it->time : never, next, end + LONGEST_RING}) - n.x;
     }
     next = n.x;
   }
@@ -742,6 +764,7 @@ void midi::load(MidiFile& midifile) {
   const pedal_changes pedals = read_pedals(midifile);
   find_rings(pedals, notes, channels);
   pedal_spans = join_pedals(pedals, lastTime);
+  pedal_depths = join_depths(pedals, lastTime);
 
   // a recording that keeps its own time is measured by its own beat
   vector<pair<double, int>> played;

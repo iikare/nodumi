@@ -57,7 +57,7 @@ class midiInput {
   void release_key(int key);
   bool is_late_release(int key) const;
   void release_all();
-  void set_pedal(bool down);
+  void set_pedal(int depth);
   void end_ring(int key);
   void updatePosition();
   int findNoteIndex(int key) const;
@@ -91,6 +91,7 @@ class midiInput {
   int numOn;
   int struck_held = -1;    // the last note struck while its key was held
   bool pedal_down = false;
+  int pedal_depth = 0;
   vector<int> ringing;     // released notes that the pedal holds
   double event_time = 0;   // when the last message arrived
   double frame_begin = 0;  // time at the start of the frame
