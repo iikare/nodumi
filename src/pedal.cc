@@ -38,6 +38,8 @@ int find_pedal_depth(const vector<pedal_change>& changes, double time) {
 void draw_pedal_strip(const vector<pedal_change>& changes, const roll_view& view, const time_axis& axis) {
   constexpr int gap = 2;  // least room between two presses
   const int length = view.get_length();
+  // measure numbers are along the lowest keys when notes fall
+  const double across = view.is_upright() ? 0 : view.get_breadth() - strip_thickness;
   // ends exactly between two pixels would flicker
   constexpr double tie_offset = 0.1;
   const auto find_column = [&](double time) {
@@ -70,8 +72,7 @@ void draw_pedal_strip(const vector<pedal_change>& changes, const roll_view& view
       right = std::max(right, column + 1);
     }
     if (right > column) {
-      drawRectangle(column, view.get_breadth() - strip_thickness, right - column, strip_thickness,
-                    ctr.bgColor2, get_alpha(deepest_here));
+      drawRectangle(column, across, right - column, strip_thickness, ctr.bgColor2, get_alpha(deepest_here));
       column = right;
       deepest_here = 0;
     }
@@ -91,8 +92,8 @@ void draw_pedal_depth(int depth, const roll_view& view, const time_axis& axis) {
   // in live play, the now line can be at the end of the view
   const bool has_room = axis.now + gap + length <= view.get_length();
   const double along = has_room ? axis.now + gap : axis.now - gap - length;
-  // measure numbers are along the lowest keys when notes fall
-  const double across = upright ? gap : view.get_breadth() - strip_thickness - gap - breadth;
+  const double inset = strip_thickness + gap;
+  const double across = upright ? inset : view.get_breadth() - inset - breadth;
   const vec2 near = view.to_window(along, across);
   const vec2 far = view.to_window(along + length, across + breadth);
   drawTextEx(label, std::lround(std::min(near.x, far.x)), std::lround(std::min(near.y, far.y)), ctr.bgColor2);
