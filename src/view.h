@@ -26,6 +26,9 @@ class roll_view {
   // top is below the menus and the sheet, and left is the width of a keyboard beside the notes
   roll_view(int width, int top, int bottom, int left, int menu_height, roll_direction direction);
 
+  // whether notes move up or down
+  bool is_upright() const { return direction == roll_direction::DOWN || direction == roll_direction::UP; }
+
   // in pixels
   int get_length() const {
     return is_upright() ? bottom - top : direction == roll_direction::RIGHT ? width - left : width;
@@ -56,7 +59,6 @@ class roll_view {
   void end() const;
 
  private:
-  bool is_upright() const { return direction == roll_direction::DOWN || direction == roll_direction::UP; }
   // whether keys are where a keyboard has them
   bool has_slots() const { return is_upright() || left > 0; }
   int get_key_room() const { return is_upright() ? width : bottom - top; }

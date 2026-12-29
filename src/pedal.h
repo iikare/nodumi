@@ -20,7 +20,7 @@ int find_pedal_depth(const vector<pedal_change>& changes, double time);
 // a strip along the lowest keys, from black to white the further down the pedal is
 void draw_pedal_strip(const vector<pedal_change>& changes, const roll_view& view, const time_axis& axis);
 
-// how far down the pedal is in percent, next to the strip at the now line
+// how far down the pedal is in percent, at the now line
 void draw_pedal_depth(int depth, const roll_view& view, const time_axis& axis);
 
 // the pedal mark of sheet music in a corner, in the shade of the strip, and how far down the pedal is

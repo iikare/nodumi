@@ -85,8 +85,9 @@ void draw_pedal_depth(int depth, const roll_view& view, const time_axis& axis) {
   constexpr double gap = 4;
   const string label = get_percent(depth);
   const vec2 size = measureTextEx(label);
+  // measure numbers are along the lowest keys when notes fall
+  const double across = view.is_upright() ? size.x + gap : view.get_breadth() - strip_thickness - gap;
   // from this corner, the label goes on along time and toward higher keys
-  const double across = view.get_breadth() - strip_thickness - gap;
   const vec2 corner = view.to_window(axis.now + gap, across);
   const vec2 inside = view.to_window(axis.now + gap + 1, across - 1);
   const float x = inside.x < corner.x ? corner.x - size.x : corner.x;
