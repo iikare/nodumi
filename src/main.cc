@@ -587,13 +587,14 @@ int main(int argc, char* argv[]) {
             }
 
             if (falling) {
-              // numbers stand on their line, and fade before they reach the labels
+              // numbers stand on their line, and fade before they reach the labels or the bottom
               const double line_y = view.to_window(line_column, 0).y;
               const double text_y = line_y - number_size.y - 3;
               const bool has_labels = songInfoSize.x > 0 || settings.show_key;
               const double least_y = ctr.topHeight + (has_labels ? 10 + number_size.y : 0);
-              const double alpha = 255 * clampValue((text_y - least_y) / number_size.y, 0.0, 1.0);
-              if (alpha > 0 && line_y < view_bottom) {
+              const double room = min(text_y - least_y, view_bottom - line_y);
+              const double alpha = 255 * clampValue(room / (2.0 * measureSpacing), 0.0, 1.0);
+              if (alpha > 0) {
                 drawTextEx(to_string(i + 1), 4, text_y, ctr.bgColor2, alpha);
               }
               continue;
