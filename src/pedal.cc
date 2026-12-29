@@ -85,14 +85,17 @@ void draw_pedal_depth(int depth, const roll_view& view, const time_axis& axis) {
   constexpr double gap = 4;
   const string label = get_percent(depth);
   const vec2 size = measureTextEx(label);
+  const bool upright = view.is_upright();
+  const double length = upright ? size.y : size.x;
+  const double breadth = upright ? size.x : size.y;
+  // in live play, the now line can be at the end of the view
+  const bool has_room = axis.now + gap + length <= view.get_length();
+  const double along = has_room ? axis.now + gap : axis.now - gap - length;
   // measure numbers are along the lowest keys when notes fall
-  const double across = view.is_upright() ? size.x + gap : view.get_breadth() - strip_thickness - gap;
-  // from this corner, the label goes on along time and toward higher keys
-  const vec2 corner = view.to_window(axis.now + gap, across);
-  const vec2 inside = view.to_window(axis.now + gap + 1, across - 1);
-  const float x = inside.x < corner.x ? corner.x - size.x : corner.x;
-  const float y = inside.y < corner.y ? corner.y - size.y : corner.y;
-  drawTextEx(label, std::lround(std::clamp(x, 0.0f, ctr.getWidth() - size.x)), std::lround(y), ctr.bgColor2);
+  const double across = upright ? gap : view.get_breadth() - strip_thickness - gap - breadth;
+  const vec2 near = view.to_window(along, across);
+  const vec2 far = view.to_window(along + length, across + breadth);
+  drawTextEx(label, std::lround(std::min(near.x, far.x)), std::lround(std::min(near.y, far.y)), ctr.bgColor2);
 }
 
 void draw_pedal_sign(const rect& area, int depth) {
