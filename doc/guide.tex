@@ -220,16 +220,17 @@ A very brief usage overview is provided below. Further usage information is give
 
 \subsection{Command Line Interface}
 
-While there is no true text-based interface, both a MIDI/MKI file and an image can be loaded automatically through
+Both a MIDI/MKI file and an image can be loaded automatically through
 the proper command line arguments. Any order of arguments is accepted, with the first MIDI/MKI file or image file in the list
 being taken. Any MIDI/MKI or image files past the first of each type and any invalid paths are ignored. MIDI files may end in
 \mi{.mid} or \mi{.midi}, and images in \mi{.png}, \mi{.jpg} or \mi{.jpeg}. An example is given below.
 
 \begin{minted}{shell}
-  ./bin/nodumi [path to MIDI/MKI] [path to image]
+  ./bin/nodumi [options] [path to MIDI/MKI] [path to image]
 \end{minted}
 
-There are no other command line parameters. After executing the above command, the graphical interface will start automatically. 
+After executing the above command, the graphical interface will start automatically. View settings, colors, and preferences
+can be set with \textcolor{lcol}{\hyperref[sec:script]{options}}.
 
 \subsection{Graphical Interface}
 
@@ -889,6 +890,76 @@ To save the whole song as a 60 FPS video, use the \mi{Ctrl-E} keyboard shortcut,
 depending on the file extension; default is MP4.
 
 The video shows window contents below the menu bar, with no typed keys, dialogs, or sound. In fullscreen, the menu bar is hidden during export and the video has the size of the display. Input is ignored during export, aside from \mi{Esc}, which ends the video early.
+
+\newpage
+
+\section{Scripting}
+\label{sec:script}
+
+Everything in the \mi{View} menu, all colors, the background image, and the
+preferences can be set with command line options. To list them, use \mi{--help}. They are applied once, when
+the first song opens.
+
+\begin{minted}{shell}
+  ./bin/nodumi song.mid --mode tonnetz --sheet=off --start 1:30 --play
+\end{minted}
+
+Values follow a space or \mi{=}. Options that turn something on need no value; to turn it off, add \mi{=off}. Times are in
+seconds, in minutes and seconds (\mi{1:23.5}), or the start of a measure (\mi{m12}).
+
+\subsection{Recording}
+
+With \mi{--video}, the song is \textcolor{lcol}{\hyperref[sec:video]{exported}} without a window, and the program exits when
+the video is complete. An existing video is replaced. The exit code is \mi{0} if the video is complete, and \mi{1} after an
+error. No display is needed.
+
+\begin{minted}{shell}
+  ./bin/nodumi song.mid --size 1920x1080 --start m9 --end m17 --video song.mp4
+\end{minted}
+
+The size of the video is set with \mi{--size}. Without \mi{--video}, it is the size of the window below the menu bar, which
+is at least 1280x720. Odd widths and heights lose a pixel in videos.
+
+\subsection{Script Files}
+
+Options can be kept in a text file, one per line. Lines that start with \# are comments.
+
+\begin{minted}{text}
+  # falling.txt
+  orientation = falling
+  piano
+  sheet = off
+  size = 1920x1080
+  background_color = #101820
+  note_off_colors = #2A9D8F,#E76F51
+\end{minted}
+
+To record every song in a folder with it:
+
+\begin{minted}{shell}
+  for song in *.mid; do
+    ./bin/nodumi --script falling.txt "$song" --video "${song%.mid}.mp4"
+  done
+\end{minted}
+
+Options on the command line override those in the file. Paths in the file are relative to its folder.
+
+\subsection{Presets}
+
+To use the settings, colors, and image of an MKI file for another song, open it with \mi{--preset}. Options override the
+preset.
+
+\begin{minted}{shell}
+  ./bin/nodumi --preset look.mki song.mid --video song.mp4
+\end{minted}
+
+\subsection{Colors}
+
+\mi{--note_on_colors} and \mi{--note_off_colors} set the colors of the \textit{Color By} option in use. Colors
+are assigned to tracks in order, or to pitches from the tonic up, and repeat if there are too few. By velocity, they form a
+gradient from soft to loud.
+
+With \mi{--color_scheme background}, the same image, song, and \mi{--color_seed} always give the same colors.
 
 \newpage
 
