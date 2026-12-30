@@ -23,7 +23,7 @@ class dialogOption {
 
   // multiple sliders (implicitly slider w/one parent condition), labels past the first go above them
   dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector<string>& label,
-               const vector<pair<string, string>>& val, const vector<pair<int, int>>& res);
+               const vector<pair<int, int>>& res);
 
   // turns a check box into that of another option
   void set_option(OPTION opt_t) { link_opt = opt_t; }
@@ -42,10 +42,6 @@ class dialogOption {
   void renderSlider();
 
   void updateSliderValue(int index = -1);
-  bool has_slider_labels() const { return text.size() > link_sub_opt_set.size(); }
-  int get_slider_spacing() const {
-    return has_slider_labels() ? slider_label_spacing : sliderVerticalSpacing;
-  }
   // where the line of a slider is
   int get_slider_y(int index) const;
 
@@ -68,7 +64,6 @@ class dialogOption {
   vector<string> value;
   vector<int> result;
 
-  vector<pair<string, string>> value_set;
   vector<pair<int, int>> result_set;
 
   static constexpr int itemRectSize = 24;
@@ -85,7 +80,6 @@ class dialogOption {
   static constexpr int sliderLineSize = 180;
   static constexpr int sliderLineDashSize = 4;
   static constexpr int sliderBoxSize = 12;
-  static constexpr int sliderVerticalSpacing = 20;
-  static constexpr int slider_label_spacing = 36;
+  static constexpr int sliderVerticalSpacing = 36;
   static constexpr int slider_label_size = 15;
 };

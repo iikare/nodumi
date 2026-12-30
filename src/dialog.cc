@@ -86,22 +86,23 @@ void dialogController::init() {
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::SHOW_PEDAL, ctr.text.getStringSet("PREF_SHOW_PEDAL")));
   dia_opts.find(PREF::P2)->second.push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::DYNAMIC_LABEL, ctr.text.getStringSet("PREF_DYNAMIC_LABEL")));
-  dia_opts.find(PREF::P2)->second.push_back(dialogOption(
-      OPTION::SHADOW, {OPTION::SHADOW_DISTANCE, OPTION::SHADOW_ANGLE},
-      ctr.text.getStringSet("PREF_SHADOW", "PREF_ANGLE"), {{"0", "20"}, {"0", "360"}}, {{0, 20}, {0, 360}}));
+  auto cie_opt_vec = vector<cie2k::TYPE>{cie2k::TYPE::CIE_00, cie2k::TYPE::CIE_94, cie2k::TYPE::CIE_76};
+  dia_opts.find(PREF::P2)->second.push_back(
+      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_CIE_FUNCTION, {OPTION::CIE_FUNCTION},
+                   ctr.text.getStringSet("PREF_CIE_FUNCTION"), {"00", "94", "76"}, convertEnum(cie_opt_vec)));
+  dia_opts.find(PREF::P2)->second.push_back(
+      dialogOption(OPTION::SHADOW, {OPTION::SHADOW_DISTANCE, OPTION::SHADOW_ANGLE},
+                   ctr.text.getStringSet("PREF_SHADOW", "PREF_SHADOW_DISTANCE", "PREF_SHADOW_ANGLE"),
+                   {{0, 20}, {0, 360}}));
   dia_opts.find(PREF::P2)->second.push_back(dialogOption(DIA_OPT::CHECK_ONLY, OPTION::NOW_LINE_USE_OVERLAY,
                                                          ctr.text.getStringSet("PREF_NOW_LINE_USE_OVERLAY")));
 
-  dia_opts.find(PREF::P3)->second.push_back(dialogOption(OPTION::SET_DARKEN_IMAGE, {OPTION::DARKEN_IMAGE},
-                                                         ctr.text.getStringSet("PREF_IMAGE_DARKEN"),
-                                                         {{"0", "255"}}, {{0, 255}}));
-  auto cie_opt_vec = vector<cie2k::TYPE>{cie2k::TYPE::CIE_00, cie2k::TYPE::CIE_94, cie2k::TYPE::CIE_76};
   dia_opts.find(PREF::P3)->second.push_back(
-      dialogOption(DIA_OPT::SUBBOX, OPTION::SET_CIE_FUNCTION, {OPTION::CIE_FUNCTION},
-                   ctr.text.getStringSet("PREF_CIE_FUNCTION"), {"00", "94", "76"}, convertEnum(cie_opt_vec)));
+      dialogOption(OPTION::SET_DARKEN_IMAGE, {OPTION::DARKEN_IMAGE},
+                   ctr.text.getStringSet("PREF_IMAGE_DARKEN", "PREF_IMAGE_BRIGHTNESS"), {{0, 255}}));
   dia_opts.find(PREF::P3)->second.push_back(dialogOption(
       OPTION::USE_LEVEL_CONTROL, {OPTION::LEVEL_CONTROL_R, OPTION::LEVEL_CONTROL_G, OPTION::LEVEL_CONTROL_B},
-      ctr.text.getStringSet("PREF_LEVEL_CONTROL"), {{"0", "255"}, {"0", "255"}, {"0", "255"}},
+      ctr.text.getStringSet("PREF_LEVEL_CONTROL", "PREF_LEVEL_RED", "PREF_LEVEL_GREEN", "PREF_LEVEL_BLUE"),
       {{0, 255}, {0, 255}, {0, 255}}));
   dia_opts.find(PREF::P3)->second.push_back(dialogOption(
       OPTION::USE_LEVELS,
@@ -109,7 +110,6 @@ void dialogController::init() {
        OPTION::LEVEL_OUT_WHITE},
       ctr.text.getStringSet("PREF_LEVELS", "PREF_LEVEL_BLACK", "PREF_LEVEL_WHITE", "PREF_LEVEL_GAMMA",
                             "PREF_LEVEL_OUT_BLACK", "PREF_LEVEL_OUT_WHITE"),
-      {{"-255", "255"}, {"0", "255"}, {"0.1", "10"}, {"-255", "255"}, {"0", "255"}},
       {{MIN_BLACK_LEVEL, 255}, {0, 255}, {MIN_GAMMA, MAX_GAMMA}, {MIN_BLACK_LEVEL, 255}, {0, 255}}));
 
   mode_opts.resize(DISPLAY_NONE);
@@ -118,9 +118,10 @@ void dialogController::init() {
   mode_opts[DISPLAY_ORBIT].push_back(
       dialogOption(DIA_OPT::SUBBOX, OPTION::SET_ORBIT_SIDES, {OPTION::ORBIT_SIDES},
                    ctr.text.getStringSet("PREF_ORBIT_SIDES"), {"1", "2", "3", "4"}, {1, 2, 3, 4}));
-  mode_opts[DISPLAY_ORBIT].push_back(dialogOption(OPTION::SET_ORBIT_TURN, {OPTION::ORBIT_TURN},
-                                                  ctr.text.getStringSet("PREF_ORBIT_TURN"), {{"1", "9"}},
-                                                  {{MIN_ORBIT_TURN, MAX_ORBIT_TURN}}));
+  mode_opts[DISPLAY_ORBIT].push_back(
+      dialogOption(OPTION::SET_ORBIT_TURN, {OPTION::ORBIT_TURN},
+                   ctr.text.getStringSet("PREF_ORBIT_TURN", "PREF_ORBIT_TURN_LENGTH"),
+                   {{MIN_ORBIT_TURN, MAX_ORBIT_TURN}}));
   mode_opts[DISPLAY_TONNETZ].push_back(
       dialogOption(DIA_OPT::CHECK_ONLY, OPTION::TONNETZ_PATH, ctr.text.getStringSet("PREF_TONNETZ_PATH")));
 }

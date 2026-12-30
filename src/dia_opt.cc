@@ -20,6 +20,21 @@ double find_slider_ratio(OPTION opt, int low, int high) {
   return (value - low) / (high - low);
 }
 
+string format_amount(OPTION opt, int value) {
+  switch (opt) {
+    case OPTION::SHADOW_DISTANCE:
+      return std::format("{} px", value);
+    case OPTION::SHADOW_ANGLE:
+      return std::format("{}°", value);
+    case OPTION::LEVEL_GAMMA:
+      return std::format("{:.2f}", value / 100.0);
+    case OPTION::ORBIT_TURN:
+      return std::format("{:g} s", value / 2.0);
+    default:
+      return std::to_string(value);
+  }
+}
+
 }  // namespace
 
 dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<string>& label) {
@@ -65,26 +80,22 @@ dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<OPTION>& sub_op
 
 // multiple sliders (implicitly slider)
 dialogOption::dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector<string>& label,
-                           const vector<pair<string, string>>& val, const vector<pair<int, int>>& res) {
-  if (label.size() < 1) {
-    logW(LL_CRIT, "dialog option of type", type, "has invalid label set");
+                           const vector<pair<int, int>>& res) {
+  if (label.size() != res.size() + 1 || sub_opts_t.size() != res.size()) {
+    logW(LL_CRIT, "dialog option of type", DIA_OPT::SLIDER, "has invalid label set");
     return;
   }
 
-  if (val.size() != res.size()) {
-    logW(LL_CRIT, "inconsistent option result size:", val.size(), "v.", res.size());
-  }
   type = DIA_OPT::SLIDER;
   x = y = 0;
   text = label;
   link_opt = opt_t;
   link_sub_opt_set = sub_opts_t;
-  value_set = val;
   result_set = res;
 }
 
 int dialogOption::get_slider_y(int index) const {
-  return y + boxOffset + 10 + (has_slider_labels() ? slider_label_size : 0) + index * get_slider_spacing();
+  return y + boxOffset + 10 + slider_label_size + index * sliderVerticalSpacing;
 }
 
 bool dialogOption::on_check_box() const {
@@ -162,8 +173,8 @@ int dialogOption::get_height() {
     case SUBBOX:
       return itemRectSize + 4 + link_sub_opt_set.size() * (boxH + boxRowSpacing);
     case SLIDER:
-      return itemRectSize + boxW + max(0, static_cast<int>(value_set.size() - 1) * get_slider_spacing()) +
-             (has_slider_labels() ? slider_label_size : 0);
+      return itemRectSize + boxW + slider_label_size +
+             max(0, static_cast<int>(result_set.size()) - 1) * sliderVerticalSpacing;
     default:
       return 0;
   }
@@ -253,16 +264,12 @@ void dialogOption::renderSlider() {
 
     constexpr int w = sliderLineSize;
 
-    if (has_slider_labels()) {
-      const auto& label_col = ctr.option.get(link_opt) ? ctr.bgDark : ctr.bgMenuShade;
-      const string amount = link_sub_opt_set[i] == OPTION::LEVEL_GAMMA
-                                ? std::format("{:.2f}", sub_opt_value / 100.0)
-                                : std::to_string(sub_opt_value);
-      const int label_y = y_start - slider_label_size - 8;
-      drawTextEx(text[i + 1], x_start, label_y, label_col, 255, slider_label_size);
-      drawTextEx(amount, x_start + w - measureTextEx(amount, slider_label_size).x, label_y, label_col, 255,
-                 slider_label_size);
-    }
+    const auto& label_col = ctr.option.get(link_opt) ? ctr.bgDark : ctr.bgMenuShade;
+    const string amount = format_amount(link_sub_opt_set[i], sub_opt_value);
+    const int label_y = y_start - slider_label_size - 8;
+    drawTextEx(text[i + 1], x_start, label_y, label_col, 255, slider_label_size);
+    drawTextEx(amount, x_start + w - measureTextEx(amount, slider_label_size).x, label_y, label_col, 255,
+               slider_label_size);
 
     drawLineEx(x_start, y_start, x_start + w, y_start, 2, ctr.bgMenuShade);
 
@@ -293,12 +300,6 @@ void dialogOption::renderSlider() {
     const auto& col = ctr.option.get(link_opt) ? ctr.bgOpt2 : ctr.bgMenuShade;
 
     drawRectangle(x_start + w * p_ratio - p_size / 2.0f, y_start - p_size / 2.0f, p_size, p_size, col);
-
-    if (link_sub_opt_set[i] == OPTION::ORBIT_TURN) {
-      const string seconds = std::to_string(sub_opt_value / 2) + (sub_opt_value % 2 ? ".5 s" : " s");
-      const float text_y = y_start - measureTextEx(seconds, itemFontSize).y / 2;
-      drawTextEx(seconds, x_start + w + p_size, text_y, ctr.bgDark, 255, itemFontSize);
-    }
   }
 }
 

@@ -109,6 +109,7 @@
                         {"PREF_QUANTIZE_MIDI",                  "(file)"}, \
                         {"PREF_QUANTIZE_LIVE",                  "(live)"}, \
                         {"PREF_IMAGE_DARKEN",                   "Darken Background Image"}, \
+                        {"PREF_IMAGE_BRIGHTNESS",               "Brightness"}, \
                         {"PREF_DYNAMIC_LABEL",                  "Dynamic Label Color"}, \
                         {"PREF_CIE_FUNCTION",                   "Set CIE Distance Function"}, \
                         {"PREF_PARTICLE",                       "Enable Particle Effects"}, \
@@ -118,9 +119,13 @@
                         {"PREF_SMOOTH_EDGES",                   "Enable Edge Smoothing"}, \
                         {"PREF_GLOW",                           "Enable Note Glow"}, \
                         {"PREF_SHADOW",                         "Enable Drop Shadow"}, \
-                        {"PREF_ANGLE",                          "Shadow Angle"}, \
+                        {"PREF_SHADOW_DISTANCE",                "Distance"}, \
+                        {"PREF_SHADOW_ANGLE",                   "Angle"}, \
                         {"PREF_NOW_LINE_USE_OVERLAY",           "Enable Overlay Blend Mode"}, \
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
+                        {"PREF_LEVEL_RED",                      "Red"}, \
+                        {"PREF_LEVEL_GREEN",                    "Green"}, \
+                        {"PREF_LEVEL_BLUE",                     "Blue"}, \
                         {"PREF_LEVELS",                         "Enable Levels"}, \
                         {"PREF_LEVEL_BLACK",                    "Input Black"}, \
                         {"PREF_LEVEL_WHITE",                    "Input White"}, \
@@ -132,6 +137,7 @@
                         {"PREF_STRING_RESONANCE",               "Enable Sympathetic Strings"}, \
                         {"PREF_ORBIT_SIDES",                    "Show Nearby Measures"}, \
                         {"PREF_ORBIT_TURN",                     "Group Short Measures"}, \
+                        {"PREF_ORBIT_TURN_LENGTH",              "Least Turn Length"}, \
                         {"PREF_TONNETZ_PATH",                   "Show Chord Path"}, \
                         {"PREF_MODE_EMPTY",                     "No options"}, \
                         {"FILE_INFO_LABEL",                     "Information"}, \
