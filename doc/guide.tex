@@ -692,8 +692,8 @@ This feature is accessible via
 
 If an image is loaded, this option prevents it from being rendered. Otherwise, this option has no effect.
 A loaded image can be moved by dragging it with the left mouse button, and zoomed with \mi{Ctrl-Scr.Wheel}.
-Right-clicking the image offers to remove it, or to fit it to the width or height of the window. It keeps its place at
-other window and video sizes.
+Right-clicking it offers to fill or fit the window, show its original size, move it to an edge or the center, take
+colors from it, and replace, hide, or remove it. It keeps its place at other window and video sizes.
 
 This feature is accessible via 
 \mi{View} $\rightarrow$ \mi{{Show, Hide} Background}.
@@ -839,7 +839,7 @@ faint hues included.
 With more than three tracks, colors form a gradient through the hues of the image, ordered by the average height of
 each track.
 
-Each use generates a different set of colors, for every \textit{Color By} option simultaneously.
+Each use generates another set of colors for every \textit{Color By} option; one in three sets is deeper.
 
 This feature is accessible via 
 \mi{Color} $\rightarrow$ \mi{Color Scheme:} $\rightarrow$ \mi{From Background}.
@@ -1292,12 +1292,13 @@ be shown.
 
 \subsection{Overlay Blending}
 
-The \textit{now}-line can be rendered using the Overlay blending mode (similar to that found in graphic design applications) instead of the selected color. On light colors, the line darkens what is under it; on dark colors, it is brightened until it stands out.
+The \textit{now}-line can be rendered using the Overlay blending mode (similar to that found in graphic design applications) instead of the selected color. On light colors, the line darkens what is under it; on dark colors, it is brightened until it stands out. The line is drawn over the notes.
 
 \subsection{Shadow Effects}
 
 A drop shadow effect is available to the user. Both the shadow
-distance and angle are adjustable by the user via the built-in sliders.
+distance and angle are adjustable by the user via the built-in sliders. The distance is in pixels at a video size of
+1280x720, and scales with the window.
 
 \subsection{Display Mode Options}
 \label{subsec:modeprefs}
