@@ -1090,6 +1090,7 @@ int main(int argc, char* argv[]) {
         case SELECT_SHEET_NOTE:
           ctr.bgSheetNote = colorSelect.getColor();
           break;
+        case SELECT_IMAGE:
         case SELECT_NONE:
           break;
         default:
@@ -1818,12 +1819,59 @@ int main(int argc, char* argv[]) {
           if (!rightMenu.render) {
             break;
           }
-          switch (rightMenu.getActiveElement()) {
-            case 0:
-              if (rightMenu.isContentLabel("RIGHT_MENU_REMOVE_IMAGE", 0)) {
+          if (selectType == SELECT_IMAGE) {
+            // stays open for the items that can be combined or repeated
+            switch (rightMenu.getActiveElement()) {
+              case IMAGE_MENU_FILL:
+                ctr.image.fit_window(true);
+                break;
+              case IMAGE_MENU_FIT:
+                ctr.image.fit_window(false);
+                break;
+              case IMAGE_MENU_FIT_WIDTH:
+                action = ACTION::FIT_IMAGE_WIDTH;
+                break;
+              case IMAGE_MENU_FIT_HEIGHT:
+                action = ACTION::FIT_IMAGE_HEIGHT;
+                break;
+              case IMAGE_MENU_OWN_SIZE:
+                ctr.image.show_own_size();
+                break;
+              case IMAGE_MENU_CENTER:
+                ctr.image.align(IMAGE_ALIGN::CENTER);
+                break;
+              case IMAGE_MENU_TOP:
+                ctr.image.align(IMAGE_ALIGN::TOP);
+                break;
+              case IMAGE_MENU_BOTTOM:
+                ctr.image.align(IMAGE_ALIGN::BOTTOM);
+                break;
+              case IMAGE_MENU_LEFT:
+                ctr.image.align(IMAGE_ALIGN::LEFT);
+                break;
+              case IMAGE_MENU_RIGHT:
+                ctr.image.align(IMAGE_ALIGN::RIGHT);
+                break;
+              case IMAGE_MENU_COLORS:
+                ctr.color_from_image(settings);
+                break;
+              case IMAGE_MENU_REPLACE:
+                action = ACTION::OPEN_IMAGE;
+                rightMenu.render = false;
+                break;
+              case IMAGE_MENU_HIDE:
+                settings.show_image = false;
+                rightMenu.render = false;
+                break;
+              case IMAGE_MENU_REMOVE:
                 ctr.image.unloadData();
                 rightMenu.render = false;
-              }
+                break;
+            }
+            break;
+          }
+          switch (rightMenu.getActiveElement()) {
+            case 0:
               if (rightMenu.getSize() == 1) {
                 if (rightMenu.childOpen() && colorSelect.render == false) {
                   rightMenu.hideChildMenu();
@@ -1839,26 +1887,15 @@ int main(int argc, char* argv[]) {
                   rightMenu.hideChildMenu();
                 }
                 else {
-                  if (rightMenu.isContentLabel("RIGHT_MENU_FIT_IMAGE_WIDTH", 1)) {
-                    action = ACTION::FIT_IMAGE_WIDTH;
-                  }
-                  else {
-                    colorSelect.render = !colorSelect.render;
-                  }
+                  colorSelect.render = !colorSelect.render;
                 }
               }
               break;
             case 2:
-              if (rightMenu.isContentLabel("RIGHT_MENU_FIT_IMAGE_HEIGHT", 2)) {
-                action = ACTION::FIT_IMAGE_HEIGHT;
-              }
-              else {
-                // the clicked note takes the first color
-                if (clickNote != -1) {
-                  settings.tonic_offset =
-                      TONIC_COUNT - 1 -
-                      (notes[clickNote].y - MIN_NOTE_IDX + 2 * TONIC_COUNT - 1) % TONIC_COUNT;
-                }
+              // the clicked note takes the first color
+              if (clickNote != -1) {
+                settings.tonic_offset =
+                    TONIC_COUNT - 1 - (notes[clickNote].y - MIN_NOTE_IDX + 2 * TONIC_COUNT - 1) % TONIC_COUNT;
               }
               break;
           }
@@ -1938,14 +1975,6 @@ int main(int argc, char* argv[]) {
 
       if (!ctr.menu.mouseOnMenu()) {
         if (!pointInBox(getMousePosition(), (rect){0, 0, ctr.getWidth(), 20})) {
-          int rightX = 0, rightY = 0, colorX = 0, colorY = 0;
-
-          // find coordinate to draw right click menu
-          rightMenu.findMenuLocation(rightX, rightY);
-          rightMenu.findColorSelectLocation(colorX, colorY, rightX, rightY);
-
-          colorSelect.setXY(colorX, colorY);
-
           if (clickNote != -1) {
             selectType = SELECT_NOTE;
             rightMenuContents = ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_CHANGE_PART_COLOR",
@@ -1999,10 +2028,9 @@ int main(int argc, char* argv[]) {
                        (!hoverType.contains(HOVER_NOW, HOVER_NOTE, HOVER_MEASURE, HOVER_MENU, HOVER_SHEET,
                                             HOVER_DIALOG) &&
                         !hoverType.containsLastFrame(HOVER_MENU) && hoverType.contains(HOVER_IMAGE))) {
-                selectType = SELECT_NONE;  // no color change on image
-                rightMenuContents =
-                    ctr.text.getStringSet("RIGHT_MENU_EMPTY", "RIGHT_MENU_REMOVE_IMAGE",
-                                          "RIGHT_MENU_FIT_IMAGE_WIDTH", "RIGHT_MENU_FIT_IMAGE_HEIGHT");
+                selectType = SELECT_IMAGE;
+                rightMenuContents = ctr.generateMenuLabels(CONTENT_IMAGE);
+                rightMenuContents.insert(rightMenuContents.begin(), "");
               }
               else if (!hoverType.contains(HOVER_DIALOG)) {
                 selectType = SELECT_BG;
@@ -2020,6 +2048,11 @@ int main(int argc, char* argv[]) {
             vector<string> newRight(rightMenuContents.begin() + 1, rightMenuContents.end());
             rightMenu.update(newRight);
           }
+          // depends on the size of the menu
+          int rightX = 0, rightY = 0, colorX = 0, colorY = 0;
+          rightMenu.findMenuLocation(rightX, rightY);
+          rightMenu.findColorSelectLocation(colorX, colorY, rightX, rightY);
+          colorSelect.setXY(colorX, colorY);
           rightMenu.setXY(rightX, rightY);
 
           if (!hoverType.contains(HOVER_DIALOG)) {

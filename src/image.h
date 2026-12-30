@@ -78,6 +78,11 @@ class imageController {
 
   void fitWidth();
   void fitHeight();
+  // in the middle below sheet music, either covering the area or as a whole
+  void fit_window(bool cover);
+  void show_own_size();
+  // moves one edge to the same edge of the area below sheet music, or the image to its middle
+  void align(IMAGE_ALIGN side);
   // at a scale of its own size, with the top left corner at a place in the window
   void place(double scale, const point& corner);
   // for a new window size, keeps the same part of the image behind the notes
@@ -134,6 +139,9 @@ class imageController {
   };
   static void decode(load_job& job);
 
+  // where the image can be seen
+  rect find_area() const;
+  void place_in_middle(double new_scale);
   void cancel_load();
   void show(load_job& job);
   // to be called after each change made to the placement

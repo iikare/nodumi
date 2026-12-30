@@ -1036,6 +1036,12 @@ vector<string> controller::generateMenuLabels(const menuContentType& contentType
       return text.getStringSet("PALETTE_MENU_DEFAULT", "PALETTE_MENU_FROM_BACKGROUND");
     case CONTENT_RIGHT:
       return text.getStringSet("RIGHT_MENU_INFO", "RIGHT_MENU_CHANGE_PART_COLOR", "RIGHT_MENU_SET_TONIC");
+    case CONTENT_IMAGE:
+      return text.getStringSet("IMAGE_MENU_FILL", "IMAGE_MENU_FIT", "IMAGE_MENU_FIT_WIDTH",
+                               "IMAGE_MENU_FIT_HEIGHT", "IMAGE_MENU_OWN_SIZE", "IMAGE_MENU_CENTER",
+                               "IMAGE_MENU_TOP", "IMAGE_MENU_BOTTOM", "IMAGE_MENU_LEFT", "IMAGE_MENU_RIGHT",
+                               "IMAGE_MENU_COLORS", "IMAGE_MENU_REPLACE", "IMAGE_MENU_HIDE",
+                               "IMAGE_MENU_REMOVE");
     case CONTENT_COLORSELECT:
       return text.getStringSet("COLORSELECT_COLOR_SELECT");
     default:

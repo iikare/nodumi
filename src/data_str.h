@@ -78,9 +78,20 @@
                         {"RIGHT_MENU_CHANGE_COLOR",             "Change Color"}, \
                         {"RIGHT_MENU_CHANGE_NOTE_COLOR",        "Change Note Color"}, \
                         {"RIGHT_MENU_SET_TONIC",                "Set Tonic"}, \
-                        {"RIGHT_MENU_REMOVE_IMAGE",             "Remove Image"}, \
-                        {"RIGHT_MENU_FIT_IMAGE_WIDTH",          "Fit Image Width"}, \
-                        {"RIGHT_MENU_FIT_IMAGE_HEIGHT",         "Fit Image Height"}, \
+                        {"IMAGE_MENU_FILL",                     "Fill Window"}, \
+                        {"IMAGE_MENU_FIT",                      "Fit Window"}, \
+                        {"IMAGE_MENU_FIT_WIDTH",                "Fit Width"}, \
+                        {"IMAGE_MENU_FIT_HEIGHT",               "Fit Height"}, \
+                        {"IMAGE_MENU_OWN_SIZE",                 "Original Size"}, \
+                        {"IMAGE_MENU_CENTER",                   "Center"}, \
+                        {"IMAGE_MENU_TOP",                      "Move to Top"}, \
+                        {"IMAGE_MENU_BOTTOM",                   "Move to Bottom"}, \
+                        {"IMAGE_MENU_LEFT",                     "Move to Left"}, \
+                        {"IMAGE_MENU_RIGHT",                    "Move to Right"}, \
+                        {"IMAGE_MENU_COLORS",                   "Colors from Image"}, \
+                        {"IMAGE_MENU_REPLACE",                  "Replace Image"}, \
+                        {"IMAGE_MENU_HIDE",                     "Hide Image"}, \
+                        {"IMAGE_MENU_REMOVE",                   "Remove Image"}, \
                         {"RIGHT_MENU_EMPTY",                    "Empty"}, \
                         {"COLORSELECT_COLOR_SELECT",            "Color Select"}, \
                         {"GET_SONG_INFO_TRACK",                 "Track"}, \

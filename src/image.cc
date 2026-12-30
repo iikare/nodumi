@@ -247,6 +247,48 @@ void imageController::fitHeight() {
   keep_place();
 }
 
+rect imageController::find_area() const {
+  return {0, ctr.barHeight, ctr.getWidth(), ctr.getHeight() - ctr.barHeight};
+}
+
+void imageController::place_in_middle(double new_scale) {
+  const rect area = find_area();
+  place(new_scale, {static_cast<int>(std::lround(area.x + (area.width - image.width * new_scale) / 2)),
+                    static_cast<int>(std::lround(area.y + (area.height - image.height * new_scale) / 2))});
+}
+
+void imageController::fit_window(bool cover) {
+  const rect area = find_area();
+  const double by_width = static_cast<double>(area.width) / image.width;
+  const double by_height = static_cast<double>(area.height) / image.height;
+  place_in_middle(cover ? max(by_width, by_height) : min(by_width, by_height));
+}
+
+void imageController::show_own_size() { place_in_middle(1); }
+
+void imageController::align(IMAGE_ALIGN side) {
+  const rect area = find_area();
+  switch (side) {
+    case IMAGE_ALIGN::TOP:
+      position.y = area.y;
+      break;
+    case IMAGE_ALIGN::BOTTOM:
+      position.y = area.y + area.height - image.height * scale;
+      break;
+    case IMAGE_ALIGN::LEFT:
+      position.x = area.x;
+      break;
+    case IMAGE_ALIGN::RIGHT:
+      position.x = area.x + area.width - image.width * scale;
+      break;
+    case IMAGE_ALIGN::CENTER:
+      position = {static_cast<float>(area.x + (area.width - image.width * scale) / 2),
+                  static_cast<float>(area.y + (area.height - image.height * scale) / 2)};
+      break;
+  }
+  keep_place();
+}
+
 void imageController::place(double scale, const point& corner) {
   this->scale = scale;
   defaultScale = scale;
