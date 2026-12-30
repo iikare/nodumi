@@ -28,6 +28,7 @@
 #include "pedal.h"
 #include "piano.h"
 #include "scene.h"
+#include "script.h"
 #include "spectrum.h"
 #include "strings.h"
 #include "view.h"
@@ -43,8 +44,14 @@ using std::vector;
 controller ctr;
 
 int main(int argc, char* argv[]) {
+  script_mode script;
+  const script_mode::outcome arguments = script.read(argc, argv);
+  if (arguments != script_mode::outcome::RUN) {
+    return arguments == script_mode::outcome::EXIT ? 0 : 1;
+  }
+
   // no packed executable data can be loaded before this point
-  if (!ctr.init(assetSet, {W_WIDTH, W_HEIGHT}, false)) {
+  if (!ctr.init(assetSet, script.get_window_size(), script.has_video())) {
     return 1;
   }
 
@@ -168,16 +175,37 @@ int main(int argc, char* argv[]) {
     colorSelect.render = false;
   };
 
-  // sheet music is shown by default, with or without a file
-  ctr.renderSheet = true;
+  const auto set_menu_labels = [&]() {
+    viewMenu.setContentLabel(settings.now_line ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
+                             VIEW_MENU_NOW_LINE);
+    viewMenu.setContentLabel(settings.show_fps ? "VIEW_MENU_HIDE_FPS" : "VIEW_MENU_SHOW_FPS", VIEW_MENU_FPS);
+    viewMenu.setContentLabel(settings.show_image ? "VIEW_MENU_HIDE_BACKGROUND" : "VIEW_MENU_SHOW_BACKGROUND",
+                             VIEW_MENU_BACKGROUND);
+    viewMenu.setContentLabel(
+        settings.show_key ? "VIEW_MENU_HIDE_KEY_SIGNATURE" : "VIEW_MENU_SHOW_KEY_SIGNATURE",
+        VIEW_MENU_KEY_SIGNATURE);
+    viewMenu.setContentLabel(settings.show_tempo ? "VIEW_MENU_HIDE_TEMPO" : "VIEW_MENU_SHOW_TEMPO",
+                             VIEW_MENU_TEMPO);
+    editMenu.setContentLabel(
+        ctr.renderSheet ? "EDIT_MENU_DISABLE_SHEET_MUSIC" : "EDIT_MENU_ENABLE_SHEET_MUSIC",
+        EDIT_MENU_SHEET_MUSIC);
+    viewMenu.setContentLabel(
+        settings.measure_line ? "VIEW_MENU_HIDE_MEASURE_LINE" : "VIEW_MENU_SHOW_MEASURE_LINE",
+        VIEW_MENU_MEASURE_LINE);
+    viewMenu.setContentLabel(
+        settings.measure_number ? "VIEW_MENU_HIDE_MEASURE_NUMBER" : "VIEW_MENU_SHOW_MEASURE_NUMBER",
+        VIEW_MENU_MEASURE_NUMBER);
+    viewMenu.setContentLabel(
+        settings.song_time_type != SONGTIME_NONE ? "VIEW_MENU_HIDE_SONG_TIME" : "VIEW_MENU_SHOW_SONG_TIME",
+        VIEW_MENU_SONG_TIME);
+    viewMenu.setContentLabel(settings.show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
+                             VIEW_MENU_OVERVIEW);
+    viewMenu.setContentLabel(settings.show_piano ? "VIEW_MENU_HIDE_PIANO" : "VIEW_MENU_SHOW_PIANO",
+                             VIEW_MENU_PIANO);
+  };
 
-  if (argc >= 2) {
-    // input parameter order is arbitrary
-    for (int i = 1; i < argc; ++i) {
-      ctr.updateFiles(argv[i]);
-    }
-  }
-  ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
+  ctr.update_bars();
+  script.open_files(settings);
 
   // main program logic
   while (ctr.getProgramState()) {
@@ -189,42 +217,13 @@ int main(int argc, char* argv[]) {
     if (ctr.open_file.pending() || clearFile) {
       bool file_changed = clearFile;
       if (ctr.open_file.pending()) {
-        const fileType loaded = ctr.load(ctr.open_file.getPath(), settings);
+        const fileType loaded = ctr.load(ctr.open_file.getPath(), settings, script.keeps_look());
         file_changed = loaded != FILE_NONE;
 
         if (loaded == FILE_MKI) {
-          // update menu labels
-          viewMenu.setContentLabel(settings.now_line ? "VIEW_MENU_HIDE_NOW_LINE" : "VIEW_MENU_SHOW_NOW_LINE",
-                                   VIEW_MENU_NOW_LINE);
-          viewMenu.setContentLabel(settings.show_fps ? "VIEW_MENU_HIDE_FPS" : "VIEW_MENU_SHOW_FPS",
-                                   VIEW_MENU_FPS);
-          viewMenu.setContentLabel(
-              settings.show_image ? "VIEW_MENU_HIDE_BACKGROUND" : "VIEW_MENU_SHOW_BACKGROUND",
-              VIEW_MENU_BACKGROUND);
-          viewMenu.setContentLabel(
-              settings.show_key ? "VIEW_MENU_HIDE_KEY_SIGNATURE" : "VIEW_MENU_SHOW_KEY_SIGNATURE",
-              VIEW_MENU_KEY_SIGNATURE);
-          viewMenu.setContentLabel(settings.show_tempo ? "VIEW_MENU_HIDE_TEMPO" : "VIEW_MENU_SHOW_TEMPO",
-                                   VIEW_MENU_TEMPO);
-          editMenu.setContentLabel(
-              ctr.renderSheet ? "EDIT_MENU_DISABLE_SHEET_MUSIC" : "EDIT_MENU_ENABLE_SHEET_MUSIC",
-              EDIT_MENU_SHEET_MUSIC);
-          viewMenu.setContentLabel(
-              settings.measure_line ? "VIEW_MENU_HIDE_MEASURE_LINE" : "VIEW_MENU_SHOW_MEASURE_LINE",
-              VIEW_MENU_MEASURE_LINE);
-          viewMenu.setContentLabel(
-              settings.measure_number ? "VIEW_MENU_HIDE_MEASURE_NUMBER" : "VIEW_MENU_SHOW_MEASURE_NUMBER",
-              VIEW_MENU_MEASURE_NUMBER);
-          viewMenu.setContentLabel(settings.song_time_type != SONGTIME_NONE ? "VIEW_MENU_HIDE_SONG_TIME"
-                                                                            : "VIEW_MENU_SHOW_SONG_TIME",
-                                   VIEW_MENU_SONG_TIME);
-          viewMenu.setContentLabel(
-              settings.show_overview ? "VIEW_MENU_HIDE_OVERVIEW" : "VIEW_MENU_SHOW_OVERVIEW",
-              VIEW_MENU_OVERVIEW);
-          viewMenu.setContentLabel(settings.show_piano ? "VIEW_MENU_HIDE_PIANO" : "VIEW_MENU_SHOW_PIANO",
-                                   VIEW_MENU_PIANO);
+          set_menu_labels();
         }
-        ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
+        ctr.update_bars();
 
         ctr.open_file.reset();
       }
@@ -274,6 +273,9 @@ int main(int argc, char* argv[]) {
       ctr.image.start_load(ctr.open_image.getPath());
       ctr.open_image.reset();
     }
+    if (script.is_waiting()) {
+      script.set_view(settings);
+    }
     switch (ctr.image.update()) {
       case IMAGE_LOAD::OPENED:
         settings.show_image = true;
@@ -285,6 +287,11 @@ int main(int argc, char* argv[]) {
         break;
       default:
         break;
+    }
+    if (script.is_waiting()) {
+      action = script.finish(settings);
+      pauseOffset = ctr.timeOffset;
+      set_menu_labels();
     }
 
     if (ctr.getLiveState()) {
@@ -306,14 +313,7 @@ int main(int argc, char* argv[]) {
     unsigned int tl_offset = 4;
 
     // update menu variables
-    if (ctr.renderSheet) {
-      songTimePosition.y = 26.0f + ctr.barHeight;
-      ctr.topHeight = ctr.barHeight + ctr.menuHeight;
-    }
-    else {
-      songTimePosition.y = 26.0f;
-      ctr.topHeight = ctr.menuHeight;
-    }
+    songTimePosition.y = 26.0f + (ctr.renderSheet ? ctr.barHeight : 0);
 
     // these two have places of their own for the keys and time
     const bool is_roll = settings.display_mode != DISPLAY_ORBIT && settings.display_mode != DISPLAY_TONNETZ;
@@ -1136,7 +1136,7 @@ int main(int argc, char* argv[]) {
         editMenu.swapLabel("EDIT_MENU_DISABLE_SHEET_MUSIC", "EDIT_MENU_ENABLE_SHEET_MUSIC",
                            EDIT_MENU_SHEET_MUSIC);
         ctr.renderSheet = !ctr.renderSheet;
-        ctr.barHeight = ctr.renderSheet ? ctr.menuHeight + ctr.sheetHeight : ctr.menuHeight;
+        ctr.update_bars();
         break;
       case ACTION::FULLSCREEN:
         ctr.window.set_fullscreen(!ctr.window.is_fullscreen());
@@ -1156,12 +1156,12 @@ int main(int argc, char* argv[]) {
         break;
       case ACTION::LIVEPLAY:
         if (midiMenu.isContentLabel("MIDI_MENU_ENABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          settings.note_zoom *= 3;
-          settings.voronoi_zoom *= 3;
+          settings.note_zoom *= view_settings::live_zoom;
+          settings.voronoi_zoom *= view_settings::live_zoom;
         }
         else if (midiMenu.isContentLabel("MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY)) {
-          settings.note_zoom /= 3;
-          settings.voronoi_zoom /= 3;
+          settings.note_zoom /= view_settings::live_zoom;
+          settings.voronoi_zoom /= view_settings::live_zoom;
         }
         midiMenu.swapLabel("MIDI_MENU_ENABLE_LIVE_PLAY", "MIDI_MENU_DISABLE_LIVE_PLAY", MIDI_MENU_LIVE_PLAY);
         ctr.toggleLivePlay();

@@ -239,7 +239,7 @@ bool find_mki_midi(const string& bytes, string& midi_bytes) {
 
 }  // namespace
 
-fileType controller::load(const string& path, view_settings& settings) {
+fileType controller::load(const string& path, view_settings& settings, bool keep_look) {
   auto start = std::chrono::high_resolution_clock::now();
   const fileType type = getExtension(path) == "mki" ? FILE_MKI : FILE_MIDI;
 
@@ -264,7 +264,7 @@ fileType controller::load(const string& path, view_settings& settings) {
   const bool live = leave_live_view();
   midiData = midi_bytes;
 
-  if (type == FILE_MKI) {
+  if (type == FILE_MKI && !keep_look) {
     logW(LL_INFO, "load MKI:", path);
     read_mki(bytes, midifile, settings);
   }
@@ -273,7 +273,12 @@ fileType controller::load(const string& path, view_settings& settings) {
 
     file.load(midifile);
 
-    reset_colors();
+    if (keep_look) {
+      fill_track_colors();
+    }
+    else {
+      reset_colors();
+    }
   }
   return_to_live_view(live);
 

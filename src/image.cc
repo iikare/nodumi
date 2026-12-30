@@ -223,6 +223,12 @@ void imageController::fitHeight() {
   position.y = ctr.barHeight;
 }
 
+void imageController::place(double scale, const point& corner) {
+  this->scale = scale;
+  defaultScale = scale;
+  position = {static_cast<float>(corner.x), static_cast<float>(corner.y)};
+}
+
 void imageController::changeScale(double scaleOffset) {
   double oldScale = scale;
   double oldWidth = getWidth();

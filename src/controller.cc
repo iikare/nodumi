@@ -1150,6 +1150,11 @@ void controller::clear() {
   particle.clear();
 }
 
+void controller::update_bars() {
+  barHeight = renderSheet ? menuHeight + sheetHeight : menuHeight;
+  topHeight = renderSheet ? barHeight + menuHeight : menuHeight;
+}
+
 void controller::setCloseFlag() {
   programState = false;
   fileOutput.terminate();

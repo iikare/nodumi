@@ -75,6 +75,8 @@ class imageController {
 
   void fitWidth();
   void fitHeight();
+  // at a scale of its own size, with the top left corner at a place in the window
+  void place(double scale, const point& corner);
 
   // colors sampled evenly from the whole image
   const vector<colorRGB>& get_colors() const { return colors; }
@@ -83,6 +85,9 @@ class imageController {
 
   bool exists() const { return isLoaded; }
   bool movable() { return canMove; }
+
+  point get_own_size() const { return {image.width, image.height}; }
+  double get_scale() const { return scale; }
 
   int getX() { return position.x + offset.x; }
   int getY() { return position.y + offset.y; }

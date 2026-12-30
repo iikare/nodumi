@@ -7,6 +7,8 @@
 struct view_settings {
   // place of the now line when notes fall, as a fraction of the way up
   static constexpr double default_fall_now = 0.2;
+  // how much more live play is zoomed in
+  static constexpr double live_zoom = 3;
 
   bool now_line = true;
   bool show_fps = true;

@@ -66,6 +66,8 @@ class controller {
   bool init(vector<asset>& assetSet, const point& size, bool hidden);
   void unloadData();
   void setCloseFlag();
+  // for after sheet music is shown or hidden
+  void update_bars();
 
   font_face& getFont(const string& id, int size);
   texture& getImage(const string& imageIdentifier);
@@ -142,7 +144,8 @@ class controller {
   void clear();
   void rebuild_sheet();
   // the type of file loaded, or none if it can't be read, which leaves the open file in place
-  fileType load(const string& path, view_settings& settings);
+  // keep_look opens only the notes of an MKI file, and keeps the colors
+  fileType load(const string& path, view_settings& settings, bool keep_look = false);
   // the old file is kept if this fails
   bool save(const string& path, const view_settings& settings);
 
@@ -282,7 +285,8 @@ class controller {
 
   // shared across load/save routines
 
-  bool renderSheet;
+  // sheet music is shown by default, with or without a file
+  bool renderSheet = true;
   double livePlayOffset;
   int curMeasure;
   int pendingActionValue;
