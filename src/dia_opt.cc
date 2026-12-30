@@ -22,8 +22,6 @@ double find_slider_ratio(OPTION opt, int low, int high) {
 
 string format_amount(OPTION opt, int value) {
   switch (opt) {
-    case OPTION::SHADOW_DISTANCE:
-      return std::format("{} px", value);
     case OPTION::SHADOW_ANGLE:
       return std::format("{}°", value);
     case OPTION::LEVEL_GAMMA:

@@ -855,8 +855,13 @@ int main(int argc, char* argv[]) {
       if (shadow) {
         ctr.beginShaderMode("SH_SHADOW");
         const double shadow_angle = -(ctr.option.get(OPTION::SHADOW_ANGLE) + 90) * M_PI / 180;
-        float shadow_off_x = -ctr.option.get(OPTION::SHADOW_DISTANCE) * cos(shadow_angle);
-        float shadow_off_y = ctr.option.get(OPTION::SHADOW_DISTANCE) * sin(shadow_angle);
+        // the option is for the default window size, and looks the same at every other one
+        const double view_scale =
+            min(static_cast<double>(ctr.getWidth()) / W_WIDTH,
+                static_cast<double>(ctr.getHeight() - ctr.menuHeight) / (W_HEIGHT - ctr.menuHeight));
+        const double shadow_distance = view_scale * ctr.option.get(OPTION::SHADOW_DISTANCE);
+        const float shadow_off_x = -shadow_distance * cos(shadow_angle);
+        const float shadow_off_y = shadow_distance * sin(shadow_angle);
         draw_target(ctr.note_layer, {shadow_off_x, shadow_off_y});
         ctr.endShaderMode();
       }

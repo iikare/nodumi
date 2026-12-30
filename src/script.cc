@@ -207,7 +207,7 @@ const vector<setting_group>& get_groups() {
         {"pedal", ON_OFF, "sustain pedal", OPTION::SHOW_PEDAL},
         {"dynamic_labels", ON_OFF, "label color that fits the background", OPTION::DYNAMIC_LABEL},
         {"shadow", ON_OFF, "drop shadow", OPTION::SHADOW},
-        {"shadow_distance", WHOLE, "in pixels", OPTION::SHADOW_DISTANCE, {}, 0, 20},
+        {"shadow_distance", WHOLE, "in pixels at 1280x720", OPTION::SHADOW_DISTANCE, {}, 0, 20},
         {"shadow_angle", WHOLE, "in degrees", OPTION::SHADOW_ANGLE, {}, 0, 360},
         {"overlay_blend", ON_OFF, "overlay blending of the now line", OPTION::NOW_LINE_USE_OVERLAY}}},
       {"notes",
