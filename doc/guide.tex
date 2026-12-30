@@ -823,6 +823,7 @@ This feature is accessible via
 \mi{Color} $\rightarrow$ \mi{Color Scheme:} $\rightarrow$ \mi{Default}.
 
 \subsubsection{From Background}
+\label{subsec:frombackground}
 
 Note colors are generated in the main hues of the background image, found with a randomized \textit{k-means} algorithm.
 Their lightness is chosen to be readable on the part of the image behind the notes, or on the background color if the
@@ -833,7 +834,7 @@ If it makes notes easier to read, the image is darkened to 70\% brightness or mo
 \textcolor{lcol}{\hyperref[subsec:imageadjust]{Darken Background Image}} option. A darken level set manually is kept.
 Selecting the \mi{Default} color scheme or opening another image removes the darkening.
 With \mi{Enable Level Control (RGB)} or \mi{Enable Levels}, colors are found in the image with its levels applied instead,
-faint hues included, and are more saturated.
+faint hues included.
 
 With more than three tracks, colors form a gradient through the hues of the image, ordered by the average height of
 each track.
@@ -924,6 +925,7 @@ The size of the video is set with \mi{--size}. Without \mi{--video}, it is the s
 is at least 1280x720. Odd widths and heights lose a pixel in videos.
 
 \subsection{Script Files}
+\label{subsec:scriptfile}
 
 Options can be kept in a text file, one per line. Lines that start with \# are comments.
 
@@ -948,6 +950,7 @@ To record every song in a folder with it:
 Options on the command line override those in the file. Paths in the file are relative to its folder.
 
 \subsection{Presets}
+\label{subsec:preset}
 
 To use the settings, colors, and image of an MKI file for another song, open it with \mi{--preset}. Options override the
 preset.
@@ -1362,6 +1365,57 @@ identifiers will not be shown to the end-user.}
 \textcolor{lcol}{\hyperref[sec:obtain]{Obtaining Binaries}} section. The license chosen is the GNU General 
 Public License v3.0 (GPLv3), and the license terms are provided in the repository. As a summary, the end user is 
 guaranteed the freedom to run, study, share, and modify this program subject to the stipulations in the GPLv3 license.}
+
+\faqQ{Why does my exported video have no sound?}
+
+\faqA{No audio is produced by this program. Record the output of your synthesizer separately, then join it with the
+video: \mi{ffmpeg -i video.mp4 -i audio.wav -c:v copy output.mp4}.}
+
+\faqQ{How can I make another video with the same look?}
+
+\faqA{Save the song as an MKI file, then use it as a \textcolor{lcol}{\hyperref[subsec:preset]{preset}} for other songs. Settings can also be kept in a
+\textcolor{lcol}{\hyperref[subsec:scriptfile]{script file}}.}
+
+\faqQ{Why can't I export a video?}
+
+\faqA{\textcolor{lcol}{\hyperref[sec:video]{Video export}} requires \mi{ffmpeg} with \mi{libx264}, an open file, and Live Play Mode to be disabled.
+Errors are printed to the terminal.}
+
+\faqQ{Where are my preferences saved?}
+
+\faqA{Only in MKI files. There is no configuration file, so a new session starts with the default preferences. To use your own,
+open an MKI file saved with them.}
+
+\faqQ{Why is my single-track file shown in two colors?}
+
+\faqA{It is split into left and right hand by \textcolor{lcol}{\hyperref[subsec:adaptivetrackdivision]{Adaptive Track Division}}. To show it in one color, disable
+\mi{Adaptive Track Division (file)} in the preferences, then reload the file.}
+
+\faqQ{Why doesn't the sheet music match the published score?}
+
+\faqA{MIDI files store when keys are pressed, not how the music is written, so \textcolor{lcol}{\hyperref[subsec:sheetmusic]{sheet music}} is worked out
+from the notes. Another \textcolor{lcol}{\hyperref[subsec:quantize]{Quantization Threshold}} or \textcolor{lcol}{\hyperref[subsec:followtempo]{Follow Played Tempo}} setting can bring it
+closer to the score.}
+
+\faqQ{Why are there no dynamics in the sheet music?}
+
+\faqA{Dynamics are left out during live input, and for files with percussion, more than two parts, or several instruments in a part.
+They can also be hidden with the \textcolor{lcol}{\hyperref[subsec:dynamics]{Show Dynamics}} preference.}
+
+\faqQ{Why did the background image get darker?}
+
+\faqA{The \textcolor{lcol}{\hyperref[subsec:frombackground]{From Background}} color scheme darkens the image if it makes notes easier to read. To set the
+brightness yourself, use \mi{Enable Levels} in the \textcolor{lcol}{\hyperref[subsec:imageadjust]{preferences}}.}
+
+\faqQ{How can I get other colors from the same image?}
+
+\faqA{Select \textcolor{lcol}{\hyperref[subsec:frombackground]{From Background}} again; each use gives a different set. In scripts, change
+\mi{--color_seed}.}
+
+\faqQ{Why are notes grey with the From Background color scheme?}
+
+\faqA{The image has little color of its own. With \mi{Enable Levels} in the \textcolor{lcol}{\hyperref[subsec:imageadjust]{preferences}}, faint hues are
+used as well.}
 
 %\newpage
 
