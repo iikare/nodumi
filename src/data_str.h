@@ -121,6 +121,12 @@
                         {"PREF_ANGLE",                          "Shadow Angle"}, \
                         {"PREF_NOW_LINE_USE_OVERLAY",           "Enable Overlay Blend Mode"}, \
                         {"PREF_LEVEL_CONTROL",                  "Enable Level Control (RGB)"}, \
+                        {"PREF_LEVELS",                         "Enable Levels"}, \
+                        {"PREF_LEVEL_BLACK",                    "Input Black"}, \
+                        {"PREF_LEVEL_WHITE",                    "Input White"}, \
+                        {"PREF_LEVEL_GAMMA",                    "Gamma"}, \
+                        {"PREF_LEVEL_OUT_BLACK",                "Output Black"}, \
+                        {"PREF_LEVEL_OUT_WHITE",                "Output White"}, \
                         {"PREF_LIMIT_FPS",                      "Limit FPS"}, \
                         {"PREF_GPU_ENCODER",                    "Export Video with GPU"}, \
                         {"PREF_STRING_RESONANCE",               "Enable Sympathetic Strings"}, \

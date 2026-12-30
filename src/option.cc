@@ -31,6 +31,9 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::LEVEL_CONTROL_R)] = 255;
   opts[static_cast<int>(OPTION::LEVEL_CONTROL_G)] = 255;
   opts[static_cast<int>(OPTION::LEVEL_CONTROL_B)] = 255;
+  opts[static_cast<int>(OPTION::LEVEL_WHITE)] = 255;
+  opts[static_cast<int>(OPTION::LEVEL_GAMMA)] = 100;
+  opts[static_cast<int>(OPTION::LEVEL_OUT_WHITE)] = 255;
   opts[static_cast<int>(OPTION::LIMIT_FPS)] = true;
   opts[static_cast<int>(OPTION::SET_QUANTIZE)] = true;
   opts[static_cast<int>(OPTION::QUANTIZE_LIVE)] = 4;  // in 64ths
@@ -66,6 +69,7 @@ void optionController::invert(OPTION opt) {
     case OPTION::LIMIT_FPS:
     case OPTION::NOW_LINE_USE_OVERLAY:
     case OPTION::USE_LEVEL_CONTROL:
+    case OPTION::USE_LEVELS:
     case OPTION::SMOOTH_EDGES:
     case OPTION::GLOW:
     case OPTION::BAR_GLOW:
@@ -117,6 +121,12 @@ bool optionController::invalid(OPTION opt) {
       [[fallthrough]];
     case OPTION::LEVEL_CONTROL_B:
       return !get(OPTION::USE_LEVEL_CONTROL);
+    case OPTION::LEVEL_BLACK:
+    case OPTION::LEVEL_WHITE:
+    case OPTION::LEVEL_GAMMA:
+    case OPTION::LEVEL_OUT_BLACK:
+    case OPTION::LEVEL_OUT_WHITE:
+      return !get(OPTION::USE_LEVELS);
     case OPTION::ORBIT_SIDES:
       return !get(OPTION::SET_ORBIT_SIDES);
     case OPTION::ORBIT_TURN:
@@ -136,6 +146,14 @@ void optionController::set(OPTION opt, int value) {
 }
 
 void optionController::load(OPTION opt, int value) { apply(opt, value); }
+
+void optionController::reset_levels() {
+  load(OPTION::LEVEL_BLACK, 0);
+  load(OPTION::LEVEL_WHITE, 255);
+  load(OPTION::LEVEL_GAMMA, 100);
+  load(OPTION::LEVEL_OUT_BLACK, 0);
+  load(OPTION::LEVEL_OUT_WHITE, 255);
+}
 
 bool optionController::apply(OPTION opt, int value) {
   opts[static_cast<int>(opt)] = value;
@@ -196,6 +214,22 @@ bool optionController::apply(OPTION opt, int value) {
       break;
     case OPTION::USE_LEVEL_CONTROL:
       ctr.setShaderValue("SH_LEVEL", "use_rgb", value);
+      break;
+    case OPTION::USE_LEVELS:
+      ctr.setShaderValue("SH_LEVEL", "use_levels", value);
+      break;
+    case OPTION::LEVEL_GAMMA:
+      ctr.setShaderValue("SH_LEVEL", "gamma", value / 100.0f);
+      break;
+    case OPTION::LEVEL_BLACK:
+    case OPTION::LEVEL_WHITE:
+      ctr.setShaderValue("SH_LEVEL", "levels_in",
+                         vec2{get(OPTION::LEVEL_BLACK) / 255.0f, get(OPTION::LEVEL_WHITE) / 255.0f});
+      break;
+    case OPTION::LEVEL_OUT_BLACK:
+    case OPTION::LEVEL_OUT_WHITE:
+      ctr.setShaderValue("SH_LEVEL", "levels_out",
+                         vec2{get(OPTION::LEVEL_OUT_BLACK) / 255.0f, get(OPTION::LEVEL_OUT_WHITE) / 255.0f});
       break;
     case OPTION::NOW_LINE_USE_OVERLAY:
       ctr.setShaderValue("SH_OVERLAY", "use_line_color", value);

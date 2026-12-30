@@ -103,6 +103,14 @@ void dialogController::init() {
       OPTION::USE_LEVEL_CONTROL, {OPTION::LEVEL_CONTROL_R, OPTION::LEVEL_CONTROL_G, OPTION::LEVEL_CONTROL_B},
       ctr.text.getStringSet("PREF_LEVEL_CONTROL"), {{"0", "255"}, {"0", "255"}, {"0", "255"}},
       {{0, 255}, {0, 255}, {0, 255}}));
+  dia_opts.find(PREF::P3)->second.push_back(
+      dialogOption(OPTION::USE_LEVELS,
+                   {OPTION::LEVEL_BLACK, OPTION::LEVEL_WHITE, OPTION::LEVEL_GAMMA, OPTION::LEVEL_OUT_BLACK,
+                    OPTION::LEVEL_OUT_WHITE},
+                   ctr.text.getStringSet("PREF_LEVELS", "PREF_LEVEL_BLACK", "PREF_LEVEL_WHITE",
+                                         "PREF_LEVEL_GAMMA", "PREF_LEVEL_OUT_BLACK", "PREF_LEVEL_OUT_WHITE"),
+                   {{"0", "255"}, {"0", "255"}, {"0.1", "10"}, {"0", "255"}, {"0", "255"}},
+                   {{0, 255}, {0, 255}, {MIN_GAMMA, MAX_GAMMA}, {0, 255}, {0, 255}}));
 
   mode_opts.resize(DISPLAY_NONE);
   mode_opts[DISPLAY_STRINGS].push_back(dialogOption(DIA_OPT::CHECK_ONLY, OPTION::STRING_RESONANCE,

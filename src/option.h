@@ -20,6 +20,8 @@ class optionController {
   void set(OPTION opt, int value);
   // sets options from a file, also ones that are greyed out, before its notes are loaded
   void load(OPTION opt, int value);
+  // sets the levels of the image to values that change nothing
+  void reset_levels();
 
  private:
   // sets the option along with anything outside that mirrors it, false for one that can't be set

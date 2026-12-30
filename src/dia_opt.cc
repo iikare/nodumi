@@ -2,11 +2,25 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 
 #include "box.h"
 #include "build_target.h"
 #include "define.h"
 #include "wrap.h"
+
+namespace {
+
+// from 0 to 1; gamma is on a logarithmic scale, with no change in the middle
+double find_slider_ratio(OPTION opt, int low, int high) {
+  const double value = ctr.option.get(opt);
+  if (opt == OPTION::LEVEL_GAMMA) {
+    return std::log(value / low) / std::log(static_cast<double>(high) / low);
+  }
+  return (value - low) / (high - low);
+}
+
+}  // namespace
 
 dialogOption::dialogOption(DIA_OPT t, OPTION opt_t, const vector<string>& label) {
   if (t != DIA_OPT::CHECK_ONLY) {
@@ -69,6 +83,10 @@ dialogOption::dialogOption(OPTION opt_t, vector<OPTION> sub_opts_t, const vector
   result_set = res;
 }
 
+int dialogOption::get_slider_y(int index) const {
+  return y + boxOffset + 10 + (has_slider_labels() ? slider_label_size : 0) + index * get_slider_spacing();
+}
+
 bool dialogOption::on_check_box() const {
   const int label_width = measureTextEx(text[0], itemFontSize).x;
   return pointInBox(getMousePosition(), {x, y, labelOffset + label_width, itemRectSize});
@@ -95,7 +113,7 @@ int dialogOption::find_hovered_item() const {
   else if (type == DIA_OPT::SLIDER) {
     constexpr int margin = sliderBoxSize / 2;
     for (unsigned int i = 0; i < result_set.size(); ++i) {
-      const int slider_y = y_start + i * sliderVerticalSpacing - margin + 10;
+      const int slider_y = get_slider_y(i) - margin;
       if (pointInBox(getMousePosition(),
                      {x_start - margin, slider_y, sliderLineSize + 2 * margin, 2 * margin})) {
         return i;
@@ -144,7 +162,8 @@ int dialogOption::get_height() {
     case SUBBOX:
       return itemRectSize + 4 + link_sub_opt_set.size() * (boxH + boxRowSpacing);
     case SLIDER:
-      return itemRectSize + boxW + max(0, static_cast<int>(value_set.size() - 1) * sliderVerticalSpacing);
+      return itemRectSize + boxW + max(0, static_cast<int>(value_set.size() - 1) * get_slider_spacing()) +
+             (has_slider_labels() ? slider_label_size : 0);
     default:
       return 0;
   }
@@ -227,14 +246,23 @@ void dialogOption::renderBox() {
 
 void dialogOption::renderSlider() {
   int x_start = x + boxOffset;
-  int y_start = y + boxOffset + 10;
 
   for (unsigned int i = 0; i < result_set.size(); ++i) {
     int sub_opt_value = ctr.option.get(link_sub_opt_set[i]);
-
-    y_start += (i > 0) * sliderVerticalSpacing;
+    const int y_start = get_slider_y(i);
 
     constexpr int w = sliderLineSize;
+
+    if (has_slider_labels()) {
+      const auto& label_col = ctr.option.get(link_opt) ? ctr.bgDark : ctr.bgMenuShade;
+      const string amount = link_sub_opt_set[i] == OPTION::LEVEL_GAMMA
+                                ? std::format("{:.2f}", sub_opt_value / 100.0)
+                                : std::to_string(sub_opt_value);
+      const int label_y = y_start - slider_label_size - 8;
+      drawTextEx(text[i + 1], x_start, label_y, label_col, 255, slider_label_size);
+      drawTextEx(amount, x_start + w - measureTextEx(amount, slider_label_size).x, label_y, label_col, 255,
+                 slider_label_size);
+    }
 
     drawLineEx(x_start, y_start, x_start + w, y_start, 2, ctr.bgMenuShade);
 
@@ -259,7 +287,7 @@ void dialogOption::renderSlider() {
                  ctr.bgMenuShade);
     }
     const auto& [low, high] = result_set[i];
-    const float p_ratio = static_cast<float>(sub_opt_value - low) / (high - low);
+    const float p_ratio = find_slider_ratio(link_sub_opt_set[i], low, high);
     constexpr int p_size = sliderBoxSize;
 
     const auto& col = ctr.option.get(link_opt) ? ctr.bgOpt2 : ctr.bgMenuShade;
@@ -279,5 +307,8 @@ void dialogOption::updateSliderValue(int index) {
   constexpr int w = sliderLineSize;
   const auto& [low, high] = result_set[index];
   const double ratio = std::clamp(static_cast<double>(ctr.getMouseX() - x_start) / w, 0.0, 1.0);
-  ctr.option.set(link_sub_opt_set[index], low + std::lround(ratio * (high - low)));
+  const OPTION opt = link_sub_opt_set[index];
+  const double value = opt == OPTION::LEVEL_GAMMA ? low * std::pow(static_cast<double>(high) / low, ratio)
+                                                  : low + ratio * (high - low);
+  ctr.option.set(opt, std::lround(value));
 }

@@ -67,6 +67,8 @@ bool controller::init(vector<asset>& assetSet, const point& size, bool hidden) {
   setShaderValue("SH_LEVEL", "thr_r", 1.0f);
   setShaderValue("SH_LEVEL", "thr_g", 1.0f);
   setShaderValue("SH_LEVEL", "thr_b", 1.0f);
+  setShaderValue("SH_LEVEL", "use_levels", 0);
+  option.reset_levels();
 
   updateResolution();
   particle.init();
@@ -761,7 +763,12 @@ void controller::color_from_image(const view_settings& settings, unsigned int se
 
   vector<palette_background> background = {{paper, false}};
   if (image_shown) {
-    background = image.find_background(paper, level);
+    vector<colorRGB> shown_colors = image.get_colors();
+    if (option.get(OPTION::USE_LEVELS)) {
+      std::ranges::transform(shown_colors, shown_colors.begin(),
+                             [&](const colorRGB& col) { return apply_levels(col); });
+    }
+    background = image.find_background(shown_colors, paper, level);
   }
   image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1, count_track_colors(), seed);
 
@@ -807,6 +814,18 @@ void controller::color_from_image(const view_settings& settings, unsigned int se
     option.set(OPTION::DARKEN_IMAGE, image_darken);
     option.set(OPTION::SET_DARKEN_IMAGE, true);
   }
+}
+
+colorRGB controller::apply_levels(const colorRGB& col) {
+  const double black = option.get(OPTION::LEVEL_BLACK);
+  const double range = max(option.get(OPTION::LEVEL_WHITE) - black, 1.0);
+  const double power = 100.0 / option.get(OPTION::LEVEL_GAMMA);
+  const double out_black = option.get(OPTION::LEVEL_OUT_BLACK);
+  const double out_range = option.get(OPTION::LEVEL_OUT_WHITE) - out_black;
+  const auto apply = [&](double value) {
+    return out_black + out_range * std::pow(std::clamp((value - black) / range, 0.0, 1.0), power);
+  };
+  return {apply(col.r), apply(col.g), apply(col.b)};
 }
 
 void controller::undo_image_darken() {

@@ -38,6 +38,10 @@
 #define MIN_ORBIT_TURN 2
 #define MAX_ORBIT_TURN 18
 
+// of the background image, in hundredths
+#define MIN_GAMMA 10
+#define MAX_GAMMA 1000
+
 #define DEFAULT_FONT "YKLIGHT"
 #define GLYPH_FONT "LELAND"
 #define TEXT_SPACING 0

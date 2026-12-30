@@ -181,7 +181,19 @@ const vector<setting_group>& get_groups() {
          {},
          0,
          255},
-        {"image_levels", COLOR, "brightness of the red, green, and blue channels"}}},
+        {"image_levels", COLOR, "brightness of the red, green, and blue channels"},
+        {"image_black", WHOLE, "level that becomes black", OPTION::LEVEL_BLACK, {}, 0, 255},
+        {"image_white", WHOLE, "level that becomes white", OPTION::LEVEL_WHITE, {}, 0, 255},
+        {"image_gamma",
+         NUMBER,
+         "brightness of midtones, default is 1",
+         OPTION::LEVEL_GAMMA,
+         {},
+         MIN_GAMMA / 100.0,
+         MAX_GAMMA / 100.0,
+         100},
+        {"image_output_black", WHOLE, "level shown for black", OPTION::LEVEL_OUT_BLACK, {}, 0, 255},
+        {"image_output_white", WHOLE, "level shown for white", OPTION::LEVEL_OUT_WHITE, {}, 0, 255}}},
       {"effects",
        {{"particles", ON_OFF, "particles", OPTION::PARTICLE},
         {"glow", ON_OFF, "note glow"},
@@ -616,6 +628,8 @@ bool script_mode::check() const {
   expect(has_extension("song", PATH_DATA), "song", "has to be a MIDI or MKI file");
   expect(has_extension("image", PATH_IMAGE), "image", "has to be a PNG or JPG file");
   expect(has_extension("preset", PATH_MKI), "preset", "has to be an MKI file");
+  expect(find("image_black") == nullptr || find_number("image_white", 256) > find_number("image_black", 0),
+         "image_white", "has to be above image_black");
   if (has_video()) {
     expect(any_of(getExtension(find("video")->text), "mp4", "mkv"), "video", "has to be an MP4 or MKV file");
     expect(find("song") != nullptr || find("preset") != nullptr, "video", "needs a song");
@@ -732,6 +746,16 @@ ACTION script_mode::finish(view_settings& settings) {
 
 bool script_mode::apply(view_settings& settings) const {
   bool changed = false;
+  const bool has_levels = std::ranges::any_of(values, [](const auto& entry) {
+    const auto* option = std::get_if<OPTION>(&find_setting(entry.first)->place);
+    return option != nullptr && any_of(*option, OPTION::LEVEL_BLACK, OPTION::LEVEL_WHITE, OPTION::LEVEL_GAMMA,
+                                       OPTION::LEVEL_OUT_BLACK, OPTION::LEVEL_OUT_WHITE);
+  });
+  if (has_levels && !ctr.option.get(OPTION::USE_LEVELS)) {
+    // a preset can have others that are turned off
+    ctr.option.reset_levels();
+    ctr.option.load(OPTION::USE_LEVELS, true);
+  }
   for (const auto& [name, value] : values) {
     const setting& item = *find_setting(name);
     const int amount = value.numbers.empty() ? !value.is_off : lround(value.numbers[0] * item.unit);

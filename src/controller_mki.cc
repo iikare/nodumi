@@ -54,6 +54,11 @@
 // 0x2D:[4:0]  least length of its turns in half seconds, or 0 in older files (v1f)
 // 0x30-0x33   DISPLAY_VORONOI zoom, float in pixels per 1 / ZOOM_TPS seconds, 0 in older files
 // 0x34-0x37   now line position of falling notes, float as a fraction of the way up (v1f)
+// 0x38        input black of the image (v1f)
+// 0x39        input white (v1f)
+// 0x3A-0x3B   gamma in hundredths, or 0 in older files (v1f)
+// 0x3C        output black (v1f)
+// 0x3D        output white (v1f)
 // 0x40-0x43   zoom, float in pixels per 1 / ZOOM_TPS seconds
 // 0x44-0x47   image position, two 16 bit integers
 // 0x48-0x4B   image scale, float
@@ -114,6 +119,7 @@ constexpr option_flag flags_29[] = {
     {OPTION::SET_ORBIT_SIDES, 7, 'f'},
     {OPTION::TONNETZ_PATH, 4, 'f'},
     {OPTION::STRING_RESONANCE, 3, 'f'},
+    {OPTION::USE_LEVELS, 1, 'f'},
 };
 
 template <size_t N>
@@ -391,6 +397,17 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   if (fall_now > 0 && fall_now < 1) {
     settings.fall_now = fall_now;
   }
+  option.reset_levels();
+  const uint8_t black = read_byte();
+  const uint8_t white = read_byte();
+  const auto gamma = reader.read<uint16_t>();
+  if (minor >= 'f' && gamma != 0) {
+    option.load(OPTION::LEVEL_BLACK, black);
+    option.load(OPTION::LEVEL_WHITE, white);
+    option.load(OPTION::LEVEL_GAMMA, std::clamp<int>(gamma, MIN_GAMMA, MAX_GAMMA));
+    option.load(OPTION::LEVEL_OUT_BLACK, read_byte());
+    option.load(OPTION::LEVEL_OUT_WHITE, read_byte());
+  }
   reader.move_to(0x40);
   if (read_zoom(settings.note_zoom) && !has_voronoi_zoom && settings.display_mode == DISPLAY_VORONOI) {
     settings.voronoi_zoom = settings.note_zoom;
@@ -474,6 +491,11 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.fill_to(0x30);
   writer.write<float>(settings.voronoi_zoom * zoom_scale);
   writer.write<float>(settings.fall_now);
+  writer.write<uint8_t>(option.get(OPTION::LEVEL_BLACK));
+  writer.write<uint8_t>(option.get(OPTION::LEVEL_WHITE));
+  writer.write<uint16_t>(option.get(OPTION::LEVEL_GAMMA));
+  writer.write<uint8_t>(option.get(OPTION::LEVEL_OUT_BLACK));
+  writer.write<uint8_t>(option.get(OPTION::LEVEL_OUT_WHITE));
   writer.fill_to(0x40);
   writer.write<float>(settings.note_zoom * zoom_scale);
 
