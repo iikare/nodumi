@@ -127,9 +127,9 @@ void imageController::show(load_job& job) {
     return value > 0 && value * max(image.width, image.height) < max_size;
   };
   if (!job.from_path && is_valid(job.placement.scale) && is_valid(job.placement.default_scale)) {
-    position = job.placement.position;
-    scale = job.placement.scale;
-    defaultScale = job.placement.default_scale;
+    placed = job.placement;
+    follow_window();
+    follow_bars();
     return;
   }
 
@@ -139,6 +139,34 @@ void imageController::show(load_job& job) {
     defaultScale = scale;
   }
   ctr.renderSheet ? position = {0, static_cast<float>(ctr.topHeight)} : position = {0, 0};
+  keep_place();
+}
+
+void imageController::keep_place() {
+  placed = {position, scale, defaultScale, {ctr.getWidth(), ctr.getHeight()}, ctr.barHeight};
+}
+
+void imageController::follow_window() {
+  const double old_height = placed.window.y - placed.top;
+  const double new_height = ctr.getHeight() - placed.top;
+  if (!isLoaded || placed.window.x <= 0 || old_height <= 0 || new_height <= 0) {
+    return;
+  }
+  // an image that covers everything still does at another aspect ratio
+  const double growth = max(static_cast<double>(ctr.getWidth()) / placed.window.x, new_height / old_height);
+  const auto move = [&](double place, double old_middle, double new_middle) {
+    return static_cast<float>(new_middle + (place - old_middle) * growth);
+  };
+  position = {move(placed.position.x, placed.window.x / 2.0, ctr.getWidth() / 2.0),
+              move(placed.position.y, placed.top + old_height / 2, placed.top + new_height / 2)};
+  scale = placed.scale * growth;
+  defaultScale = placed.default_scale * growth;
+}
+
+void imageController::follow_bars() {
+  if (isLoaded && placed.top != ctr.barHeight) {
+    keep_place();
+  }
 }
 
 void imageController::unloadData() {
@@ -170,15 +198,8 @@ void imageController::clear_image() {
 
 void imageController::render() {
   if (isLoaded) {
-    // grows with the notes when rows are hidden above the window, from the top center of the note area
-    const double note_height = ctr.getHeight() - ctr.barHeight;
-    const double growth = note_height / (note_height - ctr.window.get_hidden_rows());
-    const double middle = ctr.getWidth() / 2.0;
-    const vec2 corner = {static_cast<float>(middle + (position.x + offset.x - middle) * growth),
-                         static_cast<float>(ctr.barHeight + (position.y + offset.y - ctr.barHeight) * growth)};
-
     ctr.beginShaderMode("SH_LEVEL");
-    drawTextureEx(imageTex, corner, scale * growth);
+    drawTextureEx(imageTex, {position.x + offset.x, position.y + offset.y}, scale);
     ctr.endShaderMode();
   }
 }
@@ -206,6 +227,7 @@ void imageController::finalizePosition() {
     position.x += offset.x;
     position.y += offset.y;
     offset = {0, 0};
+    keep_place();
   }
 }
 
@@ -214,6 +236,7 @@ void imageController::fitWidth() {
   double newScale = static_cast<double>(ctr.getWidth()) / getWidth();
   changeScale(newScale);
   position.x = 0;
+  keep_place();
 }
 
 void imageController::fitHeight() {
@@ -221,12 +244,14 @@ void imageController::fitHeight() {
   double newScale = static_cast<double>(ctr.getHeight() - ctr.barHeight) / getHeight();
   changeScale(newScale);
   position.y = ctr.barHeight;
+  keep_place();
 }
 
 void imageController::place(double scale, const point& corner) {
   this->scale = scale;
   defaultScale = scale;
   position = {static_cast<float>(corner.x), static_cast<float>(corner.y)};
+  keep_place();
 }
 
 void imageController::changeScale(double scaleOffset) {
@@ -251,6 +276,7 @@ void imageController::changeScale(double scaleOffset) {
 
   position.x -= ratioX * expX;
   position.y -= ratioY * expY;
+  keep_place();
 }
 
 vector<palette_background> imageController::find_background(const vector<colorRGB>& shown_colors,

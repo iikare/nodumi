@@ -616,6 +616,7 @@ void controller::updateKeyState() {
 void controller::resize_view() {
   updateResolution();
   updateFrameBuffer();
+  image.follow_window();
 }
 
 void controller::updateDimension(double& nowLineX) {
@@ -1173,6 +1174,7 @@ void controller::clear() {
 void controller::update_bars() {
   barHeight = renderSheet ? menuHeight + sheetHeight : menuHeight;
   topHeight = renderSheet ? barHeight + menuHeight : menuHeight;
+  image.follow_bars();
 }
 
 void controller::setCloseFlag() {

@@ -32,6 +32,7 @@
 // 0x0A:[3:0]  display mode, as a place in saved_modes
 // 0x0B:[7:4]  song time type
 // 0x0B:[3:0]  tonic offset
+// 0x0C-0x0F   size of the window the image was placed in, two 16 bit integers, 0 in older files (v1f)
 // 0x10-0x11   options, see option_flag
 // 0x12:[7:2]  hand range
 // 0x12:[1:0]  CIE function
@@ -337,6 +338,14 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
   const uint8_t song_time = read_byte();
   settings.song_time_type = std::min<int>(song_time >> 4, SONGTIME_NONE);
   settings.tonic_offset = (song_time & 0xF) % TONIC_COUNT;
+  image_placement placement = {};
+  placement.window.x = reader.read<uint16_t>();
+  placement.window.y = reader.read<uint16_t>();
+  update_bars();
+  placement.top = barHeight;
+  if (placement.window.x == 0 || placement.window.y <= placement.top) {
+    placement.window = {W_WIDTH, W_HEIGHT};
+  }
 
   reader.move_to(0x10);
   load_flags(flags_10, read_byte(), minor);
@@ -417,7 +426,6 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
     settings.voronoi_zoom = settings.note_zoom;
   }
 
-  image_placement placement = {};
   placement.position.x = reader.read<int16_t>();
   placement.position.y = reader.read<int16_t>();
   placement.scale = reader.read_float();
@@ -467,6 +475,11 @@ bool controller::save(const string& path, const view_settings& settings) {
   const int saved_mode = std::ranges::find(saved_modes, settings.display_mode) - std::begin(saved_modes);
   writer.write<uint8_t>(settings.color_mode << 4 | saved_mode);
   writer.write<uint8_t>(settings.song_time_type << 4 | settings.tonic_offset);
+  const image_placement& placed = image.placed;
+  if (image.exists()) {
+    writer.write<uint16_t>(placed.window.x);
+    writer.write<uint16_t>(placed.window.y);
+  }
 
   writer.fill_to(0x10);
   writer.write(pack_flags(flags_10));
@@ -509,11 +522,11 @@ bool controller::save(const string& path, const view_settings& settings) {
 
   if (image.exists()) {
     // an image can reach further than what is saved
-    for (const float place : {image.position.x, image.position.y}) {
-      writer.write<int16_t>(std::clamp<float>(place, INT16_MIN, INT16_MAX));
+    for (const float place : {placed.position.x, placed.position.y}) {
+      writer.write<int16_t>(std::clamp<float>(std::round(place), INT16_MIN, INT16_MAX));
     }
-    writer.write<float>(image.scale);
-    writer.write<float>(image.defaultScale);
+    writer.write<float>(placed.scale);
+    writer.write<float>(placed.default_scale);
     writer.write<float>(image.meanV);
     writer.write(image.numColors);
   }

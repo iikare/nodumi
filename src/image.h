@@ -37,6 +37,9 @@ struct image_placement {
   vec2 position;
   double scale;
   double default_scale;
+  // size of the window it was placed in, and where the notes started
+  point window = {0, 0};
+  int top = 0;
 };
 
 class imageController {
@@ -77,6 +80,10 @@ class imageController {
   void fitHeight();
   // at a scale of its own size, with the top left corner at a place in the window
   void place(double scale, const point& corner);
+  // for a new window size, keeps the same part of the image behind the notes
+  void follow_window();
+  // for when sheet music is shown or hidden, which leaves the image where it is
+  void follow_bars();
 
   // colors sampled evenly from the whole image
   const vector<colorRGB>& get_colors() const { return colors; }
@@ -129,6 +136,8 @@ class imageController {
 
   void cancel_load();
   void show(load_job& job);
+  // to be called after each change made to the placement
+  void keep_place();
   void clear_image();
 
   std::unique_ptr<load_job> pending;
@@ -150,6 +159,8 @@ class imageController {
   point offset;
   double scale;
   double defaultScale;
+  // as last set, other window sizes are worked out from it
+  image_placement placed = {};
   double meanV;
   int numColors;
 
