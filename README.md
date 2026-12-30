@@ -59,12 +59,33 @@ To compile the documentation, run `make doc`. This needs `xelatex` (run with `--
 package with `inkscape`.
 
 # usage
-If executing `nodumi` from the command-line, up to two optional arguments (in any order) are accepted:
+All arguments are optional and can be in any order:
 ```sh
-./bin/nodumi path/to/file.(mid|midi|mki) path/to/image.(png|jpg|jpeg)
+./bin/nodumi [options] path/to/file.(mid|midi|mki) path/to/image.(png|jpg|jpeg)
 ```
 
 Files can also be dropped onto the window. Otherwise, use the built-in graphical commands.
+
+View settings, colors, and preferences can be set with options. `--help` lists them. To record a video without opening a window:
+```sh
+./bin/nodumi song.mid --mode tonnetz --sheet=off --size 1920x1080 --video song.mp4
+```
+
+Options can be kept in a script file, one per line:
+```sh
+# falling.txt
+orientation = falling
+piano
+sheet = off
+size = 1920x1080
+background_color = #101820
+note_off_colors = #2A9D8F,#E76F51
+```
+
+To record every song in a folder with it:
+```sh
+for song in *.mid; do ./bin/nodumi --script falling.txt "$song" --video "${song%.mid}.mp4"; done
+```
 
 # license
 `nodumi` is licensed under GPLv3.
