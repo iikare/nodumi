@@ -24,7 +24,7 @@ optionController::optionController() {
   opts[static_cast<int>(OPTION::PARTICLE)] = false;
   opts[static_cast<int>(OPTION::SCALE_VELOCITY)] = false;
   opts[static_cast<int>(OPTION::SHADOW)] = false;
-  opts[static_cast<int>(OPTION::SHADOW_DISTANCE)] = 8;
+  opts[static_cast<int>(OPTION::SHADOW_DISTANCE)] = 5;
   opts[static_cast<int>(OPTION::SHADOW_ANGLE)] = 135;
   opts[static_cast<int>(OPTION::NOW_LINE_USE_OVERLAY)] = false;
   opts[static_cast<int>(OPTION::USE_LEVEL_CONTROL)] = false;
