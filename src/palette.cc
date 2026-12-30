@@ -13,6 +13,8 @@ namespace {
 
 // below this, a color passes for grey
 constexpr double min_chroma = 10;
+// from here on, a vivid color is vivid enough
+constexpr double full_chroma = 50;
 
 double find_chroma(const colorLAB& col) { return std::hypot(col.a, col.b); }
 
@@ -53,8 +55,8 @@ colorRGB to_rgb(const colorLAB& col) {
 }  // namespace
 
 image_palette::image_palette(const vector<colorRGB>& image, vector<palette_background> background,
-                             double min_brightness, int track_count, unsigned int seed)
-    : rng(seed), background(std::move(background)) {
+                             double min_brightness, bool vivid, int track_count, unsigned int seed)
+    : rng(seed), vivid(vivid), background(std::move(background)) {
   constexpr size_t max_points = 512;
   std::ranges::shuffle(this->background, rng);
   this->background.resize(min(this->background.size(), max_points));
@@ -78,6 +80,9 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   constexpr int gradient_sample = 12;
   vector<choice> choices;
   for (const note_style& style : styles) {
+    if (style.only_vivid && !vivid) {
+      continue;
+    }
     choice best = {-1, 1, &style, {}};
     for (const double level : {1.0, 0.9, 0.8, 0.7}) {
       // darkening only helps light notes
@@ -104,6 +109,11 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
       if (track_count > max_picked) {
         // colorful gradients are easier to tell apart
         score += 0.4 * min(find_length(sample) / 100, 1.0);
+      }
+      else if (vivid) {
+        for (const shade& s : sample) {
+          score += 0.3 * min(find_chroma(s.off) / full_chroma, 1.0) / sample.size();
+        }
       }
       if (score > best.score) {
         best = {score, level, &style, std::move(found)};
@@ -203,7 +213,7 @@ void image_palette::find_groups(const vector<colorRGB>& image) {
   // hues that color only a few spots of the image are left out
   constexpr double min_cover = 0.09;
   // greys are left out of images with more color than this
-  constexpr double max_colorful = 0.75;
+  const double max_colorful = vivid ? 0.25 : 0.75;
   constexpr double max_hue_gap = 15 * M_PI / 180;
   for (size_t i = 0; i < centers.size(); i++) {
     if (sizes[i] == 0) {
@@ -275,12 +285,13 @@ vector<image_palette::shade> image_palette::make_shades(const note_style& style)
     max_weight = max(max_weight, group.weight);
   }
 
+  const vector<double> chroma_scales = vivid ? vector{1.0, 1.3, 1.6} : vector{0.7, 1.0, 1.3};
   vector<shade> result;
   for (size_t i = 0; i < groups.size(); i++) {
     const auto& [base, weight] = groups[i];
     const bool grey = find_chroma(base) < min_chroma;
     for (double l = style.first_l; l <= style.last_l; l += step) {
-      for (const double scale : {0.7, 1.0, 1.3}) {
+      for (const double scale : chroma_scales) {
         if (grey && scale != 1) {
           continue;
         }
@@ -294,7 +305,8 @@ vector<image_palette::shade> image_palette::make_shades(const note_style& style)
           continue;
         }
         // greys are for images that are mostly grey
-        const double vividness = colorful_share * min(find_chroma(off) / 40, 1.0);
+        const double vividness = vivid ? 1.3 * min(find_chroma(off) / full_chroma, 1.0)
+                                       : colorful_share * min(find_chroma(off) / 40, 1.0);
         const double likeness = std::sqrt(weight / max_weight) - std::abs(base.l - l) / 50;
         result.push_back({off, on, static_cast<int>(i),
                           0.7 * find_readability(off) + 0.3 * find_readability(on),

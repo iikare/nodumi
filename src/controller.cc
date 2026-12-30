@@ -746,32 +746,24 @@ void controller::color_from_image(const view_settings& settings, unsigned int se
   const bool image_shown = settings.show_image && !has_cells;
   const colorRGB paper = has_cells ? get_cell_color() : bgColor;
 
-  // a level set by hand stays
+  // levels set by hand stay as they are
+  const bool has_levels = option.get(OPTION::USE_LEVELS) || option.get(OPTION::USE_LEVEL_CONTROL);
+  if (has_levels) {
+    undo_image_darken();
+  }
   const bool darkened = option.get(OPTION::SET_DARKEN_IMAGE);
   const bool own_level = darkened && option.get(OPTION::DARKEN_IMAGE) != image_darken;
-  const bool can_darken = image_shown && !own_level;
+  const bool can_darken = image_shown && !own_level && !has_levels;
 
-  colorRGB level(1, 1, 1);
-  if (own_level) {
-    const double darken = option.get(OPTION::DARKEN_IMAGE) / 255.0;
-    level = {darken, darken, darken};
-  }
-  if (option.get(OPTION::USE_LEVEL_CONTROL)) {
-    level.r *= option.get(OPTION::LEVEL_CONTROL_R) / 255.0;
-    level.g *= option.get(OPTION::LEVEL_CONTROL_G) / 255.0;
-    level.b *= option.get(OPTION::LEVEL_CONTROL_B) / 255.0;
-  }
-
+  vector<colorRGB> colors = image.get_colors();
+  std::ranges::transform(colors, colors.begin(), [&](const colorRGB& col) { return apply_levels(col); });
   vector<palette_background> background = {{paper, false}};
   if (image_shown) {
-    vector<colorRGB> shown_colors = image.get_colors();
-    if (option.get(OPTION::USE_LEVELS)) {
-      std::ranges::transform(shown_colors, shown_colors.begin(),
-                             [&](const colorRGB& col) { return apply_levels(col); });
-    }
-    background = image.find_background(shown_colors, paper, level);
+    background =
+        image.find_background(colors, paper, own_level ? option.get(OPTION::DARKEN_IMAGE) / 255.0 : 1);
   }
-  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1, count_track_colors(), seed);
+  stretch_levels(colors);
+  image_palette palette(colors, background, can_darken ? 0.7 : 1, has_levels, count_track_colors(), seed);
 
   vector<colorRGB> track_on;
   vector<colorRGB> track_off;
@@ -817,17 +809,46 @@ void controller::color_from_image(const view_settings& settings, unsigned int se
   }
 }
 
-colorRGB controller::apply_levels(const colorRGB& col) {
-  const double black = option.get(OPTION::LEVEL_BLACK);
-  const double range = max(option.get(OPTION::LEVEL_WHITE) - black, 1.0);
-  const double power = 100.0 / option.get(OPTION::LEVEL_GAMMA);
-  const double out_black = option.get(OPTION::LEVEL_OUT_BLACK);
-  const double out_range = option.get(OPTION::LEVEL_OUT_WHITE) - out_black;
-  const auto apply = [&](double value) {
-    const double ratio = std::clamp((value - black) / range, 0.0, 1.0);
-    return max(out_black + out_range * std::pow(ratio, power), 0.0);
-  };
-  return {apply(col.r), apply(col.g), apply(col.b)};
+colorRGB controller::apply_levels(colorRGB col) {
+  if (option.get(OPTION::USE_LEVELS)) {
+    const double black = option.get(OPTION::LEVEL_BLACK);
+    const double range = max(option.get(OPTION::LEVEL_WHITE) - black, 1.0);
+    const double power = 100.0 / option.get(OPTION::LEVEL_GAMMA);
+    const double out_black = option.get(OPTION::LEVEL_OUT_BLACK);
+    const double out_range = option.get(OPTION::LEVEL_OUT_WHITE) - out_black;
+    const auto apply = [&](double value) {
+      const double ratio = std::clamp((value - black) / range, 0.0, 1.0);
+      return max(out_black + out_range * std::pow(ratio, power), 0.0);
+    };
+    col = {apply(col.r), apply(col.g), apply(col.b)};
+  }
+  const colorRGB level = get_channel_levels();
+  return {col.r * level.r, col.g * level.g, col.b * level.b};
+}
+
+void controller::stretch_levels(vector<colorRGB>& colors) {
+  int darkest = 0;
+  int brightest = 255;
+  if (option.get(OPTION::USE_LEVELS)) {
+    // the other way around for an inverted image
+    std::tie(darkest, brightest) =
+        std::minmax({max(option.get(OPTION::LEVEL_OUT_BLACK), 0), option.get(OPTION::LEVEL_OUT_WHITE)});
+  }
+  const colorRGB level = get_channel_levels();
+  const double top = max({level.r, level.g, level.b, 1 / 255.0});
+  const double scale = 255 / (max(brightest - darkest, 1) * top);
+  for (colorRGB& col : colors) {
+    col = {(col.r - darkest * level.r) * scale, (col.g - darkest * level.g) * scale,
+           (col.b - darkest * level.b) * scale};
+  }
+}
+
+colorRGB controller::get_channel_levels() {
+  if (!option.get(OPTION::USE_LEVEL_CONTROL)) {
+    return {1, 1, 1};
+  }
+  return {option.get(OPTION::LEVEL_CONTROL_R) / 255.0, option.get(OPTION::LEVEL_CONTROL_G) / 255.0,
+          option.get(OPTION::LEVEL_CONTROL_B) / 255.0};
 }
 
 void controller::undo_image_darken() {

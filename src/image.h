@@ -87,10 +87,10 @@ class imageController {
 
   // colors sampled evenly from the whole image
   const vector<colorRGB>& get_colors() const { return colors; }
-  // what is behind the notes, with the image scaled by level and paper where it doesn't reach
+  // what is behind the notes, with the image darkened to a brightness and paper where it doesn't reach
   // shown_colors has a color for each of get_colors
   vector<palette_background> find_background(const vector<colorRGB>& shown_colors, const colorRGB& paper,
-                                             const colorRGB& level) const;
+                                             double brightness) const;
 
   bool exists() const { return isLoaded; }
   bool movable() { return canMove; }

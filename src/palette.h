@@ -18,9 +18,9 @@ struct palette_background {
 // note colors in the main hues of an image, readable on what is behind the notes
 class image_palette {
  public:
-  // image can be darkened down to min_brightness for them
+  // image can be darkened down to min_brightness for them; vivid ones are more saturated, and can be darker
   image_palette(const vector<colorRGB>& image, vector<palette_background> background, double min_brightness,
-                int track_count, unsigned int seed);
+                bool vivid, int track_count, unsigned int seed);
 
   // brightness of the image that suits the colors, up to 1
   double get_brightness() const { return brightness; }
@@ -48,9 +48,11 @@ class image_palette {
     double first_l;
     double last_l;
     double on_shift;
+    bool only_vivid;
     bool is_dark() const { return last_l < 50; }
   };
-  static constexpr note_style styles[] = {{22, 42, 22}, {58, 74, 20}, {80, 92, -22}};
+  static constexpr note_style styles[] = {
+      {22, 42, 22, false}, {58, 74, 20, false}, {80, 92, -22, false}, {48, 64, 22, true}};
   // how much more colorful sounding notes are
   static constexpr double on_chroma = 1.2;
 
@@ -80,6 +82,7 @@ class image_palette {
   static double find_length(const vector<shade>& gradient);
 
   std::mt19937 rng;
+  bool vivid;
   vector<hue_group> groups;
   // each palette favors other hues
   vector<double> hue_appeal;

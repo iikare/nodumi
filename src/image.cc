@@ -280,8 +280,7 @@ void imageController::changeScale(double scaleOffset) {
 }
 
 vector<palette_background> imageController::find_background(const vector<colorRGB>& shown_colors,
-                                                            const colorRGB& paper,
-                                                            const colorRGB& level) const {
+                                                            const colorRGB& paper, double brightness) const {
   vector<palette_background> result;
   const double left = position.x + offset.x;
   const double top = position.y + offset.y;
@@ -294,7 +293,7 @@ vector<palette_background> imageController::find_background(const vector<colorRG
     const double y = top + ratio_y * height;
     if (x >= 0 && x < ctr.getWidth() && y >= ctr.topHeight && y < bottom) {
       const colorRGB& col = shown_colors[i];
-      result.push_back({{col.r * level.r, col.g * level.g, col.b * level.b}, true});
+      result.push_back({{col.r * brightness, col.g * brightness, col.b * brightness}, true});
     }
   }
 

@@ -312,8 +312,12 @@ class controller {
   void update_video();
   void stop_video();
   void show_video_progress();
-  // the same as in SH_LEVEL
-  colorRGB apply_levels(const colorRGB& col);
+  // the same as in SH_LEVEL, aside from darkening
+  colorRGB apply_levels(colorRGB col);
+  // undoes the dimming of colors by the levels, which would leave hardly any hue
+  void stretch_levels(vector<colorRGB>& colors);
+  // for each channel, 1 without level control
+  colorRGB get_channel_levels();
   // for when the notes change, forgets what was worked out from them
   void reset_views();
   // fits everything drawn into to the size of the window
