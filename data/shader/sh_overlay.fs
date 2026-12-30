@@ -1,69 +1,82 @@
 #version 330
-in vec2 fragTexCoord;
-in vec4 fragColor;
 
-uniform sampler2D texture0;
+in vec2 fragTexCoord;
+flat in uint dark_parts;
+
+// the pixels behind the line
 uniform sampler2D texture1;
 uniform vec2 u_resolution;
 // across texture1 along the line
 uniform vec2 line_dir;
+// ends of the line on texture1
+uniform vec2 line_span;
+// width of the drawn area, and how far the line fades to its sides, in pixels
+uniform float area_width;
+uniform float softness;
 uniform vec3 line_color;
 uniform int use_line_color;
+// whether each cell under the line counts, however small
+uniform int by_cell;
 uniform int hover;
 
 out vec4 finalColor;
 
-vec3 blend(vec3 fg, vec3 bg) {
-  return mix(1.0 - 2.0 * (1.0 - bg) * (1.0 - fg), 2.0 * bg * fg, step(bg, vec3(0.5)));
-}
+const int part_count = 32;
 
 float find_luma(vec3 color) {
   return dot(color, vec3(0.299f, 0.587f, 0.114f));
 }
 
-// overlay on dark colors, darkened on light ones
-vec3 find_line(vec3 fg, float along) {
-  vec3 under = texture(texture1, along * line_dir).rgb;
+bool is_dark_part(int part) {
+  return (dark_parts >> clamp(part, 0, part_count - 1) & 1u) != 0u;
+}
 
+bool is_on_bright_cell(float along) {
   // average of nearby pixels, so that thin borders and noise don't break up the line
   const int reach = 8;
   float luma = 0.0f;
   for (int i = -reach; i <= reach; i++) {
     luma += find_luma(texture(texture1, (along + i / dot(u_resolution, line_dir)) * line_dir).rgb);
   }
-  luma /= 2 * reach + 1;
-
-  // past this, darkening stands out more than overlay
-  if (luma > 0.6f) {
-    return 0.5f * under;
-  }
-  const float opacity = 0.75f;
-  vec3 line = mix(under, blend(fg, under), opacity);
-  // mixed with white where overlay hardly shows
-  const float least_white = 0.45f;
-  float line_luma = find_luma(line);
-  float missing = mix(find_luma(under), 1.0f, least_white) - line_luma;
-  return mix(line, vec3(1.0f), clamp(missing / max(1.0f - line_luma, 1e-3f), 0.0f, 1.0f));
+  return luma > 0.6f * (2 * reach + 1);
 }
 
 void main() {
-  vec2 st = fragTexCoord;
-  st.y = 1.0f - st.y;
-  vec4 tex_color_a = texture(texture0, st);
-  vec4 tex_color_b = texture(texture1, st.y * line_dir);
+  if (use_line_color == 0) {
+    finalColor = vec4(line_color, hover != 0 ? 1.0f : 0.5f);
+    return;
+  }
 
-  if (use_line_color != 0) {
-    finalColor = vec4(find_line(tex_color_a.rgb, st.y), tex_color_b.a);
-    if (hover != 0) { // brightened state by default
-      finalColor.a = finalColor.a / 2.0f; 
-    }
+  float along = mix(line_span.x, line_span.y, fragTexCoord.y);
+  vec3 under = texture(texture1, along * line_dir).rgb;
+  float side = (fragTexCoord.x - 0.5f) * area_width / softness;
+  float amount = exp(-0.5f * side * side) * (hover != 0 ? 1.7f : 1.0f);
+
+  bool dark = false;
+  if (by_cell != 0) {
+    dark = is_on_bright_cell(along);
   }
   else {
-    // uses overlay blending
-    finalColor = vec4(line_color, 1.0f);
-    if (hover == 0) {
-      finalColor.a = finalColor.a / 2.0f; 
+    float place = fragTexCoord.y * part_count;
+    int part = int(place);
+    dark = is_dark_part(part);
+    // fades out and in again where it changes
+    const float fade = 0.5f;
+    if (is_dark_part(part - 1) != dark) {
+      amount *= smoothstep(0.0f, fade, fract(place));
+    }
+    if (is_dark_part(part + 1) != dark) {
+      amount *= smoothstep(0.0f, fade, 1.0f - fract(place));
     }
   }
 
+  if (dark) {
+    finalColor = vec4(0.2f * under, 0.45f * amount);
+  }
+  else {
+    // mixed with white, as overlay hardly shows on dark colors
+    const float white_share = 0.65f;
+    vec3 overlay = min(2.0f * under, 1.0f);
+    finalColor = vec4(mix(overlay, vec3(1.0f), white_share), 0.4f * amount);
+  }
 }

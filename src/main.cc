@@ -348,6 +348,11 @@ int main(int argc, char* argv[]) {
                                                 : roll_direction::LEFT;
     const roll_view view(ctr.getWidth(), ctr.topHeight, view_bottom, piano_width, ctr.menuHeight, direction);
 
+    // for sizes that look the same at every window size
+    const double view_scale =
+        min(static_cast<double>(ctr.getWidth()) / W_WIDTH,
+            static_cast<double>(ctr.getHeight() - ctr.menuHeight) / (W_HEIGHT - ctr.menuHeight));
+
     const auto find_now = [&]() -> double {
       if (!falling) {
         return !has_piano ? settings.now_line_x : mirrored ? view.get_length() : piano_width;
@@ -649,8 +654,9 @@ int main(int argc, char* argv[]) {
         ctr.setShaderValue("SH_OVERLAY", "hover", 1);
         hoverType.add(HOVER_NOW);
       }
-      if (ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) {
-        // the row or column of pixels the line covers
+      const bool blend_line = ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY);
+      if (blend_line) {
+        // the row or column of pixels in the middle of the line
         if (falling) {
           const int row = view.to_window(now_x, 0).y;
           ctr.gfx.copy_row(ctr.now_row_under, rising ? row : row - 1);
@@ -661,11 +667,21 @@ int main(int argc, char* argv[]) {
       }
       ctr.setShaderTexture("SH_OVERLAY", "texture1", falling ? ctr.now_row_under : ctr.now_line_under);
       ctr.setShaderValue("SH_OVERLAY", "line_dir", falling ? vec2{1, 0} : vec2{0, 1});
+      // texture1 covers the whole window, and starts at the bottom right
+      const double breadth = falling ? ctr.getWidth() : ctr.getHeight();
+      const vec2 span = {static_cast<float>(1 - view.get_top() / breadth),
+                         static_cast<float>(1 - view.get_breadth() / breadth)};
+      ctr.setShaderValue("SH_OVERLAY", "line_span", span);
+      const float softness = 1.2 * view_scale;
+      const float line_width = blend_line ? 2 * std::ceil(3 * softness) + 1 : 1;
+      ctr.setShaderValue("SH_OVERLAY", "softness", softness);
+      ctr.setShaderValue("SH_OVERLAY", "area_width", line_width);
+      ctr.setShaderValue("SH_OVERLAY", "by_cell", static_cast<int>(settings.display_mode == DISPLAY_VORONOI));
       ctr.beginShaderMode("SH_OVERLAY");
       ctr.setShaderValue("SH_OVERLAY", "line_color", ctr.bgNow);
       view.begin();
-      // texture1 covers the whole window
-      draw_shader_rect(now_x, 0, 1, falling ? ctr.getWidth() : ctr.getHeight());
+      draw_shader_rect(now_x - (line_width - 1) / 2, view.get_top(), line_width,
+                       view.get_breadth() - view.get_top());
       view.end();
       ctr.endShaderMode();
     }
@@ -853,10 +869,6 @@ int main(int argc, char* argv[]) {
       if (shadow) {
         ctr.beginShaderMode("SH_SHADOW");
         const double shadow_angle = -(ctr.option.get(OPTION::SHADOW_ANGLE) + 90) * M_PI / 180;
-        // the option is for the default window size, and looks the same at every other one
-        const double view_scale =
-            min(static_cast<double>(ctr.getWidth()) / W_WIDTH,
-                static_cast<double>(ctr.getHeight() - ctr.menuHeight) / (W_HEIGHT - ctr.menuHeight));
         const double shadow_distance = view_scale * ctr.option.get(OPTION::SHADOW_DISTANCE);
         const float shadow_off_x = -shadow_distance * cos(shadow_angle);
         const float shadow_off_y = shadow_distance * sin(shadow_angle);
