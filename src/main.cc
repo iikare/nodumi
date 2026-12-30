@@ -672,15 +672,12 @@ int main(int argc, char* argv[]) {
       const vec2 span = {static_cast<float>(1 - view.get_top() / breadth),
                          static_cast<float>(1 - view.get_breadth() / breadth)};
       ctr.setShaderValue("SH_OVERLAY", "line_span", span);
-      const float softness = 1.2 * view_scale;
-      const float line_width = blend_line ? 2 * std::ceil(3 * softness) + 1 : 1;
-      ctr.setShaderValue("SH_OVERLAY", "softness", softness);
-      ctr.setShaderValue("SH_OVERLAY", "area_width", line_width);
       ctr.setShaderValue("SH_OVERLAY", "by_cell", static_cast<int>(settings.display_mode == DISPLAY_VORONOI));
       ctr.beginShaderMode("SH_OVERLAY");
       ctr.setShaderValue("SH_OVERLAY", "line_color", ctr.bgNow);
       view.begin();
-      draw_shader_rect(now_x - (line_width - 1) / 2, view.get_top(), line_width,
+      const int line_width = blend_line ? 2 : 1;
+      draw_shader_rect(now_x - line_width / 2, view.get_top(), line_width,
                        view.get_breadth() - view.get_top());
       view.end();
       ctr.endShaderMode();

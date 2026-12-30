@@ -1,7 +1,11 @@
 #version 330
 
+const int max_changes = 8;
+
 in vec2 fragTexCoord;
-flat in uint dark_parts;
+// whether the line is dark where it starts, and where along it that changes
+flat in int starts_dark;
+flat in float changes[max_changes];
 
 // the pixels behind the line
 uniform sampler2D texture1;
@@ -10,9 +14,6 @@ uniform vec2 u_resolution;
 uniform vec2 line_dir;
 // ends of the line on texture1
 uniform vec2 line_span;
-// width of the drawn area, and how far the line fades to its sides, in pixels
-uniform float area_width;
-uniform float softness;
 uniform vec3 line_color;
 uniform int use_line_color;
 // whether each cell under the line counts, however small
@@ -21,14 +22,18 @@ uniform int hover;
 
 out vec4 finalColor;
 
-const int part_count = 32;
-
 float find_luma(vec3 color) {
   return dot(color, vec3(0.299f, 0.587f, 0.114f));
 }
 
-bool is_dark_part(int part) {
-  return (dark_parts >> clamp(part, 0, part_count - 1) & 1u) != 0u;
+bool is_on_bright_area(float place) {
+  bool dark = starts_dark != 0;
+  for (int i = 0; i < max_changes; i++) {
+    if (place > changes[i]) {
+      dark = !dark;
+    }
+  }
+  return dark;
 }
 
 bool is_on_bright_cell(float along) {
@@ -49,28 +54,8 @@ void main() {
 
   float along = mix(line_span.x, line_span.y, fragTexCoord.y);
   vec3 under = texture(texture1, along * line_dir).rgb;
-  float side = (fragTexCoord.x - 0.5f) * area_width / softness;
-  float amount = exp(-0.5f * side * side) * (hover != 0 ? 1.7f : 1.0f);
-
-  bool dark = false;
-  if (by_cell != 0) {
-    dark = is_on_bright_cell(along);
-  }
-  else {
-    float place = fragTexCoord.y * part_count;
-    int part = int(place);
-    dark = is_dark_part(part);
-    // fades out and in again where it changes
-    const float fade = 0.5f;
-    if (is_dark_part(part - 1) != dark) {
-      amount *= smoothstep(0.0f, fade, fract(place));
-    }
-    if (is_dark_part(part + 1) != dark) {
-      amount *= smoothstep(0.0f, fade, 1.0f - fract(place));
-    }
-  }
-
-  if (dark) {
+  float amount = hover != 0 ? 1.7f : 1.0f;
+  if (by_cell != 0 ? is_on_bright_cell(along) : is_on_bright_area(fragTexCoord.y)) {
     finalColor = vec4(0.2f * under, 0.45f * amount);
   }
   else {
