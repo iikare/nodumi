@@ -53,8 +53,8 @@ colorRGB to_rgb(const colorLAB& col) {
 }  // namespace
 
 image_palette::image_palette(const vector<colorRGB>& image, vector<palette_background> background,
-                             double min_brightness, int track_count)
-    : rng(std::random_device{}()), background(std::move(background)) {
+                             double min_brightness, int track_count, unsigned int seed)
+    : rng(seed), background(std::move(background)) {
   constexpr size_t max_points = 512;
   std::ranges::shuffle(this->background, rng);
   this->background.resize(min(this->background.size(), max_points));

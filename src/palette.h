@@ -20,7 +20,7 @@ class image_palette {
  public:
   // image can be darkened down to min_brightness for them
   image_palette(const vector<colorRGB>& image, vector<palette_background> background, double min_brightness,
-                int track_count);
+                int track_count, unsigned int seed);
 
   // brightness of the image that suits the colors, up to 1
   double get_brightness() const { return brightness; }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <random>
 #include <sstream>
 #include <stack>
 #include <unordered_map>
@@ -98,8 +99,9 @@ class controller {
   // item of the color scheme menu that made the colors, or -1 once they are changed
   int find_palette();
   bool has_default_tracks();
-  // makes every color set from the image, for notes drawn over it or over paper if it isn't shown
-  void color_from_image(bool image_shown, const colorRGB& paper);
+  // makes every color set from the image, to be readable on what notes are drawn over
+  // each seed gives other colors
+  void color_from_image(const view_settings& settings, unsigned int seed = std::random_device{}());
   // brings back an image that color_from_image darkened
   void undo_image_darken();
   // redoes the split between hands of a file with a single track

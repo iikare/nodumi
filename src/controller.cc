@@ -712,10 +712,13 @@ int controller::find_palette() {
   return is_default ? PALETTE_MENU_DEFAULT : -1;
 }
 
-void controller::color_from_image(bool image_shown, const colorRGB& paper) {
+void controller::color_from_image(const view_settings& settings, unsigned int seed) {
   if (!image.exists()) {
     return;
   }
+  const bool has_cells = settings.display_mode == DISPLAY_VORONOI;
+  const bool image_shown = settings.show_image && !has_cells;
+  const colorRGB paper = has_cells ? get_cell_color() : bgColor;
 
   // a level set by hand stays
   const bool darkened = option.get(OPTION::SET_DARKEN_IMAGE);
@@ -737,7 +740,7 @@ void controller::color_from_image(bool image_shown, const colorRGB& paper) {
   if (image_shown) {
     background = image.find_background(paper, level);
   }
-  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1, count_track_colors());
+  image_palette palette(image.get_colors(), background, can_darken ? 0.7 : 1, count_track_colors(), seed);
 
   vector<colorRGB> track_on;
   vector<colorRGB> track_off;

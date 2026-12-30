@@ -1688,12 +1688,7 @@ int main(int argc, char* argv[]) {
               break;
             case PALETTE_MENU_FROM_BACKGROUND:
               if (ctr.image.exists()) {
-                if (settings.display_mode == DISPLAY_VORONOI) {
-                  ctr.color_from_image(false, ctr.get_cell_color());
-                }
-                else {
-                  ctr.color_from_image(settings.show_image, ctr.bgColor);
-                }
+                ctr.color_from_image(settings);
               }
               else {
                 logW(LL_WARN, "attempt to get color scheme from nonexistent image");
