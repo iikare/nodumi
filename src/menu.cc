@@ -663,4 +663,7 @@ void menu::findColorSelectLocation(int& cpX, int& cpY, int rcX, int rcY) const {
     cpY -= sX / ratio + height;
     cpX -= sX;
   }
+
+  cpX = std::clamp(cpX, mainXMin, mainXMax - COLOR_WIDTH);
+  cpY = std::clamp(cpY, mainYMin, mainYMax - COLOR_HEIGHT);
 }
