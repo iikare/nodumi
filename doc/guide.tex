@@ -343,6 +343,7 @@ valid command is input to the buffer, it will either be (a) executed immediately
   \mi{:d}$n, n \in [1,10]$   														  & Enable $n^\text{th}$ Display Mode\\
   \mi{:r[w/h]}$n$               													& Set Width/Height to $n$ \\
   \mi{:if[w/h]}               													  & Fit Image Width/Height \\
+  \mi{:z}$n$               													    & Set Zoom to $n$ (e.g. \mi{:z0.24} or \mi{:z.24}) \\
   \mi{f}       			                                      & Flip Between Horizontal and Falling Notes \\
   \mi{gg} or \mi{0}   					 												& Jump to Start \\
   \mi{G} or \$   					 												& Jump to End \\
@@ -360,7 +361,7 @@ valid command is input to the buffer, it will either be (a) executed immediately
 
 Note that the color change command expects a 6-digit hex color string as input, and applies to the color selector that is open.
 For \mi{:d}, values past the last display mode select the last one (Voronoi). Window sizes set with \mi{:rw} and \mi{:rh} cannot go below
-the default window size.
+the default window size. Zoom levels set with \mi{:z} are as shown next to the file name, up to 1.2.
 
 \newpage
 \section{Features}
@@ -1292,7 +1293,7 @@ be shown.
 
 \subsection{Overlay Blending}
 
-The \textit{now}-line can be rendered using the Overlay blending mode (similar to that found in graphic design applications) instead of the selected color. On light colors, the line darkens what is under it; on dark colors, it is brightened until it stands out. The line is drawn over the notes.
+The \textit{now}-line can be rendered using the Overlay blending mode (similar to that found in graphic design applications) instead of the selected color. On light colors, the line darkens what is under it; on dark colors, it is brightened until it stands out.
 
 \subsection{Shadow Effects}
 
