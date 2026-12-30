@@ -34,14 +34,15 @@ vec3 find_line(vec3 fg, float along) {
   luma /= 2 * reach + 1;
 
   // past this, darkening stands out more than overlay
-  if (luma > 0.625f) {
-    return 0.4f * under;
+  if (luma > 0.6f) {
+    return 0.5f * under;
   }
-  // mixed with white until it stands out as much as on light colors
-  const float contrast = 0.55f;
-  vec3 line = blend(fg, under);
+  const float opacity = 0.75f;
+  vec3 line = mix(under, blend(fg, under), opacity);
+  // mixed with white where overlay hardly shows
+  const float least_white = 0.45f;
   float line_luma = find_luma(line);
-  float missing = min(find_luma(under) + contrast, 1.0f) - line_luma;
+  float missing = mix(find_luma(under), 1.0f, least_white) - line_luma;
   return mix(line, vec3(1.0f), clamp(missing / max(1.0f - line_luma, 1e-3f), 0.0f, 1.0f));
 }
 
