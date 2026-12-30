@@ -1037,7 +1037,7 @@ The MKI format is defined as follows:
   \mi{0x38-0x39}			            & Input Black, Input White (since version \mi{1f}) \\
   \mi{0x3A-0x3B}			            & Gamma (in hundredths, zero in older files) \\
   \mi{0x3C-0x3D}			            & Output Black, Output White (since version \mi{1f}) \\
-  \mi{0x3E-0x3F}			            & \mi{[reserved]} \\
+  \mi{0x3E-0x3F}			            & Input Black, Output Black below zero (since version \mi{1f}) \\
   \mi{0x40-0x43}                  & Zoom (float) \\
   \mi{0x44-0x57}                  & Image Metadata (zero if no image) \\
   \mi{0x58-0x9F}                  & Tonic Color Data \\
@@ -1229,7 +1229,8 @@ via this option, they should fix their issue by using an external image editor.
 \mi{Enable Levels} adjusts black and white levels of the image, similar to the \textit{Levels} effect of video editors.
 Anything as dark as \mi{Input Black} becomes black, and anything as bright as \mi{Input White} becomes white. A
 \mi{Gamma} above 1 brightens midtones, and one below 1 darkens them. \mi{Output Black} and \mi{Output White} are the
-levels black and white are shown with; swapping them inverts the image. Levels are applied before the other two options.
+levels black and white are shown with; swapping them inverts the image. An \mi{Input Black} below 0 brightens dark parts,
+and an \mi{Output Black} below 0 darkens them. Levels are applied before the other two options.
 
 \subsection{Color Distance Calculation}
 
