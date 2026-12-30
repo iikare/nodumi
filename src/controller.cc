@@ -823,7 +823,8 @@ colorRGB controller::apply_levels(const colorRGB& col) {
   const double out_black = option.get(OPTION::LEVEL_OUT_BLACK);
   const double out_range = option.get(OPTION::LEVEL_OUT_WHITE) - out_black;
   const auto apply = [&](double value) {
-    return out_black + out_range * std::pow(std::clamp((value - black) / range, 0.0, 1.0), power);
+    const double ratio = std::clamp((value - black) / range, 0.0, 1.0);
+    return max(out_black + out_range * std::pow(ratio, power), 0.0);
   };
   return {apply(col.r), apply(col.g), apply(col.b)};
 }

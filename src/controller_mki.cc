@@ -59,6 +59,8 @@
 // 0x3A-0x3B   gamma in hundredths, or 0 in older files (v1f)
 // 0x3C        output black (v1f)
 // 0x3D        output white (v1f)
+// 0x3E        how far input black is below 0 (v1f)
+// 0x3F        how far output black is below 0 (v1f)
 // 0x40-0x43   zoom, float in pixels per 1 / ZOOM_TPS seconds
 // 0x44-0x47   image position, two 16 bit integers
 // 0x48-0x4B   image scale, float
@@ -398,15 +400,17 @@ void controller::read_mki(const string& bytes, MidiFile& midifile, view_settings
     settings.fall_now = fall_now;
   }
   option.reset_levels();
-  const uint8_t black = read_byte();
-  const uint8_t white = read_byte();
+  const int black = read_byte();
+  const int white = read_byte();
   const auto gamma = reader.read<uint16_t>();
+  const int out_black = read_byte();
+  const int out_white = read_byte();
   if (minor >= 'f' && gamma != 0) {
-    option.load(OPTION::LEVEL_BLACK, black);
+    option.load(OPTION::LEVEL_BLACK, black - read_byte());
     option.load(OPTION::LEVEL_WHITE, white);
     option.load(OPTION::LEVEL_GAMMA, std::clamp<int>(gamma, MIN_GAMMA, MAX_GAMMA));
-    option.load(OPTION::LEVEL_OUT_BLACK, read_byte());
-    option.load(OPTION::LEVEL_OUT_WHITE, read_byte());
+    option.load(OPTION::LEVEL_OUT_BLACK, out_black - read_byte());
+    option.load(OPTION::LEVEL_OUT_WHITE, out_white);
   }
   reader.move_to(0x40);
   if (read_zoom(settings.note_zoom) && !has_voronoi_zoom && settings.display_mode == DISPLAY_VORONOI) {
@@ -491,11 +495,15 @@ bool controller::save(const string& path, const view_settings& settings) {
   writer.fill_to(0x30);
   writer.write<float>(settings.voronoi_zoom * zoom_scale);
   writer.write<float>(settings.fall_now);
-  writer.write<uint8_t>(option.get(OPTION::LEVEL_BLACK));
+  const int black = option.get(OPTION::LEVEL_BLACK);
+  const int out_black = option.get(OPTION::LEVEL_OUT_BLACK);
+  writer.write<uint8_t>(std::max(black, 0));
   writer.write<uint8_t>(option.get(OPTION::LEVEL_WHITE));
   writer.write<uint16_t>(option.get(OPTION::LEVEL_GAMMA));
-  writer.write<uint8_t>(option.get(OPTION::LEVEL_OUT_BLACK));
+  writer.write<uint8_t>(std::max(out_black, 0));
   writer.write<uint8_t>(option.get(OPTION::LEVEL_OUT_WHITE));
+  writer.write<uint8_t>(std::max(-black, 0));
+  writer.write<uint8_t>(std::max(-out_black, 0));
   writer.fill_to(0x40);
   writer.write<float>(settings.note_zoom * zoom_scale);
 

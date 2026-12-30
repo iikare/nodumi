@@ -38,7 +38,8 @@
 #define MIN_ORBIT_TURN 2
 #define MAX_ORBIT_TURN 18
 
-// of the background image, in hundredths
+// levels of the background image, with gamma in hundredths
+#define MIN_BLACK_LEVEL -255
 #define MIN_GAMMA 10
 #define MAX_GAMMA 1000
 
