@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "define.h"
 #include "lerp.h"
@@ -58,6 +59,20 @@ void draw_piano(const note_scene& scene, const rect& area, bool upright) {
 
   const double white_width = static_cast<double>(length) / white_count;
   draw_part(0, length, 0, depth, gap_col);
+
+  constexpr int most_size = 13;
+  constexpr int least_size = 9;
+  constexpr int least_width = 20;
+  // leaves a pixel free above and below in a key that lies on its side
+  const int label_size = upright ? std::min(most_size, static_cast<int>(white_width) - 2) : most_size;
+  const bool has_labels = upright ? label_size >= least_size : white_width >= least_width;
+  struct key_label {
+    string name;
+    double middle;
+    int edge;
+  };
+  std::vector<key_label> labels;
+
   int place = 0;
   for (int key = MIN_NOTE_IDX; key <= MAX_NOTE_IDX; key++) {
     if (is_black(key)) {
@@ -73,18 +88,20 @@ void draw_piano(const note_scene& scene, const rect& area, bool upright) {
     draw_part(first, last - 1, 0, depth, colorLERP(col, black_col, 0.25));
     draw_part(first, last - 1, 0, depth - edge, col);
 
-    constexpr int label_size = 13;
-    constexpr int least_width = 20;
-    constexpr int least_height = 11;
-    if (key % TONIC_COUNT == 0 && last - first >= (upright ? least_height : least_width)) {
-      const string label = "C" + std::to_string(key / TONIC_COUNT - 1);
-      const vec2 extent = measureTextEx(label, label_size);
-      const double middle = (first + last - 1) / 2.0;
-      const vec2 at = upright ? vec2{static_cast<float>(area.x + edge + 3),
-                                     static_cast<float>(area.y + length - middle - extent.y / 2)}
-                              : vec2{static_cast<float>(area.x + middle - extent.x / 2),
-                                     area.y + depth - edge - extent.y - 3};
-      drawTextEx(label, std::lround(at.x), at.y, black_col, 170, label_size);
+    if (has_labels && key % TONIC_COUNT == 0) {
+      labels.push_back({"C" + std::to_string(key / TONIC_COUNT - 1), (first + last - 1) / 2.0, edge});
+    }
+  }
+  // after all white keys, which would cover what reaches past its own key
+  for (const auto& [name, middle, edge] : labels) {
+    if (upright) {
+      const double top = area.y + length - middle - ctr.getFont(DEFAULT_FONT, label_size).find_middle(name).y;
+      drawTextEx(name, area.x + edge + 3, std::lround(top), black_col, 170, label_size);
+    }
+    else {
+      const vec2 extent = measureTextEx(name, label_size);
+      drawTextEx(name, std::lround(area.x + middle - extent.x / 2), area.y + depth - edge - extent.y - 3,
+                 black_col, 170, label_size);
     }
   }
   const double black_width = roll_view::get_slot_width(length);
