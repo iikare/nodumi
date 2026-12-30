@@ -116,8 +116,11 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
         for (const shade& s : sample) {
           score += 0.3 * min(find_chroma(s.off) / full_chroma, 1.0) / sample.size();
         }
+        // pale notes get darker when they sound, so they are only for images that need them
+        constexpr double min_readability = 0.65;
+        score -= 2 * max(min_readability - readability, 0.0);
         if (style.is_pale()) {
-          score -= 0.06;
+          score -= 0.16;
         }
       }
       if (score > best.score) {
@@ -281,7 +284,7 @@ bool image_palette::find_vivid_groups(const vector<colorRGB>& image) {
       b += col.b / bin.size();
     }
     const double chroma = std::hypot(a, b);
-    const double scale = std::clamp(chroma * note_lightness / l, 24.0, 45.0) / chroma;
+    const double scale = std::clamp(chroma * note_lightness / l, 18.0, 32.0) / chroma;
     groups.push_back({colorLAB(l, a * scale, b * scale), static_cast<double>(bin.size()) / image.size()});
   }
   return !groups.empty();
@@ -309,8 +312,13 @@ double image_palette::find_readability(const colorLAB& col) const {
   return sum / behind.size();
 }
 
-bool image_palette::find_on_color(const colorLAB& off, double shift, colorLAB& on) {
+bool image_palette::find_on_color(const colorLAB& off, double shift, colorLAB& on) const {
   constexpr double min_kept_chroma = 0.85;
+  // how much more colorful sounding notes are
+  const double on_chroma = vivid ? 1.5 : 1.2;
+  if (vivid) {
+    shift *= 1.45;
+  }
   const double chroma = find_chroma(off);
   for (const double scale : {1.0, 0.9, 0.8}) {
     on = fit_color(off.l + shift * scale, off.a * on_chroma, off.b * on_chroma);
@@ -328,7 +336,7 @@ vector<image_palette::shade> image_palette::make_shades(const note_style& style)
     max_weight = max(max_weight, group.weight);
   }
 
-  const vector<double> chroma_scales = vivid ? vector{1.0, 1.3, 1.6} : vector{0.7, 1.0, 1.3};
+  const vector<double> chroma_scales = vivid ? vector{0.8, 1.0, 1.2} : vector{0.7, 1.0, 1.3};
   vector<shade> result;
   for (size_t i = 0; i < groups.size(); i++) {
     const auto& [base, weight] = groups[i];
@@ -350,7 +358,7 @@ vector<image_palette::shade> image_palette::make_shades(const note_style& style)
         // greys are for images that are mostly grey
         double vividness = colorful_share * min(find_chroma(off) / 40, 1.0);
         if (vivid && !grey) {
-          vividness = 0.8 * min(find_chroma(off) / (1.3 * find_chroma(base)), 1.0);
+          vividness = 0.8 * min(find_chroma(off) / find_chroma(base), 1.0);
         }
         const double likeness = std::sqrt(weight / max_weight) - std::abs(base.l - l) / 50;
         result.push_back({off, on, static_cast<int>(i),

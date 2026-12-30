@@ -18,7 +18,7 @@ struct palette_background {
 // note colors in the main hues of an image, readable on what is behind the notes
 class image_palette {
  public:
-  // image can be darkened down to min_brightness for them; vivid ones are more saturated, and can be darker
+  // image can be darkened down to min_brightness for them; vivid ones take up faint hues, and can be darker
   image_palette(const vector<colorRGB>& image, vector<palette_background> background, double min_brightness,
                 bool vivid, int track_count, unsigned int seed);
 
@@ -54,8 +54,6 @@ class image_palette {
   };
   static constexpr note_style styles[] = {
       {22, 42, 22, false}, {58, 74, 20, false}, {80, 92, -22, false}, {48, 64, 22, true}};
-  // how much more colorful sounding notes are
-  static constexpr double on_chroma = 1.2;
 
   // a hue of the image at another lightness
   struct shade {
@@ -74,7 +72,7 @@ class image_palette {
   // share of the background it can be told apart from
   double find_readability(const colorLAB& col) const;
   // finds the color for sounding notes, false if it wouldn't look like the same hue
-  static bool find_on_color(const colorLAB& off, double shift, colorLAB& on);
+  bool find_on_color(const colorLAB& off, double shift, colorLAB& on) const;
   vector<shade> make_shades(const note_style& style) const;
   // how different two pairs of colors are
   static double find_gap(const shade& a, const shade& b);
