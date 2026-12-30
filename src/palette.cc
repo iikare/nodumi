@@ -15,6 +15,8 @@ namespace {
 constexpr double min_chroma = 10;
 // from here on, a vivid color is vivid enough
 constexpr double full_chroma = 50;
+// deep colors closer than this are too similar
+constexpr double least_gap = 18;
 
 double find_chroma(const colorLAB& col) { return std::hypot(col.a, col.b); }
 
@@ -56,16 +58,20 @@ colorRGB to_rgb(const colorLAB& col) {
 
 image_palette::image_palette(const vector<colorRGB>& image, vector<palette_background> background,
                              double min_brightness, bool vivid, int track_count, unsigned int seed)
-    : rng(seed), vivid(vivid), background(std::move(background)) {
+    : rng(seed),
+      // one in three, from its own generator so that the other palettes don't depend on it
+      deep(std::mt19937(~seed)() % 3 == 1),
+      vivid(vivid || deep),
+      background(std::move(background)) {
   constexpr size_t max_points = 512;
   std::ranges::shuffle(this->background, rng);
   this->background.resize(min(this->background.size(), max_points));
-  if (!vivid || !find_vivid_groups(image)) {
+  if (!this->vivid || !find_vivid_groups(image)) {
     find_groups(image);
   }
   find_gradient_hues(image);
 
-  std::uniform_real_distribution<double> hue_jitter(0, vivid ? 0.8 : 0.5);
+  std::uniform_real_distribution<double> hue_jitter(0, this->vivid ? 0.8 : 0.5);
   for (size_t i = 0; i < groups.size(); i++) {
     hue_appeal.push_back(hue_jitter(rng));
   }
@@ -82,7 +88,7 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   constexpr int gradient_sample = 12;
   vector<choice> choices;
   for (const note_style& style : styles) {
-    if (style.only_vivid && !vivid) {
+    if (style.only_vivid && !this->vivid) {
       continue;
     }
     choice best = {-1, 1, &style, {}};
@@ -112,16 +118,25 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
         // colorful gradients are easier to tell apart
         score += 0.4 * min(find_length(sample) / 100, 1.0);
       }
-      else if (vivid) {
+      else if (this->vivid) {
         for (const shade& s : sample) {
           score += 0.3 * min(find_chroma(s.off) / full_chroma, 1.0) / sample.size();
         }
         // pale notes get darker when they sound, so they are only for images that need them
         constexpr double min_readability = 0.65;
-        score -= 2 * max(min_readability - readability, 0.0);
+        score -= (deep ? 3 : 2) * max(min_readability - readability, 0.0);
         if (style.is_pale()) {
           score -= 0.16;
         }
+        // two parts must not look like one
+        if (deep && track_count > 1) {
+          score -= 0.4 * max(1 - find_gap(sample[0], sample[1]) / least_gap, 0.0);
+        }
+      }
+      if (deep) {
+        score += style.is_deep() ? 0.06 : 0;
+        // gradients have no limit on pale notes otherwise
+        score -= style.is_pale() && track_count > max_picked ? 0.1 : 0;
       }
       if (score > best.score) {
         best = {score, level, &style, std::move(found)};
@@ -255,7 +270,7 @@ void image_palette::find_groups(const vector<colorRGB>& image) {
 bool image_palette::find_vivid_groups(const vector<colorRGB>& image) {
   constexpr int bin_count = 24;
   constexpr double min_cover = 0.012;
-  constexpr double min_lightness = 8;
+  const double min_lightness = deep ? 12 : 8;
   constexpr double min_seen = 3;
   // relative to lightness, as a faint tint is easier to see on dark colors
   constexpr double min_saturation = 0.15;
@@ -284,7 +299,8 @@ bool image_palette::find_vivid_groups(const vector<colorRGB>& image) {
       b += col.b / bin.size();
     }
     const double chroma = std::hypot(a, b);
-    const double scale = std::clamp(chroma * note_lightness / l, 18.0, 32.0) / chroma;
+    const double scale =
+        std::clamp(chroma * note_lightness / l, deep ? 30.0 : 18.0, deep ? 52.0 : 32.0) / chroma;
     groups.push_back({colorLAB(l, a * scale, b * scale), static_cast<double>(bin.size()) / image.size()});
   }
   return !groups.empty();
@@ -315,7 +331,7 @@ double image_palette::find_readability(const colorLAB& col) const {
 bool image_palette::find_on_color(const colorLAB& off, double shift, colorLAB& on) const {
   constexpr double min_kept_chroma = 0.85;
   // how much more colorful sounding notes are
-  const double on_chroma = vivid ? 1.5 : 1.2;
+  const double on_chroma = vivid && !deep ? 1.5 : 1.2;
   if (vivid) {
     shift *= 1.45;
   }
@@ -391,13 +407,14 @@ vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& sha
   }
 
   vector<shade> picked;
+  double smallest_gap = 0;
   // less readable ones are only let in when the colors would be too similar
   for (const double min_ratio : {0.86, 0.8, 0.74, 0.68, 0.6}) {
-    if (vivid && min_ratio < 0.7) {
+    if (vivid && min_ratio < 0.7 && !(deep && smallest_gap < least_gap)) {
       break;
     }
     picked.clear();
-    double smallest_gap = 1e9;
+    smallest_gap = 1e9;
     vector<double> gaps(shades.size(), 1e9);
     while (static_cast<int>(picked.size()) < n) {
       int best = -1;
@@ -487,7 +504,8 @@ void image_palette::find_gradient_hues(const vector<colorRGB>& image) {
       // its most vivid part, vivid enough to be recognized
       const auto vivid = chromas.begin() + chromas.size() * 98 / 100;
       std::nth_element(chromas.begin(), vivid, chromas.end());
-      const double scale = std::clamp(vividness * *vivid, 30.0, 60.0) / max(std::hypot(a, b), 1e-6);
+      const double scale = std::clamp(vividness * *vivid, deep ? 45.0 : 30.0, deep ? 75.0 : 60.0) /
+                           max(std::hypot(a, b), 1e-6);
       const bool after_gap = j == i && !gradient_hues.empty();
       gradient_hues.push_back({a * scale, b * scale, stretch(rng) * (after_gap ? gap_scale : 1)});
     }

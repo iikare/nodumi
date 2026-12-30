@@ -19,6 +19,7 @@ struct palette_background {
 class image_palette {
  public:
   // image can be darkened down to min_brightness for them; vivid ones take up faint hues, and can be darker
+  // some seeds make deep palettes, which are vivid as well
   image_palette(const vector<colorRGB>& image, vector<palette_background> background, double min_brightness,
                 bool vivid, int track_count, unsigned int seed);
 
@@ -51,6 +52,7 @@ class image_palette {
     bool only_vivid;
     bool is_dark() const { return last_l < 50; }
     bool is_pale() const { return first_l >= 80; }
+    bool is_deep() const { return last_l <= 64; }
   };
   static constexpr note_style styles[] = {
       {22, 42, 22, false}, {58, 74, 20, false}, {80, 92, -22, false}, {48, 64, 22, true}};
@@ -83,6 +85,8 @@ class image_palette {
   static double find_length(const vector<shade>& gradient);
 
   std::mt19937 rng;
+  // darker and more saturated
+  bool deep;
   bool vivid;
   vector<hue_group> groups;
   // each palette favors other hues
