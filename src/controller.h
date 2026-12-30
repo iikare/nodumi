@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stack>
@@ -48,12 +49,21 @@ using std::vector;
 class menuController;
 class voronoiController;
 
+// part of the song shown in a video
+struct video_range {
+  double start = 0;
+  // the last time of the song at most
+  double end = std::numeric_limits<double>::max();
+  int fps = video_export::default_fps;
+};
+
 class controller {
  public:
   controller();
 
   // returns false without a window to draw in
-  bool init(vector<asset>& assetSet);
+  // a hidden window is for videos only
+  bool init(vector<asset>& assetSet, const point& size, bool hidden);
   void unloadData();
   void setCloseFlag();
 
@@ -108,7 +118,7 @@ class controller {
   void divide_tracks();
   void reload_file();
 
-  // shown in a message box, which stops playback
+  // shown in a message box, which stops playback, or ends the program if it is unattended
   void show_error(const string& message);
   // adds an extension to a path from a save dialog, empty if that names a file which should be kept
   string add_extension(const string& path, const string& extension);
@@ -117,8 +127,8 @@ class controller {
   void updateFiles(const string& path);
   ACTION process(ACTION action);
 
-  // plays the whole song into a video file, with input locked
-  bool start_video(const string& path);
+  // plays the song into a video file, with input locked
+  bool start_video(const string& path, const video_range& range = {});
 
   void optimizeBGColor();
   // background of voronoi cells, light unless a black background is picked
@@ -218,6 +228,9 @@ class controller {
   texture cells_under;
 
   bool run = false;
+  // closes after a video or an error, without asking anything
+  bool unattended = false;
+  bool has_failed = false;
 
   double timeOffset = 0;
 
@@ -294,11 +307,16 @@ class controller {
 
   void update_video();
   void stop_video();
+  void show_video_progress();
   // for when the notes change, forgets what was worked out from them
   void reset_views();
   // fits everything drawn into to the size of the window
   void resize_view();
   void update_idle();
+
+  // of the video being exported
+  video_range recorded;
+  int shown_percent = 0;
 
   render_target framebuffer;
   stack<pair<string, pair<render_target*, int>>> renderStack;
@@ -327,7 +345,6 @@ class controller {
   fileType fType = FILE_NONE;
   string fPath;
 
-  unsigned int frameCounter = 0;
   double runTime;
   double pauseTime;
 

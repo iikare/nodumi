@@ -44,7 +44,7 @@ controller ctr;
 
 int main(int argc, char* argv[]) {
   // no packed executable data can be loaded before this point
-  if (!ctr.init(assetSet)) {
+  if (!ctr.init(assetSet, {W_WIDTH, W_HEIGHT}, false)) {
     return 1;
   }
 
@@ -2034,5 +2034,5 @@ int main(int argc, char* argv[]) {
   }
 
   ctr.unloadData();
-  return 0;
+  return ctr.has_failed ? 1 : 0;
 }

@@ -41,8 +41,8 @@ const string window_title = string(W_NAME) + " " + string(W_VER);
 
 }  // namespace
 
-bool controller::init(vector<asset>& assetSet) {
-  if (!window.init(window_title, W_WIDTH, W_HEIGHT) || !gfx.init()) {
+bool controller::init(vector<asset>& assetSet, const point& size, bool hidden) {
+  if (!window.init(window_title, size.x, size.y, hidden) || !gfx.init()) {
     window.close();
     return false;
   }
@@ -464,7 +464,6 @@ void controller::update(double& nowLineX) {
 
   update_video();
 
-  frameCounter++;
   if (!livePlayState && is_playing() && !video.is_recording() && output.isPortOpen()) {
     fileOutput.allow();
   }
@@ -515,15 +514,15 @@ void controller::update_idle() {
                   pauseTime > settle_s && window.get_time_since_input() > settle_s);
 }
 
-bool controller::start_video(const string& path) {
+bool controller::start_video(const string& path, const video_range& range) {
   image.finish_load();
 
   // in fullscreen, the menu bar moves off the screen so the video has the size of the display
   const bool hide_bar = window.is_fullscreen();
   // frames are read from the bottom up, which leaves out the menu bar
   const int video_height = hide_bar ? getHeight() : getHeight() - menuHeight;
-  if (livePlayState || getFileType() == FILE_NONE || getLastTime() <= 0 ||
-      !video.start(path, getWidth(), video_height, option.get(OPTION::GPU_ENCODER))) {
+  if (livePlayState || getFileType() == FILE_NONE || getLastTime() <= range.start ||
+      !video.start(path, getWidth(), video_height, range.fps, option.get(OPTION::GPU_ENCODER))) {
     return false;
   }
   if (hide_bar) {
@@ -536,11 +535,15 @@ bool controller::start_video(const string& path) {
   window.lock_input(true);
   window.limit_fps(false);
 
-  timeOffset = 0;
+  recorded = range;
+  recorded.end = std::min(range.end, getLastTime());
+  shown_percent = 0;
+  timeOffset = recorded.start;
+  curMeasure = findCurrentMeasure(timeOffset);
   reset_views();
   particle.clear();
   run = true;
-  window.set_fixed_step(1.0 / video_export::fps);
+  window.set_fixed_step(1.0 / range.fps);
   return true;
 }
 
@@ -556,18 +559,38 @@ void controller::reset_views() {
 void controller::update_video() {
   if (video.is_recording()) {
     video.add_frame(framebuffer);
-    if (!run || video.has_failed()) {
+    // half a frame evens out rounding
+    const double rest = recorded.end - timeOffset;
+    const bool complete = rest < 0.5 * window.get_frame_time() * UNIT_TPS;
+    if (!run || complete || video.has_failed()) {
       video.finish();
     }
     if (!video.is_recording()) {
       stop_video();
+      if (unattended) {
+        video.close();
+        has_failed = video.has_failed();
+        setCloseFlag();
+      }
     }
-    else if (frameCounter % video_export::fps == 0) {
-      const int percent = 100 * timeOffset / getLastTime();
-      window.set_title(window_title + " -- exporting video, " + to_string(percent) + "% (Esc to stop)");
+    else {
+      show_video_progress();
     }
   }
   video.update();
+}
+
+void controller::show_video_progress() {
+  const int percent = 100 * (timeOffset - recorded.start) / (recorded.end - recorded.start);
+  if (percent == shown_percent) {
+    return;
+  }
+  constexpr int log_step = 10;
+  if (unattended && percent / log_step != shown_percent / log_step) {
+    logW(LL_INFO, "export video:", to_string(percent) + "%");
+  }
+  shown_percent = percent;
+  window.set_title(window_title + " -- exporting video, " + to_string(percent) + "% (Esc to stop)");
 }
 
 void controller::stop_video() {
@@ -846,6 +869,12 @@ void controller::return_to_live_view(bool live) {
 }
 
 void controller::show_error(const string& message) {
+  if (unattended) {
+    logW(LL_CRIT, message);
+    has_failed = true;
+    setCloseFlag();
+    return;
+  }
   logW(LL_WARN, message);
   // the message holds up the main loop
   run = false;

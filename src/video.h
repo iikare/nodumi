@@ -18,14 +18,14 @@ using std::vector;
 // sends frames to ffmpeg, which writes them to a video file
 class video_export {
  public:
-  static constexpr int fps = 60;
+  static constexpr int default_fps = 60;
 
   // whether the NVIDIA encoder library is installed
   static bool has_gpu_encoder();
 
   // frames are the bottom left part of a target, at this size without an odd last column or row
   // use_gpu falls back to the CPU
-  bool start(const string& path, int w, int h, bool use_gpu);
+  bool start(const string& path, int w, int h, int fps, bool use_gpu);
   // waits only when ffmpeg is several frames behind
   void add_frame(const render_target& target);
   // ends the video; file is completed in the background

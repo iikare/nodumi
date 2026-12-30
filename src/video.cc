@@ -74,7 +74,7 @@ bool video_export::has_gpu_encoder() {
   return found;
 }
 
-bool video_export::start(const string& path, int w, int h, bool use_gpu) {
+bool video_export::start(const string& path, int w, int h, int fps, bool use_gpu) {
   if (is_active()) {
     logW(LL_WARN, "previous video is still being written:", this->path);
     return false;

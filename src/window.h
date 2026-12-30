@@ -13,7 +13,8 @@ using std::vector;
 // the window, its gl context, frame timing, and the input that arrived since the last frame
 class window_controller {
  public:
-  bool init(const string& title, int w, int h);
+  // a hidden window ignores input and works without a display
+  bool init(const string& title, int w, int h, bool hidden = false);
   void close();
 
   // shows the frame, waits for the next one, and reads its input

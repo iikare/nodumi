@@ -4,9 +4,10 @@
 #include <cmath>
 #include <iterator>
 
+#include "data.h"
 #include "log.h"
 
-bool window_controller::init(const string& title, int w, int h) {
+bool window_controller::init(const string& title, int w, int h, bool hidden) {
   // leave ctrl-c to the default handler
   SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
   SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
@@ -14,6 +15,10 @@ bool window_controller::init(const string& title, int w, int h) {
   // the click that focuses the window counts as a click
   SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
 
+  if (hidden) {
+    // offscreen works without a display
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland,windows,cocoa,offscreen");
+  }
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     logW(LL_CRIT, "unable to initialize SDL:", SDL_GetError());
     return false;
@@ -22,12 +27,15 @@ bool window_controller::init(const string& title, int w, int h) {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 
-  window = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+  const SDL_WindowFlags shown = hidden ? SDL_WINDOW_HIDDEN : SDL_WINDOW_RESIZABLE;
+  window = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_OPENGL | shown);
   if (window == nullptr) {
     logW(LL_CRIT, "unable to create window:", SDL_GetError());
     return false;
   }
-  SDL_SetWindowMinimumSize(window, w, h);
+  if (!hidden) {
+    SDL_SetWindowMinimumSize(window, W_WIDTH, W_HEIGHT);
+  }
 
   // 4.3 has compute shaders, which particles need
   for (const int major : {4, 3}) {
@@ -43,7 +51,15 @@ bool window_controller::init(const string& title, int w, int h) {
     return false;
   }
 
-  SDL_GetWindowSize(window, &width, &height);
+  if (hidden) {
+    // the window itself can be limited to the size of the display
+    width = w;
+    height = h;
+    lock_input(true);
+  }
+  else {
+    SDL_GetWindowSize(window, &width, &height);
+  }
   update_refresh_rate();
   limit_fps(true);
   // typed commands are read as text
