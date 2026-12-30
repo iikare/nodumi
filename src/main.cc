@@ -111,7 +111,10 @@ int main(int argc, char* argv[]) {
     return fine ? window_controller::fine_notch_scale : window_controller::notch_scale;
   };
   // zoom as shown, in pixels per 1 / ZOOM_TPS seconds
-  const auto shown_zoom = [&]() { return find_zoom() * (UNIT_TPS / static_cast<double>(ZOOM_TPS)); };
+  constexpr double shown_zoom_scale = UNIT_TPS / static_cast<double>(ZOOM_TPS);
+  constexpr double min_shown_zoom = 0.00001;
+  constexpr double max_shown_zoom = 1.2;
+  const auto shown_zoom = [&]() { return find_zoom() * shown_zoom_scale; };
 
   // inverse of convertSSX
   const auto inverse_ssx = [&](double x) { return (x - frame_left) / frame_zoom; };
@@ -1227,19 +1230,24 @@ int main(int argc, char* argv[]) {
         const bool fine = isKeyDown(SDL_SCANCODE_LALT, SDL_SCANCODE_RALT);
         const float wheel = ctr.window.get_wheel();
         // same limits as with the keys
-        if (wheel > 0 ? shown_zoom() < 1.2 : shown_zoom() > 0.00001) {
+        if (wheel > 0 ? shown_zoom() < max_shown_zoom : shown_zoom() > min_shown_zoom) {
           find_zoom() *= pow(find_notch(fine), wheel);
         }
         break;
       }
       case ACTION::NAV_ZOOM_IN:
-        if (is_roll && shown_zoom() > 0.00001) {
+        if (is_roll && shown_zoom() > min_shown_zoom) {
           find_zoom() /= find_notch(ctr.pendingActionValue);
         }
         break;
       case ACTION::NAV_ZOOM_OUT:
-        if (is_roll && shown_zoom() < 1.2) {
+        if (is_roll && shown_zoom() < max_shown_zoom) {
           find_zoom() *= find_notch(ctr.pendingActionValue);
+        }
+        break;
+      case ACTION::NAV_SET_ZOOM:
+        if (is_roll) {
+          find_zoom() = std::clamp(ctr.pending_zoom, min_shown_zoom, max_shown_zoom) / shown_zoom_scale;
         }
         break;
       case ACTION::NAV_HOME:

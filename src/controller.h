@@ -291,6 +291,7 @@ class controller {
   int curMeasure;
   int pendingActionValue;
   string pendingColorValue;
+  double pending_zoom = 0;
 
  private:
   void initData(const vector<asset>& assetSet);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <limits>
 #include <string_view>
 
@@ -14,9 +15,9 @@ using std::string_view;
 
 namespace {
 
-// confirmed with Enter; :d, :rw, and :rh also take a number
-constexpr string_view commands[] = {":q", ":qi", ":qa", ":o",   ":oi",  ":r", ":p",  ":s",
-                                    ":f", ":n",  ":l",  ":ifw", ":ifh", ":d", ":rw", ":rh"};
+// confirmed with Enter; :d, :rw, :rh, and :z also take a number
+constexpr string_view commands[] = {":q", ":qi", ":qa",  ":o",   ":oi", ":r",  ":p",  ":s", ":f",
+                                    ":n", ":l",  ":ifw", ":ifh", ":d",  ":rw", ":rh", ":z"};
 
 }  // namespace
 
@@ -75,8 +76,10 @@ bool bufferController::is_start(const string& text) const {
       return true;
     }
     constexpr unsigned int max_mode_size = 4;
+    constexpr unsigned int max_zoom_size = 12;
     return (text.starts_with(":d") && text.size() <= max_mode_size && ends_in_number(2)) ||
-           ((text.starts_with(":rw") || text.starts_with(":rh")) && ends_in_number(3));
+           ((text.starts_with(":rw") || text.starts_with(":rh")) && ends_in_number(3)) ||
+           (text.starts_with(":z") && text.size() <= max_zoom_size && is_decimal(text.substr(2)));
   }
   if (any_of(text, "g", "gg", "0", "G", "$", "w", "b", "f")) {
     return true;
@@ -186,6 +189,15 @@ ACTION bufferController::pending_action(bool apply_enter) {
         }
       }
     }
+    if (sbuf.starts_with(":z") && is_decimal(sbuf.substr(2))) {
+      const string number = sbuf.substr(2);
+      double zoom = 0;
+      std::from_chars(number.data(), number.data() + number.size(), zoom);
+      if (zoom > 0) {
+        ctr.pending_zoom = zoom;
+        return ACTION::NAV_SET_ZOOM;
+      }
+    }
     if (sbuf.size() == 7 && sbuf[0] == '#') {
       if (all_hex(sbuf.substr(1))) {
         ctr.pendingColorValue = sbuf;
@@ -220,6 +232,10 @@ ACTION bufferController::pending_action(bool apply_enter) {
 
 bool bufferController::all_num(const string& ref_str) const {
   return ref_str.find_first_not_of("0123456789") == ref_str.npos;
+}
+
+bool bufferController::is_decimal(const string& ref_str) const {
+  return ref_str.find_first_not_of("0123456789.") == ref_str.npos && std::ranges::count(ref_str, '.') <= 1;
 }
 
 bool bufferController::all_hex(const string& ref_str) const {
