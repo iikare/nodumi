@@ -953,6 +953,8 @@ preset.
   ./bin/nodumi --preset look.mki song.mid --video song.mp4
 \end{minted}
 
+\newpage
+
 \subsection{Colors}
 
 \mi{--note_on_colors} and \mi{--note_off_colors} set the colors of the \textit{Color By} option in use. Colors
@@ -960,6 +962,23 @@ are assigned to tracks in order, or to pitches from the tonic up, and repeat if 
 gradient from soft to loud.
 
 With \mi{--color_scheme background}, the same image, song, and \mi{--color_seed} always give the same colors.
+
+\subsection{Background Image}
+
+\mi{--image_fit} centers the image, and fits it to the \mi{width} or \mi{height} of the area below sheet music, or fills that
+area with \mi{cover}. \mi{--image_scale} is a percentage of the size of the image. \mi{--image_place} is where the top left
+corner goes, in pixels from the top left corner of the video; negative values move it past the edge.
+
+\begin{minted}{shell}
+  ./bin/nodumi song.mid image.png --image_scale 150 --image_place -200,-80
+\end{minted}
+
+The options for \textcolor{lcol}{\hyperref[subsec:imageadjust]{levels}} are \mi{--image_black}, \mi{--image_white},
+\mi{--image_gamma}, \mi{--image_output_black}, and \mi{--image_output_white}. For more contrast in a darker image:
+
+\begin{minted}{shell}
+  ./bin/nodumi song.mid image.png --image_black 40 --image_output_white 120
+\end{minted}
 
 \newpage
 
@@ -1015,7 +1034,10 @@ The MKI format is defined as follows:
   \mi{0x10-0x2F}			            & User Preferences (see below) \\
   \mi{0x30-0x33}			            & Voronoi Zoom (float, zero in older files) \\
   \mi{0x34-0x37}			            & Falling \textit{Now}-Line Position (float, fraction of height, since version \mi{1f}) \\
-  \mi{0x38-0x3F}			            & \mi{[reserved]} \\
+  \mi{0x38-0x39}			            & Input Black, Input White (since version \mi{1f}) \\
+  \mi{0x3A-0x3B}			            & Gamma (in hundredths, zero in older files) \\
+  \mi{0x3C-0x3D}			            & Output Black, Output White (since version \mi{1f}) \\
+  \mi{0x3E-0x3F}			            & \mi{[reserved]} \\
   \mi{0x40-0x43}                  & Zoom (float) \\
   \mi{0x44-0x57}                  & Image Metadata (zero if no image) \\
   \mi{0x58-0x9F}                  & Tonic Color Data \\
@@ -1087,7 +1109,8 @@ this program from MIDI data with empty tracks may load with shifted track colors
   \mi{0x29[4:4]}                  & Chord Path (since version \mi{1f}) \\
   \mi{0x29[3:3]}                  & Sympathetic Strings (since version \mi{1f}) \\
   \mi{0x29[2:2]}                  & Background Color Picked (since version \mi{1f}) \\
-  \mi{0x29[1:0]}                  & \mi{[reserved]} \\
+  \mi{0x29[1:1]}                  & Levels (since version \mi{1f}) \\
+  \mi{0x29[0:0]}                  & \mi{[reserved]} \\
   \mi{0x2A-0x2C}                  & Sheet Music Note Color (since version \mi{1f}) \\
   \mi{0x2D[7:7]}                  & Group Short Measures (since version \mi{1f}) \\
   \mi{0x2D[6:5]}                  & \mi{[reserved]} \\
@@ -1202,6 +1225,11 @@ There are separate options for live input and files. Both are enabled by default
 If the user-supplied image is too bright, a darkening option has been provided. An additional RGB level control setting also exists for slightly more fine-tuned control over the background image. Note that full image
 manipulation is beyond the scope of this program, and so if the user has a problem that cannot be solved 
 via this option, they should fix their issue by using an external image editor.
+
+\mi{Enable Levels} adjusts black and white levels of the image, similar to the \textit{Levels} effect of video editors.
+Anything as dark as \mi{Input Black} becomes black, and anything as bright as \mi{Input White} becomes white. A
+\mi{Gamma} above 1 brightens midtones, and one below 1 darkens them. \mi{Output Black} and \mi{Output White} are the
+levels black and white are shown with; swapping them inverts the image. Levels are applied before the other two options.
 
 \subsection{Color Distance Calculation}
 
