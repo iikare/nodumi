@@ -692,7 +692,8 @@ This feature is accessible via
 
 If an image is loaded, this option prevents it from being rendered. Otherwise, this option has no effect.
 A loaded image can be moved by dragging it with the left mouse button, and zoomed with \mi{Ctrl-Scr.Wheel}.
-Right-clicking the image offers to remove it, or to fit it to the width or height of the window.
+Right-clicking the image offers to remove it, or to fit it to the width or height of the window. It keeps its place at
+other window and video sizes.
 
 This feature is accessible via 
 \mi{View} $\rightarrow$ \mi{{Show, Hide} Background}.
@@ -831,6 +832,8 @@ Note-on colors are lighter than their note-off colors, or darker if the note-off
 If it makes notes easier to read, the image is darkened to 70\% brightness or more, using the
 \textcolor{lcol}{\hyperref[subsec:imageadjust]{Darken Background Image}} option. A darken level set manually is kept.
 Selecting the \mi{Default} color scheme or opening another image removes the darkening.
+With \mi{Enable Level Control (RGB)} or \mi{Enable Levels}, colors are found in the image with its levels applied instead,
+and are more saturated.
 
 With more than three tracks, colors form a gradient through the hues of the image, ordered by the average height of
 each track.
@@ -1030,7 +1033,8 @@ The MKI format is defined as follows:
                                   & Voronoi, Loop, Orbit, Tonnetz, Strings \\
   \mi{0x0B[7:4]}                  & Song Time Mode \\
   \mi{0x0B[3:0]}                  & Tonic Offset \\
-  \mi{0x0C-0x0F}			            & \mi{[reserved]} \\
+  \mi{0x0C-0x0F}			            & Size of the window the image was placed in \\
+                                  & (width, height, zero in older files) \\
   \mi{0x10-0x2F}			            & User Preferences (see below) \\
   \mi{0x30-0x33}			            & Voronoi Zoom (float, zero in older files) \\
   \mi{0x34-0x37}			            & Falling \textit{Now}-Line Position (float, fraction of height, since version \mi{1f}) \\
