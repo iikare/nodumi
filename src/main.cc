@@ -641,14 +641,12 @@ int main(int argc, char* argv[]) {
       ctr.endShaderMode();
     }
 
-    const bool has_now_line = settings.now_line && is_roll && !has_piano;
-    const bool blend_now_line = ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY);
-    if (has_now_line && on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
-      ctr.setShaderValue("SH_OVERLAY", "hover", 1);
-      hoverType.add(HOVER_NOW);
-    }
-    const auto draw_now_line = [&]() {
-      if (blend_now_line) {
+    if (settings.now_line && is_roll && !has_piano) {
+      if (on_now_line() && !ctr.menu.mouseOnMenu() && !hoverType.contains(HOVER_DIALOG)) {
+        ctr.setShaderValue("SH_OVERLAY", "hover", 1);
+        hoverType.add(HOVER_NOW);
+      }
+      if (ctr.option.get(OPTION::NOW_LINE_USE_OVERLAY)) {
         // the row or column of pixels the line covers
         if (falling) {
           const int row = view.to_window(now_x, 0).y;
@@ -667,9 +665,6 @@ int main(int argc, char* argv[]) {
       draw_shader_rect(now_x, 0, 1, falling ? ctr.getWidth() : ctr.getHeight());
       view.end();
       ctr.endShaderMode();
-    };
-    if (has_now_line && !blend_now_line) {
-      draw_now_line();
     }
 
     // drawn behind the notes, from emitters they added last frame
@@ -878,10 +873,6 @@ int main(int argc, char* argv[]) {
         ctr.endShaderMode();
       }
       ctr.gfx.end_blend();
-    }
-    // a blended line shows on the notes as well
-    if (has_now_line && blend_now_line) {
-      draw_now_line();
     }
 
     if (!is_roll && ctr.option.get(OPTION::SHOW_PEDAL)) {
