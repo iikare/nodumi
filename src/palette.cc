@@ -60,10 +60,12 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
   constexpr size_t max_points = 512;
   std::ranges::shuffle(this->background, rng);
   this->background.resize(min(this->background.size(), max_points));
-  find_groups(image);
+  if (!vivid || !find_vivid_groups(image)) {
+    find_groups(image);
+  }
   find_gradient_hues(image);
 
-  std::uniform_real_distribution<double> hue_jitter(0, 0.5);
+  std::uniform_real_distribution<double> hue_jitter(0, vivid ? 0.8 : 0.5);
   for (size_t i = 0; i < groups.size(); i++) {
     hue_appeal.push_back(hue_jitter(rng));
   }
@@ -113,6 +115,9 @@ image_palette::image_palette(const vector<colorRGB>& image, vector<palette_backg
       else if (vivid) {
         for (const shade& s : sample) {
           score += 0.3 * min(find_chroma(s.off) / full_chroma, 1.0) / sample.size();
+        }
+        if (style.is_pale()) {
+          score -= 0.06;
         }
       }
       if (score > best.score) {
@@ -213,7 +218,7 @@ void image_palette::find_groups(const vector<colorRGB>& image) {
   // hues that color only a few spots of the image are left out
   constexpr double min_cover = 0.09;
   // greys are left out of images with more color than this
-  const double max_colorful = vivid ? 0.25 : 0.75;
+  constexpr double max_colorful = 0.75;
   constexpr double max_hue_gap = 15 * M_PI / 180;
   for (size_t i = 0; i < centers.size(); i++) {
     if (sizes[i] == 0) {
@@ -242,6 +247,44 @@ void image_palette::find_groups(const vector<colorRGB>& image) {
   if (groups.empty()) {
     groups.push_back({colorLAB(50, 0, 0), 1});
   }
+}
+
+bool image_palette::find_vivid_groups(const vector<colorRGB>& image) {
+  constexpr int bin_count = 24;
+  constexpr double min_cover = 0.012;
+  constexpr double min_lightness = 8;
+  constexpr double min_seen = 3;
+  // relative to lightness, as a faint tint is easier to see on dark colors
+  constexpr double min_saturation = 0.15;
+  // typical of notes
+  constexpr double note_lightness = 65;
+
+  vector<vector<colorLAB>> bins(bin_count);
+  for (const colorRGB& color : image) {
+    const colorLAB col(color);
+    const double chroma = find_chroma(col);
+    if (col.l > min_lightness && chroma > max(min_seen, min_saturation * col.l)) {
+      const double turn = find_hue(col) / (2 * M_PI) + 1;
+      bins[static_cast<int>(turn * bin_count) % bin_count].push_back(col);
+    }
+  }
+  for (const vector<colorLAB>& bin : bins) {
+    if (bin.empty() || bin.size() < min_cover * image.size()) {
+      continue;
+    }
+    double l = 0;
+    double a = 0;
+    double b = 0;
+    for (const colorLAB& col : bin) {
+      l += col.l / bin.size();
+      a += col.a / bin.size();
+      b += col.b / bin.size();
+    }
+    const double chroma = std::hypot(a, b);
+    const double scale = std::clamp(chroma * note_lightness / l, 24.0, 45.0) / chroma;
+    groups.push_back({colorLAB(l, a * scale, b * scale), static_cast<double>(bin.size()) / image.size()});
+  }
+  return !groups.empty();
 }
 
 void image_palette::set_brightness(double level) {
@@ -305,8 +348,10 @@ vector<image_palette::shade> image_palette::make_shades(const note_style& style)
           continue;
         }
         // greys are for images that are mostly grey
-        const double vividness = vivid ? 1.3 * min(find_chroma(off) / full_chroma, 1.0)
-                                       : colorful_share * min(find_chroma(off) / 40, 1.0);
+        double vividness = colorful_share * min(find_chroma(off) / 40, 1.0);
+        if (vivid && !grey) {
+          vividness = 0.8 * min(find_chroma(off) / (1.3 * find_chroma(base)), 1.0);
+        }
         const double likeness = std::sqrt(weight / max_weight) - std::abs(base.l - l) / 50;
         result.push_back({off, on, static_cast<int>(i),
                           0.7 * find_readability(off) + 0.3 * find_readability(on),
@@ -325,18 +370,24 @@ double image_palette::find_gap(const shade& a, const shade& b) {
 }
 
 vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& shades, int n) {
-  constexpr double wanted_gap = 18;
+  const double wanted_gap = vivid ? 26 : 18;
+  // colors further apart than this are different enough
+  const double full_gap = vivid ? 32 : wanted_gap;
+  const double readability_share = vivid ? 1 : 0.5;
   std::uniform_real_distribution<double> shade_jitter(0, 0.1);
   double best_readability = 0;
   vector<double> appeal;
   for (const shade& s : shades) {
     best_readability = max(best_readability, s.readability);
-    appeal.push_back(0.5 * s.readability + s.appeal + hue_appeal[s.group] + shade_jitter(rng));
+    appeal.push_back(readability_share * s.readability + s.appeal + hue_appeal[s.group] + shade_jitter(rng));
   }
 
   vector<shade> picked;
   // less readable ones are only let in when the colors would be too similar
   for (const double min_ratio : {0.86, 0.8, 0.74, 0.68, 0.6}) {
+    if (vivid && min_ratio < 0.7) {
+      break;
+    }
     picked.clear();
     double smallest_gap = 1e9;
     vector<double> gaps(shades.size(), 1e9);
@@ -347,7 +398,7 @@ vector<image_palette::shade> image_palette::pick_shades(const vector<shade>& sha
         if (shades[i].readability < min_ratio * best_readability) {
           continue;
         }
-        const double value = 2 * min(gaps[i] / wanted_gap, 1.0) + appeal[i];
+        const double value = 2 * min(gaps[i] / full_gap, 1.0) + appeal[i];
         if (value > best_value) {
           best_value = value;
           best = i;

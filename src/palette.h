@@ -50,6 +50,7 @@ class image_palette {
     double on_shift;
     bool only_vivid;
     bool is_dark() const { return last_l < 50; }
+    bool is_pale() const { return first_l >= 80; }
   };
   static constexpr note_style styles[] = {
       {22, 42, 22, false}, {58, 74, 20, false}, {80, 92, -22, false}, {48, 64, 22, true}};
@@ -67,6 +68,8 @@ class image_palette {
   };
 
   void find_groups(const vector<colorRGB>& image);
+  // a group for each hue of the image, however dark or faint; false if there are none
+  bool find_vivid_groups(const vector<colorRGB>& image);
   void set_brightness(double level);
   // share of the background it can be told apart from
   double find_readability(const colorLAB& col) const;
