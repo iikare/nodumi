@@ -132,21 +132,11 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
   };
   const float edge_top = find_sheet_top() + half;
   const float edge_bottom = find_sheet_bottom() - half;
-  // notes and rests of a voice
-  const auto find_voice_reach = [&](int ch, int part) {
-    const sheetChordData& cd = dm.s_chordData[ch];
-    reach ink = cd.groups[part].empty() ? reach{} : part_reach[ch][part];
-    if (cd.rests[part] >= 0) {
-      const float y = find_rest_y(cd.rests[part], part_stave(part), cd.rest_shift[part]);
-      ink.add(y - find_rest_extent(cd.rests[part], false), y + find_rest_extent(cd.rests[part], true));
-    }
-    return ink;
-  };
   const auto meets_other_voice = [&](float x, float y) {
     for (int ch = mark.first; ch <= mark.last; ++ch) {
       const bool beside = std::abs(chord_x[ch] + head_width_exact / 2 - x) < (head_width_exact + text_w) / 2;
       for (int part = 0; beside && part < part_count; ++part) {
-        const reach ink = find_voice_reach(ch, part);
+        const reach ink = find_reach(dm, ch, part);
         if (part != mark.part && ink.top < y + half && ink.bottom > y - half) {
           return true;
         }
@@ -163,7 +153,14 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
                     2;
     const float out = tuplet_pad + half + std::abs(line.slope) * text_w / 2;
     const float beam_y = line.y0 + line.slope * (x - line.x0);
-    const float y = std::clamp(mark.up ? beam_y - out : beam_y + out, edge_top, edge_bottom);
+    float y = mark.up ? beam_y - out : beam_y + out;
+    for (const head_box& accent : accent_boxes) {
+      const bool beside = accent.x0 < x + text_w / 2 && accent.x1 > x - text_w / 2;
+      if (beside && accent.y0 < y + half && accent.y1 > y - half) {
+        y = mark.up ? accent.y0 - tuplet_pad - half : accent.y1 + tuplet_pad + half;
+      }
+    }
+    y = std::clamp(y, edge_top, edge_bottom);
     if (!meets_other_voice(x, y)) {
       draw_number(x, y);
       claim(y - half, y + half);
@@ -236,7 +233,7 @@ void sheetController::draw_tuplet_mark(const sheetMeasure& dm, const tuplet_mark
       limit = above ? findStaveY(2, STAVE_TREBLE) : findStaveY(-2, STAVE_BASS);
       for (int ch = mark.first; ch <= mark.last; ++ch) {
         for (int voice = 0; voice < 2; ++voice) {
-          const reach ink = find_voice_reach(ch, find_part(find_other_stave(stave), voice));
+          const reach ink = find_reach(dm, ch, find_part(find_other_stave(stave), voice));
           limit = above ? std::max(limit, ink.bottom) : std::min(limit, ink.top);
         }
       }

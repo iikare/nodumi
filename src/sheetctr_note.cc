@@ -319,6 +319,7 @@ void sheetController::write_note(measureController& measure, const written_note&
     piece.units = units;
     piece.ring_end = w.ring_end;
     piece.tuplet = tuplet;
+    piece.accent = !piece.tie_in && w.note < static_cast<int>(accented.size()) && accented[w.note];
     measure.displayNotes.push_back(piece);
   };
   const auto write_plain = [&](int begin, int end) {

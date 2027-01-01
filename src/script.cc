@@ -211,7 +211,7 @@ const vector<setting_group>& get_groups() {
         {"shadow_angle", WHOLE, "in degrees", OPTION::SHADOW_ANGLE, {}, 0, 360},
         {"overlay_blend", ON_OFF, "overlay blending of the now line", OPTION::NOW_LINE_USE_OVERLAY}}},
       {"notes",
-       {{"dynamics", ON_OFF, "dynamics in sheet music", OPTION::SHOW_DYNAMICS},
+       {{"dynamics", ON_OFF, "dynamics and accents in sheet music", OPTION::SHOW_DYNAMICS},
         {"quantize", CHOICE, "shortest note in sheet music",
          checked_option{OPTION::SET_QUANTIZE, OPTION::QUANTIZE_MIDI}, grids},
         {"follow_tempo", ON_OFF, "follow played tempo", OPTION::FOLLOW_TEMPO_MIDI},

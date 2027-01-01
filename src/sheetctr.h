@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "box.h"
@@ -33,6 +34,7 @@ class sheetController {
     live_inputs.clear();
     popped.clear();
     dynamics.clear();
+    accented.clear();
     playhead_stops.clear();
     drop_page();
   }
@@ -234,6 +236,7 @@ class sheetController {
   int upper_track = 1;          // the right hand's
   vector<char> hands;           // of each note, when tracks don't tell
   vector<dynamic_mark> dynamics;
+  vector<char> accented;  // whether each note is
   vector<sheetMeasure> displayMeasure;
   vector<layout_input> live_inputs;  // of each measure in live play
   deque<popped_measure> popped;      // a vector would copy the notes as it grows
@@ -247,6 +250,7 @@ class sheetController {
   vector<open_tie> open_ties;
   vector<drawn_tie> drawn_ties;
   vector<head_box> head_boxes;
+  vector<head_box> accent_boxes;  // of the measure being drawn
   vector<label_obstacle> label_obstacles;
   vector<measure_label> measure_labels;
   vector<octave_span> octave_spans;
@@ -345,7 +349,10 @@ class sheetController {
   int find_acc_height(const int symbol);
   int find_acc_depth(const int symbol);
   void draw_group_shapes(const sheetMeasure& dm, int ch, int part, int measure_x);
+  std::optional<float> find_staccato_y(const sheetMeasure& dm, int ch, int part);
   void draw_staccato(const sheetMeasure& dm, int ch, int part);
+  void draw_accents(const sheetMeasure& dm, int ch);
+  reach find_reach(const sheetMeasure& dm, int ch, int part);  // of its notes, stems, and rests
   void draw_group_glyphs(const sheetMeasure& dm, int ch, int part);
   int find_head_x(const stem_group& g, const sheetNote* n, int anchor);
   int find_flag_y(const stem_group& g, int stave, float top, float bottom);
@@ -374,6 +381,8 @@ class sheetController {
   void draw_octave_line(const octave_span& span);
 
   void read_dynamics(const midi& stream);
+  // brings the velocities of accented notes to the level around them, and returns whether there are any
+  bool read_accents(const midi& stream, const vector<int>& order, vector<int>& velocities);
   void place_dynamics(sheetMeasure& dm) const;
   void add_page_marks(const sheetMeasure& dm);
   // fits marks and hairpins between what the page has, from its first to its last measure
@@ -572,6 +581,8 @@ class sheetController {
   static constexpr float octave_tie_room = octave_text_height / 2 + 3.0f;  // by ties, which only meet its dashes
   static constexpr float trill_pad = 4.0f;  // between a note and its trill sign
   static constexpr int trill_acc_gap = 2;
+  static constexpr float accent_pad = 3.0f;       // between a note and its accent
+  static constexpr float accent_tie_room = 5.0f;  // more where a tie starts or ends under one
   static constexpr int tuplet_size = 118;                                  // font size of tuplet numbers
   static constexpr float tuplet_text_height = 10.6f;
   static constexpr float tuplet_pad = 3.0f;  // between a tuplet's notes and its number or bracket

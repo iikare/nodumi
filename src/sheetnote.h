@@ -28,6 +28,7 @@ struct sheetNote {
   int ring_end;  // up to where the pedal holds its note, or 0
   int tuplet;    // the tuplet of the measure it is written in, or -1
   bool staccato;  // written longer than it sounds
+  bool accent;    // struck harder than those around it
 
   bool operator==(const sheetNote& other) const = default;
 

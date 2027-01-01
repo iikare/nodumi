@@ -32,6 +32,7 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
   chord_top.assign(dm.chords.size(), findStaveY(10, STAVE_TREBLE));
   chord_bottom.assign(dm.chords.size(), findStaveY(-10, STAVE_BASS));
   part_reach.assign(dm.chords.size(), {});
+  accent_boxes.clear();
 
   for (unsigned int ch = 0; ch < dm.chords.size(); ++ch) {
     if constexpr (debug_layout) {
@@ -43,6 +44,7 @@ void sheetController::draw_measure(const sheetMeasure& dm, int measure_x, int me
     }
     draw_graces(dm, ch, false);
     draw_oob_markers(dm, ch);
+    draw_accents(dm, ch);
   }
   for (unsigned int b = 0; b < dm.beams.size(); ++b) {
     draw_beam(dm, b);
@@ -418,14 +420,25 @@ void sheetController::draw_group_glyphs(const sheetMeasure& dm, int ch, int part
       drawSymbol(SYM_DOT, fSize, dot_x, dot_y - glyph_baseline, col);
     }
   }
-  if (g.staccato && g.has_stem()) {
-    draw_staccato(dm, ch, part);
-  }
+  draw_staccato(dm, ch, part);
 }
 
-void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
+sheetController::reach sheetController::find_reach(const sheetMeasure& dm, int ch, int part) {
+  const sheetChordData& cd = dm.s_chordData[ch];
+  reach ink = cd.groups[part].empty() ? reach{} : part_reach[ch][part];
+  if (cd.rests[part] >= 0) {
+    const float y = find_rest_y(cd.rests[part], part_stave(part), cd.rest_shift[part]);
+    ink.add(y - find_rest_extent(cd.rests[part], false), y + find_rest_extent(cd.rests[part], true));
+  }
+  return ink;
+}
+
+std::optional<float> sheetController::find_staccato_y(const sheetMeasure& dm, int ch, int part) {
   // on the side of the noteheads, in the middle of a space, unless notes of another part are there
   const stem_group& g = dm.s_chordData[ch].groups[part];
+  if (!g.staccato || !g.has_stem()) {
+    return std::nullopt;
+  }
   const int stave = part_stave(part);
   const bool above = g.dir == FLAG_DOWN;
   const int sheet_y = above ? g.hi : g.lo;
@@ -436,13 +449,25 @@ void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
   const float top = find_sheet_top() + (stave == STAVE_TREBLE ? line : 0);
   const float bottom = find_sheet_bottom() - (stave == STAVE_BASS ? line : 0);
   if (y - size < top || y + size > bottom) {
-    return;
+    return std::nullopt;
   }
   for (const sheetNote* n : dm.chords[ch].second) {
     if (n->visible && !n->out_of_bounds && std::abs(findStaveY(n->sheet_y, n->stave) - y) < ctr.barWidth) {
-      return;
+      return std::nullopt;
     }
   }
+  return y;
+}
+
+void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
+  const std::optional<float> place = find_staccato_y(dm, ch, part);
+  if (!place) {
+    return;
+  }
+  const float y = *place;
+  const stem_group& g = dm.s_chordData[ch].groups[part];
+  const int stave = part_stave(part);
+  const float size = getSymbolWidth(SYM_DOT);
   const float x = chord_x[ch] + g.shift + (g.head_width - size) / 2;
   drawSymbol(SYM_DOT, fSize, x, y - glyph_baseline, ctr.bgSheetNote);
   add_obstacle(x, x + size, y - size / 2, y + size / 2);
@@ -451,6 +476,105 @@ void sheetController::draw_staccato(const sheetMeasure& dm, int ch, int part) {
   }
   else {
     chord_bottom[ch] = std::max(chord_bottom[ch], y + size / 2);
+  }
+}
+
+void sheetController::draw_accents(const sheetMeasure& dm, int ch) {
+  if (!ctr.option.get(OPTION::SHOW_DYNAMICS)) {
+    return;
+  }
+  const glyph& sign = ctr.getFont("LELAND", fSize).get_glyph(SYM_ACCENT);
+  const sheetChordData& cd = dm.s_chordData[ch];
+  const auto& c = dm.chords[ch].second;
+
+  for (int part = 0; part < part_count; ++part) {
+    const stem_group& g = cd.groups[part];
+    if (g.empty() || !g.accent) {
+      continue;
+    }
+    const int stave = part_stave(part);
+    const bool treble = stave == STAVE_TREBLE;
+    const float x = std::round(chord_x[ch] + g.shift + (g.head_width - sign.width) / 2.0f);
+
+    const auto find_top = [&](bool up) {
+      // past whatever belongs to the chord on that side
+      const int outer = up ? g.hi : g.lo;
+      const float sign_y = up ? -1 : 1;
+      float edge = findStaveY(outer, stave) + sign_y * head_half;
+      const auto pass = [&](float y) { edge = up ? std::min(edge, y) : std::max(edge, y); };
+      if (g.has_stem() && up == (g.dir != FLAG_DOWN)) {
+        pass(up ? part_reach[ch][part].top : part_reach[ch][part].bottom);
+      }
+      else if (const std::optional<float> dot = find_staccato_y(dm, ch, part)) {
+        pass(*dot + sign_y * getSymbolWidth(SYM_DOT) / 2);
+      }
+      for (const sheetNote* n : c) {
+        if (in_part(n, part) && n->sheet_y == outer && (n->tie_in || n->tie_out) && n->tie_outside &&
+            n->tie_up == up) {
+          pass(findStaveY(outer, stave) + sign_y * (tie_outside_offset + accent_tie_room));
+        }
+      }
+
+      // in the middle of a space when the whole stave is further out
+      const float top_line = findStaveY(treble ? 10 : -2, stave);
+      const float bottom_line = findStaveY(treble ? 2 : -10, stave);
+      const float near = up ? bottom_line : top_line;
+      if (up ? edge > near : edge < near) {
+        const float closest = edge + sign_y * (accent_pad + sign.height / 2.0f);
+        const float spaces = std::ceil(sign_y * (closest - near) / ctr.barWidth - 0.5f) + 0.5f;
+        return std::round(near + sign_y * spaces * ctr.barWidth - sign.height / 2.0f);
+      }
+
+      // or else past the stave
+      pass(up ? top_line : bottom_line);
+      return std::round(up ? edge - accent_pad - sign.height : edge + accent_pad);
+    };
+    const auto fits = [&](float top) {
+      const float bottom = top + sign.height;
+      const float line = is_under_line(dm, ch, ch, part) ? octave_room : 0;
+      const float marker = marker_gap + marker_height;
+      const float highest = treble ? find_sheet_top() + std::max(line, cd.oob_high ? marker : 0)
+                                   : findStaveY(2, STAVE_TREBLE) + accent_pad;
+      const float lowest = treble ? findStaveY(-2, STAVE_BASS) - accent_pad
+                                  : find_sheet_bottom() - std::max(line, cd.oob_low ? marker : 0);
+      if (top < highest || bottom > lowest) {
+        return false;
+      }
+      for (int other = 0; other < part_count; ++other) {
+        const reach ink = find_reach(dm, ch, other);
+        if (other != part && ink.top < bottom + accent_pad && ink.bottom > top - accent_pad) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // on the side of the noteheads, or of the stem with two voices
+    const bool voiced = dm.two_voice[stave];
+    bool up = voiced ? part_voice(part) == 0 : g.dir == FLAG_DOWN;
+    float top = find_top(up);
+    if (!fits(top)) {
+      up = !up;
+      top = find_top(up);
+      if (voiced || !fits(top)) {
+        continue;
+      }
+    }
+
+    const float bottom = top + sign.height;
+    drawSymbol(SYM_ACCENT, fSize, x - sign.offset_x, top - sign.offset_y, ctr.bgSheetNote);
+    const sheetNote* outer = c[up ? g.last : g.first];
+    const head_box box = {x, x + sign.width, top, bottom, outer->oriNote};
+    accent_boxes.push_back(box);
+    head_boxes.push_back(box);
+    part_reach[ch][part].add(top, bottom);
+    if (treble) {
+      chord_top[ch] = std::min(chord_top[ch], top);
+      add_obstacle(x, x + sign.width, top, bottom);
+    }
+    else {
+      chord_bottom[ch] = std::max(chord_bottom[ch], bottom);
+    }
   }
 }
 

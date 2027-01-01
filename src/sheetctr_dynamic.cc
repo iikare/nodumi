@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
+#include "accents.h"
 #include "define.h"
 #include "enum.h"
 #include "ink.h"
@@ -17,19 +19,69 @@ constexpr int level_symbols[] = {SYM_DYN_PPP, SYM_DYN_PP, SYM_DYN_P,  SYM_DYN_MP
 
 void sheetController::read_dynamics(const midi& stream) {
   dynamics.clear();
-  if (!stream.has_few_parts()) {
+  accented.clear();
+  if (!stream.has_few_parts() || stream.measureMap.empty()) {
     return;
   }
-  vector<loud_note> strikes;
+  vector<int> order(stream.notes.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::ranges::stable_sort(order, {}, [&](int idx) { return stream.notes[idx].tick; });
+  vector<int> velocities;
   for (const note& n : stream.notes) {
-    strikes.push_back({n.tick, n.velocity});
+    velocities.push_back(n.velocity);
   }
-  std::ranges::stable_sort(strikes, {}, &loud_note::tick);
   vector<int> bars;
   for (const measureController& measure : stream.measureMap) {
     bars.push_back(measure.getTick());
   }
-  dynamics = find_dynamics(strikes, bars, stream.getTPQ(), is_played());
+  const auto find_marks = [&] {
+    vector<loud_note> strikes;
+    for (int idx : order) {
+      strikes.push_back({stream.notes[idx].tick, velocities[idx]});
+    }
+    return find_dynamics(strikes, bars, stream.getTPQ(), is_played());
+  };
+  dynamics = find_marks();
+  if (read_accents(stream, order, velocities)) {
+    dynamics = find_marks();
+  }
+}
+
+bool sheetController::read_accents(const midi& stream, const vector<int>& order, vector<int>& velocities) {
+  accented.assign(stream.notes.size(), false);
+  bool has_accents = false;
+  for (int hand = 0; hand < 2; ++hand) {
+    vector<struck_chord> chords;
+    vector<pair<int, int>> members;  // notes, and the chord of each
+    const note* first = nullptr;
+    for (int idx : order) {
+      const note& n = stream.notes[idx];
+      if (find_hand(n) != hand) {
+        continue;
+      }
+      const bool together = first != nullptr && (is_played() ? n.x - first->x <= chord_spread
+                                                             : to_64ths(stream, n.tick - first->tick) < 1);
+      if (!together) {
+        const measureController& measure = stream.measureMap[n.measure];
+        const int begin = find_note_begin(stream, measure, n);
+        const int beat = std::max(1, sheetMeasure::find_beat(measure.currentTime) / unit_64th);
+        chords.push_back({n.tick, 0, begin == 0 ? 2 : begin % beat == 0 ? 1 : 0});
+        first = &n;
+      }
+      chords.back().velocity = std::max(chords.back().velocity, n.velocity);
+      members.push_back({idx, chords.size() - 1});
+    }
+    const vector<chord_accent> accents = find_accents(chords, dynamics, stream.getTPQ(), is_played());
+    for (const auto& [idx, chord] : members) {
+      const chord_accent& accent = accents[chord];
+      if (accent.softest > 0 && velocities[idx] >= accent.softest) {
+        accented[idx] = true;
+        velocities[idx] = accent.level;
+        has_accents = true;
+      }
+    }
+  }
+  return has_accents;
 }
 
 void sheetController::place_dynamics(sheetMeasure& dm) const {

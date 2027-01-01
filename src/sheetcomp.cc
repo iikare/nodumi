@@ -603,6 +603,7 @@ void sheetMeasure::build_stem_groups(int len) {
         g.dots = n->dots;
       }
       g.staccato = n->staccato && (i == g.first || g.staccato);
+      g.accent = g.accent || n->accent;
     }
 
     // notes on a stem have its value
