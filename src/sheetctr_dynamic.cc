@@ -49,30 +49,32 @@ void sheetController::read_dynamics(const midi& stream) {
 
 bool sheetController::read_accents(const midi& stream, const vector<int>& order, vector<int>& velocities) {
   accented.assign(stream.notes.size(), false);
+  vector<struck_chord> chords[2];     // of each hand
+  vector<pair<int, int>> members[2];  // notes, and the chord of each
+  const note* first[2] = {nullptr, nullptr};
+  for (int idx : order) {
+    const note& n = stream.notes[idx];
+    const int hand = find_hand(n);
+    const note* start = first[hand];
+    const bool together = start != nullptr && (is_played() ? n.x - start->x <= chord_spread
+                                                           : to_64ths(stream, n.tick - start->tick) < 1);
+    if (!together) {
+      const measureController& measure = stream.measureMap[n.measure];
+      const int begin = find_note_begin(stream, measure, n);
+      const int beat = std::max(1, sheetMeasure::find_beat(measure.currentTime) / unit_64th);
+      chords[hand].push_back({n.tick, 0, begin == 0 ? 2 : begin % beat == 0 ? 1 : 0});
+      first[hand] = &n;
+    }
+    struck_chord& chord = chords[hand].back();
+    chord.velocity = std::max(chord.velocity, n.velocity);
+    members[hand].push_back({idx, chords[hand].size() - 1});
+  }
+
   bool has_accents = false;
   for (int hand = 0; hand < 2; ++hand) {
-    vector<struck_chord> chords;
-    vector<pair<int, int>> members;  // notes, and the chord of each
-    const note* first = nullptr;
-    for (int idx : order) {
-      const note& n = stream.notes[idx];
-      if (find_hand(n) != hand) {
-        continue;
-      }
-      const bool together = first != nullptr && (is_played() ? n.x - first->x <= chord_spread
-                                                             : to_64ths(stream, n.tick - first->tick) < 1);
-      if (!together) {
-        const measureController& measure = stream.measureMap[n.measure];
-        const int begin = find_note_begin(stream, measure, n);
-        const int beat = std::max(1, sheetMeasure::find_beat(measure.currentTime) / unit_64th);
-        chords.push_back({n.tick, 0, begin == 0 ? 2 : begin % beat == 0 ? 1 : 0});
-        first = &n;
-      }
-      chords.back().velocity = std::max(chords.back().velocity, n.velocity);
-      members.push_back({idx, chords.size() - 1});
-    }
-    const vector<chord_accent> accents = find_accents(chords, dynamics, stream.getTPQ(), is_played());
-    for (const auto& [idx, chord] : members) {
+    const vector<chord_accent> accents =
+        find_accents(chords[hand], chords[1 - hand], dynamics, stream.getTPQ(), is_played());
+    for (const auto& [idx, chord] : members[hand]) {
       const chord_accent& accent = accents[chord];
       if (accent.softest > 0 && velocities[idx] >= accent.softest) {
         accented[idx] = true;

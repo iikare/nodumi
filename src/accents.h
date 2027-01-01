@@ -18,6 +18,6 @@ struct chord_accent {
   int level = 0;    // velocity of the chords around an accent
 };
 
-// the accent of each chord; chords are in time order
-vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vector<dynamic_mark>& marks,
-                                  int tpq, bool is_played);
+// the accent of each chord of a hand; chords are in time order
+vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vector<struck_chord>& other_hand,
+                                  const vector<dynamic_mark>& marks, int tpq, bool is_played);

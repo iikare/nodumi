@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -19,7 +20,8 @@ constexpr accent_rules written_rules = {0.11f, 6, 3, 0.5f, 12, 8, 4};
 // free playing needs clearer ones
 constexpr accent_rules played_rules = {0.2f, 12, 2, 0.8f, 12, 8, 2};
 
-constexpr int least_chords = 4;   // to compare with
+constexpr int least_chords = 4;   // to compare with, from further away where a hand plays few
+constexpr float far_reach = 16;   // furthest of those
 constexpr float longest_run = 3;  // from first to last, in beats
 constexpr float meter_reach = 16;
 constexpr int meter_beats = 3;      // least strong beats that show a steady meter
@@ -32,8 +34,9 @@ struct surroundings {
   float spread = 0;
 };
 
+// the lowest value that at least a share of them are no higher than
 float find_quantile(vector<int>& values, float share) {
-  const int at = std::min<int>(values.size() * share, values.size() - 1);
+  const int at = std::ceil(values.size() * share) - 1;
   std::ranges::nth_element(values, values.begin() + at);
   return values[at];
 }
@@ -66,8 +69,8 @@ int find_level(const vector<dynamic_mark>& marks, int tick) {
 
 }  // namespace
 
-vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vector<dynamic_mark>& marks,
-                                  int tpq, bool is_played) {
+vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vector<struck_chord>& other_hand,
+                                  const vector<dynamic_mark>& marks, int tpq, bool is_played) {
   const accent_rules& rules = is_played ? played_rules : written_rules;
   const int count = chords.size();
   const auto find_beats = [&](int from, int to) {
@@ -94,18 +97,20 @@ vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vect
       continue;
     }
 
-    velocities.clear();
-    for (int k = first - 1; k >= 0 && first - k <= rules.most_chords && find_beats(k, first) <= rules.reach;
-         --k) {
-      velocities.push_back(chords[k].velocity);
-    }
-    const surroundings before = find_surroundings(velocities, rules.share);
-    velocities.clear();
-    for (int k = last + 1; k < count && k - last <= rules.most_chords && find_beats(last, k) <= rules.reach;
-         ++k) {
-      velocities.push_back(chords[k].velocity);
-    }
-    const surroundings after = find_surroundings(velocities, rules.share);
+    const auto look_around = [&](int edge, int step) {
+      velocities.clear();
+      for (int k = edge + step; k >= 0 && k < count; k += step) {
+        const int known = velocities.size();
+        const float reach = known < least_chords ? far_reach : rules.reach;
+        if (known == rules.most_chords || std::abs(find_beats(edge, k)) > reach) {
+          break;
+        }
+        velocities.push_back(chords[k].velocity);
+      }
+      return find_surroundings(velocities, rules.share);
+    };
+    const surroundings before = look_around(first, -1);
+    const surroundings after = look_around(last, 1);
     if (before.count + after.count < least_chords) {
       continue;
     }
@@ -122,7 +127,26 @@ vector<chord_accent> find_accents(const vector<struck_chord>& chords, const vect
       continue;
     }
 
-    // and so does the meter when its strong beats are always louder
+    // a long note is part of a louder passage when the other hand is louder all through it
+    const int begin = chords[first].tick;
+    const int end = last + 1 < count ? chords[last + 1].tick : std::numeric_limits<int>::max();
+    const int reach = rules.reach * tpq;
+    vector<int> during;
+    vector<int> around;
+    for (const struck_chord& chord : other_hand) {
+      if (chord.tick >= begin && chord.tick < end) {
+        during.push_back(chord.velocity);
+      }
+      else if (chord.tick >= begin - reach && chord.tick - reach <= end) {
+        around.push_back(chord.velocity);
+      }
+    }
+    if (static_cast<int>(during.size()) > rules.longest_run && !around.empty() &&
+        find_quantile(during, 0.5f) >= find_quantile(around, 0.5f) + rise) {
+      continue;
+    }
+
+    // strong beats that are always louder follow the meter
     const auto follows_meter = [&](int step) {
       int loud[2] = {0, 0};
       int all[2] = {0, 0};
